@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "local-ai-fit"
-version = "0.1.0"
-description = "Physics-based local LLM hardware analyzer, VRAM/KV-cache calculator, and optimizer CLI for llama.cpp, Ollama, and LM Studio."
+version = "0.2.0"
+description = "What The LLM — physics-based local LLM hardware analyzer, VRAM/KV-cache calculator, AI harness recommender, and optimizer CLI for llama.cpp, Ollama, and LM Studio."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
@@ -30,6 +30,8 @@ Repository = "https://github.com/tonydetonyprime/localaifit"
 Issues = "https://github.com/tonydetonyprime/localaifit/issues"
 
 [project.scripts]
+wtl = "local_ai_fit.cli:main"
+what-the-llm = "local_ai_fit.cli:main"
 local-ai-fit = "local_ai_fit.cli:main"
 laf = "local_ai_fit.cli:main"
 

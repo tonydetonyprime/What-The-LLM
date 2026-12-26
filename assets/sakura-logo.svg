@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="What The LLM Sakura Logo">
+  <defs>
+    <radialGradient id="petalGrad" cx="50%" cy="68%" r="65%">
+      <stop offset="0%" stop-color="#FFE4EC"/>
+      <stop offset="52%" stop-color="#FFAEC9"/>
+      <stop offset="100%" stop-color="#FF7FA8"/>
+    </radialGradient>
+    <radialGradient id="petalShadow" cx="50%" cy="15%" r="85%">
+      <stop offset="0%" stop-color="#F25C93" stop-opacity="0.45"/>
+      <stop offset="60%" stop-color="#FF9CC0" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="centerGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#7A183D"/>
+      <stop offset="55%" stop-color="#D9447A"/>
+      <stop offset="100%" stop-color="#FF8EB4" stop-opacity="0"/>
+    </radialGradient>
+    <!-- Single sakura petal pointing upward from flower center (128,128) -->
+    <path id="sakuraPetal" d="
+      M 128 128
+      C 108 112, 82 92, 86 64
+      C 90 40, 108 26, 121 30
+      L 128 42
+      L 135 30
+      C 148 26, 166 40, 170 64
+      C 174 92, 148 112, 128 128 Z"/>
+  </defs>
+
+  <!-- Subtle outer drop circle shadow for polish -->
+  <circle cx="128" cy="130" r="102" fill="#111111" opacity="0.14"/>
+
+  <!-- 5 Sakura petals with bold black outlines -->
+  <g stroke="#111111" stroke-width="8" stroke-linejoin="round" stroke-linecap="round">
+    <g transform="rotate(0 128 128)">
+      <use href="#sakuraPetal" fill="url(#petalGrad)"/>
+      <use href="#sakuraPetal" fill="url(#petalShadow)" stroke="none"/>
+      <path d="M 128 114 C 122 96, 118 78, 121 58" fill="none" stroke="#8C1D46" stroke-width="2.6" opacity="0.55"/>
+    </g>
+    <g transform="rotate(72 128 128)">
+      <use href="#sakuraPetal" fill="url(#petalGrad)"/>
+      <use href="#sakuraPetal" fill="url(#petalShadow)" stroke="none"/>
+      <path d="M 128 114 C 122 96, 118 78, 121 58" fill="none" stroke="#8C1D46" stroke-width="2.6" opacity="0.55"/>
+    </g>
+    <g transform="rotate(144 128 128)">
+      <use href="#sakuraPetal" fill="url(#petalGrad)"/>
+      <use href="#sakuraPetal" fill="url(#petalShadow)" stroke="none"/>
+      <path d="M 128 114 C 122 96, 118 78, 121 58" fill="none" stroke="#8C1D46" stroke-width="2.6" opacity="0.55"/>
+    </g>
+    <g transform="rotate(216 128 128)">
+      <use href="#sakuraPetal" fill="url(#petalGrad)"/>
+      <use href="#sakuraPetal" fill="url(#petalShadow)" stroke="none"/>
+      <path d="M 128 114 C 122 96, 118 78, 121 58" fill="none" stroke="#8C1D46" stroke-width="2.6" opacity="0.55"/>
+    </g>
+    <g transform="rotate(288 128 128)">
+      <use href="#sakuraPetal" fill="url(#petalGrad)"/>
+      <use href="#sakuraPetal" fill="url(#petalShadow)" stroke="none"/>
+      <path d="M 128 114 C 122 96, 118 78, 121 58" fill="none" stroke="#8C1D46" stroke-width="2.6" opacity="0.55"/>
+    </g>
+  </g>
+
+  <!-- Glossy soft highlight strokes inspired by anime/cel vector style -->
+  <g fill="#FFFFFF" opacity="0.62">
+    <ellipse cx="111" cy="60" rx="5.5" ry="13" transform="rotate(-14 111 60)"/>
+    <ellipse cx="191" cy="96" rx="4.5" ry="11" transform="rotate(56 191 96)"/>
+    <ellipse cx="64" cy="100" rx="4" ry="10" transform="rotate(-58 64 100)"/>
+  </g>
+
+  <!-- Center flush -->
+  <circle cx="128" cy="128" r="32" fill="url(#centerGlow)"/>
+
+  <!-- Stylized stamens -->
+  <g stroke="#1A0B12" stroke-width="3.2" stroke-linecap="round">
+    <line x1="128" y1="128" x2="128" y2="87"/>
+    <line x1="128" y1="128" x2="162" y2="108"/>
+    <line x1="128" y1="128" x2="155" y2="159"/>
+    <line x1="128" y1="128" x2="101" y2="159"/>
+    <line x1="128" y1="128" x2="94" y2="108"/>
+    <line x1="128" y1="128" x2="145" y2="92"/>
+    <line x1="128" y1="128" x2="111" y2="92"/>
+    <line x1="128" y1="128" x2="166" y2="132"/>
+    <line x1="128" y1="128" x2="90" y2="132"/>
+    <line x1="128" y1="128" x2="128" y2="168"/>
+  </g>
+
+  <!-- Anther tips -->
+  <g fill="#FFE66D" stroke="#111111" stroke-width="2.4">
+    <circle cx="128" cy="86" r="5"/>
+    <circle cx="163" cy="107" r="4.5"/>
+    <circle cx="156" cy="160" r="4.5"/>
+    <circle cx="100" cy="160" r="4.5"/>
+    <circle cx="93" cy="107" r="4.5"/>
+    <circle cx="145" cy="91" r="4"/>
+    <circle cx="111" cy="91" r="4"/>
+    <circle cx="167" cy="132" r="4"/>
+    <circle cx="89" cy="132" r="4"/>
+    <circle cx="128" cy="169" r="4"/>
+  </g>
+
+  <!-- Crisp center core -->
+  <circle cx="128" cy="128" r="10.5" fill="#6E1437" stroke="#111111" stroke-width="4"/>
+  <circle cx="125" cy="125" r="2.8" fill="#FFD1E1" opacity="0.85"/>
+</svg>

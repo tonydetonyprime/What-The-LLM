@@ -1,50 +1,51 @@
 <div align="center">
 
-# ⚡ local-ai-fit (`laf`)
+<img src="assets/banner.svg" alt="What The LLM Banner" width="100%"/>
 
-**Découvre exactement quelles IA locales tournent sur ton PC — et avec quels réglages pour tirer 100 % de ton matériel.**
+<br/>
 
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
-[![License](https://img.shields.io/badge/License-MIT-22C55E?style=for-the-badge)](https://github.com/tonydetonyprime/localaifit)
-[![Engines](https://img.shields.io/badge/Engines-llama.cpp%20%7C%20Ollama%20%7C%20LM%20Studio-8B5CF6?style=for-the-badge)](#commandes-principales)
-[![Tests](https://img.shields.io/badge/Tests-12%20passed-10B981?style=for-the-badge)](#developpement--tests)
+[![License: MIT](https://img.shields.io/badge/License-MIT-22C55E?style=for-the-badge)](https://github.com/tonydetonyprime/localaifit)
+[![Runtimes](https://img.shields.io/badge/Runtimes-llama.cpp%20%7C%20Ollama%20%7C%20LM%20Studio-8B5CF6?style=for-the-badge)](#-commands)
+[![Harnesses](https://img.shields.io/badge/Harnesses-10%20Supported-FF7FA8?style=for-the-badge)](#-ai-harness-picker)
+[![Tests](https://img.shields.io/badge/Tests-13%20passed-10B981?style=for-the-badge)](#-development--tests)
 
-*Calculs physiques réels (VRAM, KV cache, `bpw` GGUF, bande passante mémoire, MoE, MLA) • Zéro devinette • Installation en 1 commande*
+**Find out exactly which local LLMs fit your hardware, tune them for maximum speed, and pair them with the right AI harness — in one command.**
 
-[Installation](#-installation-en-1-commande) • [Aperçu](#-aperçu) • [Commandes](#-commandes-principales) • [Personnalisation](#-personnalisation) • [Simulation](#-simuler-le-pc-dun-pote) • [Formules](#-les-vraies-formules-sous-le-capot)
+[Install](#-install-in-one-command) • [Preview](#-preview) • [Commands](#-commands) • [AI Harnesses](#-ai-harness-picker) • [Customize](#-customization) • [Simulate](#-simulate-any-pc) • [Math](#-physics-under-the-hood)
 
 </div>
 
 ---
 
-## 🎯 Pourquoi `local-ai-fit` ?
+## Why What The LLM (`wtl` / `laf`)?
 
-La plupart des calculateurs d'IA locale regardent juste la taille du fichier `.gguf` et oublient ce qui fait vraiment planter ou ramer un modèle :
-- le **KV cache** qui explose en contexte long (`8k`, `16k`, `32k`…),
-- les vrais **bits par poids (`bpw`)** des formats GGUF (`Q4_K_M` ≈ `4.89 bpw`, pas `4.0` !),
-- la **VRAM déjà utilisée** par Windows / ton navigateur,
-- la **bande passante mémoire** (le vrai goulot d'étranglement des `tokens/s`),
-- les architectures modernes (**MoE** comme Qwen3-30B-A3B, **MLA** comme DeepSeek-R1, **fenêtre glissante hybride** comme Gemma 3).
+Most local AI calculators only look at the `.gguf` file size and ignore what actually makes models crash or crawl:
+- **KV cache growth** at long context lengths (`8k`, `16k`, `32k`+)
+- **Real empirical bits-per-weight (`bpw`)** of GGUF quants (`Q4_K_M` is ~`4.89 bpw`, not `4.0`)
+- **VRAM already occupied** by Windows, browsers, or games
+- **Memory bandwidth** — the real bottleneck for `tokens/sec`
+- Modern architectures: **MoE** (`Qwen3-30B-A3B`), **MLA** (`DeepSeek-R1`), and **hybrid sliding-window attention** (`Gemma 3`)
 
-**`laf`** scanne ton PC, fait les vrais calculs, et te donne **directement les commandes optimisées** pour **`llama.cpp`**, **`Ollama`** et **`LM Studio`**.
+**What The LLM** scans your machine, computes realistic VRAM/RAM/TPS numbers, generates copy-paste configs for **`llama.cpp`**, **`Ollama`**, and **`LM Studio`**, and recommends the best **AI harness** (or lets you pick your own).
 
 ---
 
-## 🚀 Installation en 1 commande
+## Install in one command
 
-### Avec `uv` *(recommandé — ultra rapide)*
+### Using `uv` *(recommended)*
 ```powershell
 uv tool install git+https://github.com/tonydetonyprime/localaifit.git
 ```
 
-### Avec `pipx` ou `pip`
+### Using `pipx` or `pip`
 ```powershell
 pipx install git+https://github.com/tonydetonyprime/localaifit.git
-# ou
+# or
 pip install git+https://github.com/tonydetonyprime/localaifit.git
 ```
 
-### Depuis le dépôt local
+### From a local clone
 ```powershell
 # Windows (PowerShell)
 powershell -ExecutionPolicy Bypass -File .\install.ps1
@@ -53,25 +54,26 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 bash ./install.sh
 ```
 
-> **Astuce Windows** : si `laf` n'est pas reconnu juste après l'installation avec `uv`, lance `uv tool update-shell` puis rouvre ton terminal.
+> Installed CLI aliases: **`wtl`**, **`what-the-llm`**, **`laf`**, and **`local-ai-fit`** (all invoke the same tool).  
+> If `wtl` / `laf` isn't found right away on Windows with `uv`, run `uv tool update-shell` and reopen your terminal.
 
 ---
 
-## ✨ Aperçu
+## Preview
 
 ```text
-$ laf recommend --total-vram --limit 5
+$ wtl recommend --total-vram --limit 5
 
-                               Materiel detecte
-┌───────────────────┬──────────────────────────────────────────────────────────┐
-│ CPU               │ AMD Ryzen 7 5700X (8 coeurs phys. / 16 threads, AVX2)    │
-│ RAM               │ 16.9 GiB libre / 31.9 GiB total (DDR4, 2133 MT/s)        │
-│ GPU 0             │ NVIDIA GeForce GTX 1660 — 6.00 GiB (192 GB/s, CUDA 7.5)  │
-│ Moteurs installes │ lmstudio (lms)                                           │
-└───────────────────┴──────────────────────────────────────────────────────────┘
-              Meilleurs modeles LLM locaux (budget: VRAM totale)
+                               Detected Hardware
+┌────────────────────┬─────────────────────────────────────────────────────────┐
+│ CPU                │ AMD Ryzen 7 5700X (8 phys. cores / 16 threads, AVX2)    │
+│ RAM                │ 16.9 GiB free / 31.9 GiB total (DDR4, 2133 MT/s)        │
+│ GPU 0              │ NVIDIA GeForce GTX 1660 — 6.00 GiB (192 GB/s, CUDA 7.5) │
+│ Installed runtimes │ lmstudio (lms)                                          │
+└────────────────────┴─────────────────────────────────────────────────────────┘
+                    Best Local LLMs (budget: total VRAM)
 ┌──────────────────────┬────────┬─────────┬───────┬──────┬──────┬──────────┬───┐
-│ Modele               │ Quant  │ Ctx/KV  │  GPU  │ VRAM │  t/s │   Mode   │ ★ │
+│ Model                │ Quant  │ Ctx/KV  │  GPU  │ VRAM │  t/s │   Mode   │ ★ │
 ├──────────────────────┼────────┼─────────┼───────┼──────┼──────┼──────────┼───┤
 │ Qwen3 4B             │ Q4_K_M │ 8k/q8_0 │ 36/36 │ 3.7G │ 42.0 │ 100% GPU │81 │
 │ Gemma 3 4B           │ Q4_K_M │ 8k/q8_0 │ 34/34 │ 3.5G │ 42.0 │ 100% GPU │80 │
@@ -81,117 +83,148 @@ $ laf recommend --total-vram --limit 5
 └──────────────────────┴────────┴─────────┴───────┴──────┴──────┴──────────┴───┘
 ```
 
+<div align="center">
+  <img src="assets/sakura-logo.svg" alt="What The LLM Sakura Logo" width="110"/>
+</div>
+
 ---
 
-## 🛠️ Commandes principales
+## Commands
 
-| Commande | Ce qu'elle fait |
+| Command | Description |
 | :--- | :--- |
-| `laf` | Classe les meilleurs modèles pour ton PC |
-| `laf scan` | Détails complets GPU, VRAM libre/totale, RAM, CPU, bande passante, moteurs |
-| `laf doctor` | Diagnostic complet (`PATH`, GPU, disque, **vitesse RAM / XMP**, calibration) |
-| `laf recommend --use-case coding` | Filtre par usage (`coding`, `reasoning`, `general`, `vision`, `fast`) |
-| `laf recommend --priority speed` | Priorise (`balanced`, `quality`, `speed`, `context`) |
-| `laf check qwen3-4b --total-vram` | Analyse détaillée + commandes **llama.cpp**, **Ollama** et **LM Studio** |
-| `laf export qwen3-4b --total-vram` | Génère `.ps1`, `.sh`, `Modelfile` et checklist LM Studio prêts à lancer |
-| `laf compare qwen3-4b --total-vram` | Matrice comparative de toutes les quantifications & types de KV cache |
-| `laf inspect-gguf .\modele.gguf` | Lit le **header binaire exact** d'un fichier `.gguf` local (pur Python) |
-| `laf bench --ollama qwen3:4b --calibrate` | Benchmark réel + calibre automatiquement les futures estimations |
-| `laf bench --gguf .\modele.gguf --calibrate` | Benchmark réel via `llama-bench` + calibration |
-| `laf models` | Liste les 25 modèles intégrés + tes modèles personnalisés |
-| `laf recommend --json` | Sortie JSON propre (prête pour scripts / future Web UI) |
+| `wtl` | Rank the best local LLMs for your machine |
+| `wtl scan` | Inspect GPU, free/total VRAM, RAM bandwidth, CPU/AVX, disk, and runtimes |
+| `wtl doctor` | Full health check (`PATH`, GPU, disk space, **RAM XMP hint**, calibration) |
+| `wtl recommend --use-case coding` | Filter by use case (`coding`, `reasoning`, `general`, `vision`, `fast`) |
+| `wtl recommend --priority speed` | Tune ranking (`balanced`, `quality`, `speed`, `context`) |
+| `wtl check qwen3-4b --total-vram` | Full breakdown + **llama.cpp**, **Ollama**, **LM Studio** + **harness** |
+| `wtl export qwen3-4b --total-vram` | Export ready-to-run `.ps1`, `.sh`, `Modelfile`, and LM Studio checklist |
+| `wtl compare qwen3-4b --total-vram` | Side-by-side matrix across quants and KV cache formats |
+| `wtl inspect-gguf .\model.gguf` | Pure-Python binary `.gguf` header reader + exact sizing |
+| `wtl harness` | Recommend the best AI harness for your PC and engine |
+| `wtl bench --ollama qwen3:4b --calibrate` | Run a real benchmark and calibrate future TPS estimates |
+| `wtl bench --gguf .\model.gguf --calibrate` | Benchmark via `llama-bench` and update calibration |
+| `wtl models` | List all 25 built-in models plus your custom models |
+| `wtl recommend --json` | Clean JSON output ready for scripts or the upcoming Web UI |
 
 ---
 
-## 🎛️ Personnalisation
+## AI Harness Picker
 
-Toutes tes préférences sont sauvegardées dans `%APPDATA%\local-ai-fit\config.json` (Windows) ou `~/.config/local-ai-fit/config.json` (Linux/macOS).
+An **AI harness** is the coding agent or chat workspace sitting on top of your local runtime (`llama.cpp`, `Ollama`, or `LM Studio`). `wtl` recommends the best ones for your hardware — or lets you lock in your favorite.
+
+**Supported harnesses:** `opencode` • `aider` • `cline` • `continue` • `open-webui` • `anythingllm` • `lmstudio-chat` • `goose` • `cherry-studio` • `sillytavern`
 
 ```powershell
-laf config show                         # Voir ta configuration active
-laf config set default_engine ollama    # all | llama.cpp | ollama | lmstudio
-laf config set default_use_case coding  # Filtre par défaut
-laf config set vram_reserve_gib 0.5     # Garde 0.5 GiB de marge GPU
-laf config set ram_reserve_gib 3.0      # Garde 3.0 GiB de marge OS
-laf config set n_parallel 2             # Multiplie le KV cache pour 2 slots
-laf config set disk_path D:\            # Vérifie l'espace disque sur D:\
-laf config reset                        # Remet les réglages par défaut
-```
+# Auto-recommend based on your hardware, use case, and installed runtime
+wtl harness recommend --use-case coding
 
-### Ajouter tes propres modèles
-```powershell
-# Importer automatiquement depuis un vrai fichier .gguf
-laf add-model --from-gguf .\mon-modele.gguf --id mon-llm --ollama-tag mon-llm:latest
+# List all supported harnesses
+wtl harness list
 
-# Ou manuellement
-laf add-model mon-llm --params 12 --layers 40 --kv-heads 8 --use-case coding,general
+# Get exact install + endpoint setup for a specific harness & model
+wtl harness setup aider --model qwen3-4b --engine llama.cpp
 
-# Supprimer un modèle perso
-laf remove-model mon-llm
+# Save your preferred harness persistently
+wtl harness use opencode
+
+# Override per run
+wtl check qwen3-4b --harness open-webui
 ```
 
 ---
 
-## 🧪 Simuler le PC d'un pote (ou un futur GPU)
+## Customization
 
-Pas besoin d'être sur la machine pour savoir ce qui tournera dessus :
+Preferences persist in `%APPDATA%\local-ai-fit\config.json` (Windows) or `~/.config/local-ai-fit/config.json` (Linux/macOS).
 
 ```powershell
-laf recommend --gpu-name "RTX 3090" --gpu-vram 24 --ram 64
-laf check qwen3-32b --gpu-name "RTX 4070 Ti Super" --gpu-vram 16
-laf recommend --cpu-only --ram 32
+wtl config show                         # Inspect active config
+wtl config set default_engine ollama    # all | llama.cpp | ollama | lmstudio
+wtl config set default_harness opencode # auto | opencode | aider | open-webui | ...
+wtl config set vram_reserve_gib 0.5     # Keep 0.5 GiB GPU headroom free
+wtl config set ram_reserve_gib 3.0      # Keep 3.0 GiB OS headroom free
+wtl config set n_parallel 2             # Concurrent slots (scales KV cache)
+wtl config set disk_path D:\            # Check free space on another drive
+wtl config reset                        # Reset defaults
+```
+
+### Add custom models
+```powershell
+# Import exact metadata straight from a local .gguf file
+wtl add-model --from-gguf .\my-model.gguf --id my-llm --ollama-tag my-llm:latest
+
+# Or define manually
+wtl add-model my-llm --params 12 --layers 40 --kv-heads 8 --use-case coding,general
+
+wtl remove-model my-llm
 ```
 
 ---
 
-## 🔬 Les vraies formules sous le capot
+## Simulate any PC
+
+Check what fits on a friend's PC or preview a GPU upgrade without touching the hardware:
+
+```powershell
+wtl recommend --gpu-name "RTX 3090" --gpu-vram 24 --ram 64
+wtl check qwen3-32b --gpu-name "RTX 4070 Ti Super" --gpu-vram 16
+wtl recommend --cpu-only --ram 32
+```
+
+---
+
+## Physics Under the Hood
 
 <details>
-<summary><b>Clique pour voir le détail mathématique & les sources officielles</b></summary>
+<summary><b>Click to expand formulas & official engineering references</b></summary>
 
-### 1. Mémoire totale réelle
+### 1. Memory Sizing
 ```text
-VRAM_totale = Poids_GGUF + KV_Cache + Buffer_Activations + Overhead_Runtime
+Total VRAM = GGUF Weights + KV Cache + Activation Buffer + Runtime Overhead
 ```
-- **Poids** : `params × bpw_empirique / 8 + metadata` (`Q4_K_M` = `4.89`, `Q5_K_M` = `5.70`, `Q6_K` = `6.56`, `Q8_0` = `8.50`, `IQ4_XS` = `4.46`, `IQ3_XXS` = `3.06`).
-- **KV Cache** :
-  - **MHA / GQA / MQA** : `2 × n_layers × n_kv_heads × head_dim × ctx × n_parallel × b_kv`
-  - **MLA (DeepSeek-V3 / R1)** : `n_layers × (kv_lora_rank + qk_rope_head_dim) × ctx × n_parallel × b_kv`
-  - **Fenêtre glissante hybride (Gemma 3)** : couches locales plafonnées à `sliding_window`.
-  - **Tailles réelles par élément** : `f16` = `2.0 B`, `q8_0` = `34/32 B`, `q4_0` = `18/32 B`.
-- **Offload hybride GPU + CPU** : placement couche par couche (`-ngl`) en réservant `Flash Attention`, le buffer de calcul et une marge anti-fragmentation.
+- **Weights**: `params × empirical_bpw / 8 + metadata` (`Q4_K_M` = `4.89`, `Q5_K_M` = `5.70`, `Q6_K` = `6.56`, `Q8_0` = `8.50`, `IQ4_XS` = `4.46`, `IQ3_XXS` = `3.06`).
+- **KV Cache**:
+  - **MHA / GQA / MQA**: `2 × n_layers × n_kv_heads × head_dim × ctx × n_parallel × b_kv`
+  - **MLA (DeepSeek-V3 / R1)**: `n_layers × (kv_lora_rank + qk_rope_head_dim) × ctx × n_parallel × b_kv`
+  - **Hybrid sliding-window (Gemma 3)**: local layers capped at `sliding_window`.
+  - **Bytes per scalar element**: `f16` = `2.0 B`, `q8_0` = `34/32 B`, `q4_0` = `18/32 B`.
+- **Hybrid GPU + CPU offload**: layer-by-layer placement (`-ngl`) accounting for Flash Attention, compute scratchpad, and fragmentation overhead.
 
-### 2. Estimation de vitesse (modèle *roofline*)
-- Le **decode** est limité par la **bande passante mémoire** (`GB/s`) :
-  `TPS ≈ Bande_passante_effective / (Poids_actifs_lus + Part_KV_lue)`
-- Pour les modèles **MoE**, seuls les **paramètres actifs** sont comptés par token.
-- En mode **hybride**, le modèle intègre la bande passante **RAM DDR** + la latence **PCIe**.
-- La commande `laf bench --calibrate` applique un facteur correctif mesuré sur **ta** vraie machine.
+### 2. Roofline Speed Estimate
+- **Decode** is memory-bandwidth bound:
+  `TPS ≈ effective_bandwidth_GBps / (active_weights_GB + kv_read_GB)`
+- **MoE models** stream only active parameters per token.
+- **Hybrid offload** adds system DDR bandwidth + PCIe transfer/barrier latency.
+- **`wtl bench --calibrate`** saves a rolling multiplier measured on *your* actual machine.
 
-### 3. Guides officiels de référence
+### 3. Official References
 - Google DeepMind — [*How to Scale Your Model*](https://jax-ml.github.io/scaling-book/inference/)
 - Modular & BentoML — [*LLM Inference Handbook*](https://handbook.modular.com/)
 - NVIDIA Technical Blog — [*Mastering LLM Techniques: Inference Optimization*](https://developer.nvidia.com/blog/mastering-llm-techniques-inference-optimization/)
 - Tsinghua / Infinigence-AI — [*A Survey on Efficient Inference for LLMs*](https://arxiv.org/pdf/2404.14294)
 - EleutherAI — *Transformer Math 101* & Kipply — *Transformer Inference Arithmetic*
-- Documentation officielle `llama.cpp` (GGUF, K-quants, Flash Attention, KV cache quant)
+- `llama.cpp` official docs (GGUF, K-quants, Flash Attention, KV cache quantization)
 
 </details>
 
 ---
 
-## 🗺️ Roadmap
+## Roadmap
 
-- [x] Scan matériel multi-OS (NVIDIA / Apple Silicon / fallback AMD & Intel, RAM DDR, CPU AVX)
-- [x] Calculs réalistes GGUF / KV cache (`GQA`, `MLA`, sliding window) / MoE / hybride
-- [x] Support complet **`llama.cpp`**, **`Ollama`** et **`LM Studio`** + export de lanceurs
-- [x] Lecteur binaire `.gguf` pur Python (`inspect-gguf`)
-- [x] Config persistante, modèles perso, simulation PC et calibration réelle (`bench --calibrate`)
-- [ ] **Interface Web locale** (l'API JSON est déjà prête dans `src/local_ai_fit/service.py`)
+- [x] Cross-platform hardware scanner (NVIDIA, Apple Silicon, AMD/Intel fallback, DDR speed, AVX2/512)
+- [x] Realistic GGUF / KV cache (`GQA`, `MLA`, sliding window) / MoE / hybrid offload math
+- [x] Full config generation & script export for **`llama.cpp`**, **`Ollama`**, and **`LM Studio`**
+- [x] **AI Harness recommender & selector** (`OpenCode`, `Aider`, `Cline`, `Continue`, `Open WebUI`, etc.)
+- [x] Pure-Python `.gguf` binary header reader (`inspect-gguf`)
+- [x] Persistent config, custom models, hardware simulation & real benchmark calibration
+- [x] Sakura SVG logo & banner branding
+- [ ] **Local Web UI** (JSON service layer already ready in `src/local_ai_fit/service.py`)
 
 ---
 
-## 🧪 Développement & Tests
+## Development & Tests
 
 ```powershell
 git clone https://github.com/tonydetonyprime/localaifit.git
@@ -200,12 +233,12 @@ uv run --with pytest pytest -v
 ```
 
 ```text
-12 passed in 0.06s
+13 passed
 ```
 
 <div align="center">
 
-Fait avec ❤️ pour faire tourner les meilleurs LLM en local sans cramer sa VRAM.  
-Si l'outil t'est utile, laisse une ⭐ sur le repo !
+Built with a sakura soul 🌸 for fast, zero-guesswork local AI.  
+If **What The LLM** saved you from an OOM crash, drop a ⭐!
 
 </div>

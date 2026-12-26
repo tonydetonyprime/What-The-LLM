@@ -1,6 +1,6 @@
-"""local-ai-fit: Physics-based local LLM sizing and optimization engine."""
+"""What The LLM (local-ai-fit): Physics-based local LLM sizing and optimization engine."""
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 from .service import (
     analyze_catalog,

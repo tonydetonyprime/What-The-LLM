@@ -210,3 +210,20 @@ def test_custom_models_roundtrip(tmp_path: Path) -> None:
     assert len(loaded) == 1 and loaded[0].id == "my-custom-4b"
     assert remove_custom_model("my-custom-4b", path=db) is True
     assert load_custom_models(path=db) == []
+
+
+def test_harness_recommend_and_select() -> None:
+    from local_ai_fit.config import coerce_config_value
+    from local_ai_fit.harness import recommend_harnesses
+
+    assert coerce_config_value("default_harness", "opencode") == "opencode"
+    hw = _make_hw(vram_total=12.0, vram_free=11.0, ram_total=32.0, ram_avail=24.0)
+    fit = optimize_for_model(hw, get_model("qwen2.5-coder-7b"), ctx_size=8192)
+    coding = recommend_harnesses(hw, use_case="coding", engine="ollama", fit=fit, limit=3)
+    assert len(coding) == 3
+    assert coding[0].harness.id in ("opencode", "aider", "open-webui", "cline", "continue")
+
+    chosen = recommend_harnesses(hw, use_case="coding", engine="llama.cpp", fit=fit, selected_harness="aider")
+    assert len(chosen) == 1
+    assert chosen[0].harness.id == "aider"
+    assert "http://127.0.0.1:8080/v1" in chosen[0].setup_cmd

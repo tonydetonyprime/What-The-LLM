@@ -37,6 +37,7 @@ def get_custom_models_path() -> Path:
 @dataclass(slots=True)
 class UserConfig:
     default_engine: str = "all"  # all | llama.cpp | ollama | lmstudio
+    default_harness: str = "auto"  # auto | opencode | aider | cline | continue | open-webui | ...
     default_use_case: str = "all"  # all | general | coding | reasoning | vision | fast
     default_priority: str = "balanced"  # balanced | quality | speed | context
     default_ctx: int | None = None  # None -> model's recommended_ctx
@@ -57,6 +58,10 @@ class UserConfig:
 
 _VALID_CHOICES: dict[str, set[str]] = {
     "default_engine": {"all", "llama.cpp", "ollama", "lmstudio"},
+    "default_harness": {
+        "auto", "opencode", "aider", "cline", "continue", "open-webui",
+        "anythingllm", "lmstudio-chat", "goose", "cherry-studio", "sillytavern",
+    },
     "default_use_case": {"all", "general", "coding", "reasoning", "vision", "fast"},
     "default_priority": {"balanced", "quality", "speed", "context"},
     "default_kv_cache": {"auto", "f16", "q8_0", "q4_0"},

@@ -31,6 +31,7 @@ from .config import (
 from .custom_models import add_custom_model, load_custom_models, remove_custom_model
 from .exporter import export_configs
 from .gguf_reader import model_spec_from_gguf
+from .harness import HARNESSES, recommend_harnesses
 from .models import FitResult, HardwareInfo, KvCacheType, ModelSpec
 from .quant import QUANTS, get_quant
 from .service import (
@@ -293,10 +294,32 @@ def _cmd_recommend(args: argparse.Namespace) -> int:
     return 0
 
 
+def _render_harnesses_table(recs: list[Any], title: str) -> None:
+    tbl = Table(title=title, box=box.ROUNDED, expand=True)
+    tbl.add_column("ID", style="bold")
+    tbl.add_column("Harness")
+    tbl.add_column("Category", justify="center")
+    tbl.add_column("Installed", justify="center")
+    tbl.add_column("Score", justify="right", style="bold")
+    tbl.add_column("Setup command")
+    for r in recs:
+        inst = Text("YES", style="bold green") if r.installed else Text("no", style="dim")
+        tbl.add_row(
+            r.harness.id,
+            r.harness.name,
+            r.harness.category,
+            inst,
+            f"{r.score:.0f}",
+            r.setup_cmd,
+        )
+    console.print(tbl)
+
+
 def _cmd_check(args: argparse.Namespace) -> int:
     cfg = load_config()
     hw = _resolve_hw(args)
     engine = args.engine or cfg.default_engine
+    harness_choice = args.harness or cfg.default_harness
     use_total_vram = True if args.total_vram else (cfg.use_total_vram if not args.free_vram else False)
     hw, fit = analyze_model(
         model_id=args.model,
@@ -312,11 +335,104 @@ def _cmd_check(args: argparse.Namespace) -> int:
         n_parallel=args.parallel,
         config=cfg,
     )
+    use_case = fit.model.use_cases[0] if fit.model.use_cases else "all"
+    h_recs = recommend_harnesses(
+        hw=hw,
+        use_case=use_case,
+        engine=engine,
+        fit=fit,
+        selected_harness=harness_choice,
+        ollama_host=cfg.ollama_host,
+        limit=3,
+    )
     if args.json:
-        _print_json({"hardware": hw.to_dict(), "fit": fit.to_dict()})
+        _print_json({
+            "hardware": hw.to_dict(),
+            "fit": fit.to_dict(),
+            "harnesses": [h.to_dict() for h in h_recs],
+        })
         return 0
     _render_hardware(hw)
     _render_fit_detail(fit, engine_filter=engine)
+    if h_recs:
+        _render_harnesses_table(
+            h_recs,
+            f"[bold magenta]Recommended AI Harness{' (selected: ' + harness_choice + ')' if harness_choice != 'auto' else ''}[/bold magenta]",
+        )
+    return 0
+
+
+def _cmd_harness(args: argparse.Namespace) -> int:
+    cfg = load_config()
+    hw = _resolve_hw(args)
+    action = args.action
+    engine = args.engine or cfg.default_engine
+    use_case = args.use_case or cfg.default_use_case
+    selected = args.harness_id or cfg.default_harness
+
+    if action == "use":
+        if not args.harness_id:
+            console.print("[red]Usage: wtl harness use <id|auto>[/red]")
+            return 2
+        val = coerce_config_value("default_harness", args.harness_id)
+        cfg.default_harness = val
+        p = save_config(cfg)
+        console.print(f"[green]Default AI harness set to:[/green] [bold]{val}[/bold] [dim]({p})[/dim]")
+        return 0
+
+    fit = None
+    if args.model:
+        _, fit = analyze_model(args.model, hw=hw, config=cfg)
+
+    if action == "list":
+        recs = recommend_harnesses(hw=hw, use_case="all", engine=engine, fit=fit, ollama_host=cfg.ollama_host)
+    elif action == "setup":
+        if not args.harness_id:
+            console.print("[red]Usage: wtl harness setup <harness_id> [--model <model_id>][/red]")
+            return 2
+        recs = recommend_harnesses(
+            hw=hw,
+            use_case=use_case,
+            engine=engine,
+            fit=fit,
+            selected_harness=args.harness_id,
+            ollama_host=cfg.ollama_host,
+        )
+    else:  # recommend
+        recs = recommend_harnesses(
+            hw=hw,
+            use_case=use_case,
+            engine=engine,
+            fit=fit,
+            selected_harness=selected if action == "recommend" and selected != "auto" else None,
+            ollama_host=cfg.ollama_host,
+            limit=args.limit,
+        )
+
+    if args.json:
+        _print_json({"harnesses": [r.to_dict() for r in recs], "default_harness": cfg.default_harness})
+        return 0
+
+    if action == "setup" and recs:
+        r = recs[0]
+        body = (
+            f"[bold]{r.harness.name}[/bold] — {r.harness.summary}\n"
+            f"Install: [cyan]{r.harness.install_cmd}[/cyan]\n"
+            f"Run:     [bold green]{r.setup_cmd}[/bold green]\n"
+        )
+        if r.env_hint:
+            body += f"Env:     [dim]{r.env_hint}[/dim]\n"
+        body += f"Site:    {r.harness.homepage}\n\n" + "\n".join(f"[italic]• {n}[/italic]" for n in r.notes)
+        console.print(Panel(body, title=f"[bold magenta]Harness Setup: {r.harness.id}[/bold magenta]", border_style="magenta"))
+        return 0
+
+    _render_harnesses_table(
+        recs,
+        f"[bold magenta]AI Harnesses[/bold magenta] [dim](use_case={use_case}, default={cfg.default_harness})[/dim]",
+    )
+    console.print(
+        "[dim]Pick your own: [bold]wtl harness use opencode[/bold] | Details: [bold]wtl harness setup aider --model qwen3-4b[/bold][/dim]"
+    )
     return 0
 
 
@@ -628,8 +744,8 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="laf",
-        description="Analyse materielle et optimisation IA locale (llama.cpp, Ollama, LM Studio).",
+        prog="wtl",
+        description="What The LLM — Analyse materielle, recommandation de harness IA et optimisation locale (llama.cpp, Ollama, LM Studio).",
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = parser.add_subparsers(dest="command")
@@ -664,6 +780,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_chk.add_argument("--kv", choices=["f16", "q8_0", "q4_0"], default=None)
     p_chk.add_argument("--priority", choices=["balanced", "quality", "speed", "context"], default=None)
     p_chk.add_argument("--engine", choices=["all", "llama.cpp", "ollama", "lmstudio"], default=None)
+    p_chk.add_argument("--harness", choices=["auto", *[h.id for h in HARNESSES]], default=None, help="Choisir son harness IA (ex: opencode, aider, open-webui)")
     p_chk.add_argument("--total-vram", action="store_true")
     p_chk.add_argument("--free-vram", action="store_true")
     p_chk.add_argument("--total-ram", action="store_true")
@@ -750,6 +867,18 @@ def build_parser() -> argparse.ArgumentParser:
     p_b.add_argument("--calibrate", action="store_true", help="Sauvegarder la calibration pour affiner les futures estimations")
     p_b.add_argument("--json", action="store_true")
     p_b.set_defaults(func=_cmd_bench)
+
+    # harness
+    p_h = sub.add_parser("harness", help="Recommander, lister ou choisir son harness IA (OpenCode, Aider, Open WebUI...)")
+    p_h.add_argument("action", nargs="?", choices=["recommend", "list", "setup", "use"], default="recommend")
+    p_h.add_argument("harness_id", nargs="?", default=None, help="ID du harness (ex: opencode, aider, cline, open-webui, auto)")
+    p_h.add_argument("--use-case", choices=["all", "general", "coding", "reasoning", "vision", "fast"], default=None)
+    p_h.add_argument("--engine", choices=["all", "llama.cpp", "ollama", "lmstudio"], default=None)
+    p_h.add_argument("--model", default=None, help="Modele cible pour pre-remplir la config")
+    p_h.add_argument("--limit", type=int, default=6)
+    _add_hw_override_args(p_h)
+    p_h.add_argument("--json", action="store_true")
+    p_h.set_defaults(func=_cmd_harness)
 
     # doctor
     p_doc = sub.add_parser("doctor", help="Diagnostic complet (PATH, GPU, RAM, disque, moteurs, config)")
