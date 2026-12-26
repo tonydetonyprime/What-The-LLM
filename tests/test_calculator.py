@@ -264,3 +264,35 @@ def test_web_server_endpoints() -> None:
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_hybrid_linear_attention_kv_cache() -> None:
+    # Qwen3.5 9B has 32 layers total, only 8 full-attention KV layers (24 linear DeltaNet)
+    m = get_model("qwen3.5-9b")
+    assert m.n_kv_layers == 8
+    kv_total, per_tok = compute_kv_bytes(m, 16384, "f16")
+    # Only 8 layers contribute per-token KV: 8 * 2 * 4 * 256 * 2 = 32768 B/tok
+    assert abs(per_tok - 32768.0) < 1e-6
+    assert kv_total / (1024 ** 3) < 0.85
+
+
+def test_hf_sync_helpers() -> None:
+    from local_ai_fit.hf_sync import _canonical_base_name, _extract_moe_params, _repo_to_model_spec
+
+    assert _canonical_base_name("unsloth/gemma-4-12b-it-GGUF") == "gemma-4-12b"
+    assert _extract_moe_params("unsloth/Qwen4-35B-A3B-GGUF", 35.0) == (True, 3.0)
+    spec = _repo_to_model_spec(
+        {
+            "id": "nvidia/NVIDIA-Nemotron-Labs-Dory2.0-4B-GGUF",
+            "pipeline_tag": "text-generation",
+            "downloads": 83656,
+            "lastModified": "2026-12-22T10:00:00Z",
+            "gguf": {"total": 4_120_000_000, "architecture": "dory2", "context_length": 262144},
+        },
+        fetch_config=False,
+    )
+    assert spec is not None
+    assert spec.params_b == 4.12
+    assert spec.max_ctx == 262144
+    assert spec.release_date == "2026-12"
+    assert spec.source == "hf_live"

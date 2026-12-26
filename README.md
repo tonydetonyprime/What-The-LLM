@@ -8,8 +8,9 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-22C55E?style=for-the-badge)](https://github.com/tonydetonyprime/localaifit)
 [![Runtimes](https://img.shields.io/badge/Runtimes-llama.cpp%20%7C%20Ollama%20%7C%20LM%20Studio-8B5CF6?style=for-the-badge)](#-commands)
 [![Harnesses](https://img.shields.io/badge/Harnesses-10%20Supported-FF7FA8?style=for-the-badge)](#-ai-harness-picker)
-[![Tests](https://img.shields.io/badge/Tests-15%20passed-10B981?style=for-the-badge)](#-development--tests)
+[![Tests](https://img.shields.io/badge/Tests-17%20passed-10B981?style=for-the-badge)](#-development--tests)
 [![Web UI](https://img.shields.io/badge/Web%20UI-wtl%20web-FF7FA8?style=for-the-badge)](#-interactive-web-dashboard)
+[![HF Sync](https://img.shields.io/badge/Hugging%20Face-Live%20Sync-FFD21E?style=for-the-badge)](#-live-hugging-face-sync)
 
 **Find out exactly which local LLMs fit your hardware, tune them for maximum speed, and pair them with the right AI harness — in one command.**
 
@@ -107,7 +108,9 @@ $ wtl recommend --total-vram --limit 5
 | `wtl harness` | Recommend the best AI harness for your PC and engine |
 | `wtl bench --ollama qwen3:4b --calibrate` | Run a real benchmark and calibrate future TPS estimates |
 | `wtl bench --gguf .\model.gguf --calibrate` | Benchmark via `llama-bench` and update calibration |
-| `wtl models` | List all 25 built-in models plus your custom models |
+| `wtl sync` | Pull the latest trending GGUF LLMs live from **Hugging Face Hub** |
+| `wtl search-hf "gemma-4"` | Search any GGUF model on Hugging Face (add `--add` to save it) |
+| `wtl models` | List built-in 2026 models, HF-synced cache, and custom models |
 | `wtl recommend --json` | Clean JSON output ready for scripts or the upcoming Web UI |
 
 ---
@@ -128,6 +131,23 @@ Includes:
 - Stacked **VRAM allocation bar** (`Weights | KV Cache | Compute | Overhead | Free`)
 - Interactive **Quant × KV Cache heatmap matrix** (click any cell to inspect & copy its exact command)
 - One-click copy tabs for **`llama.cpp`**, **`Ollama`**, **`LM Studio`**, and your chosen **AI Harness** + JSON report export
+
+---
+
+## Live Hugging Face Sync
+
+Never stay stuck on last year's models! **What The LLM** includes verified 2026 architectures (`Gemma 4 E2B/E4B/12B/26B-A4B/31B`, `Qwen3.5`, `Qwen4-35B-A3B`, `gpt-oss 20B/120B`, `Nemotron Dory 2.0 4B`, `Muse Glimmer 1.5 30B`) **plus** live zero-API-key syncing from Hugging Face Hub:
+
+```powershell
+wtl sync                                  # Pull latest trending GGUF LLMs into local cache
+wtl search-hf "qwen4"                     # Search live on Hugging Face
+wtl search-hf "gemma-4" --add             # Save matching models into your catalog
+wtl config set auto_sync_hf true          # Optional: auto-refresh when cache > 24h old
+```
+
+- Automatically extracts real `gguf.total`, `context_length`, and fetches public `config.json` (detecting MoE experts, MLA, sliding windows, and hybrid linear DeltaNet `layer_types`).
+- Filters out bogus/partial shards (`mmproj`, LoRAs) and noisy duplicate forks.
+- Safe offline fallback when disconnected; also available as the **Sync Hugging Face** button in `wtl web`.
 
 ---
 
@@ -242,6 +262,7 @@ Total VRAM = GGUF Weights + KV Cache + Activation Buffer + Runtime Overhead
 - [x] Persistent config, custom models, hardware simulation & real benchmark calibration
 - [x] Sakura SVG logo & banner branding
 - [x] **Local Sakura Web UI (`wtl web`)** — zero extra dependencies, heatmap, VRAM stack bar & REST API
+- [x] **Live Hugging Face Hub sync (`wtl sync` / `wtl search-hf`)** + verified 2026 catalog (`Gemma 4`, `Qwen3.5`, `Qwen4`, `gpt-oss`)
 
 ---
 
@@ -254,7 +275,7 @@ uv run --with pytest pytest -v
 ```
 
 ```text
-15 passed
+17 passed
 ```
 
 <div align="center">

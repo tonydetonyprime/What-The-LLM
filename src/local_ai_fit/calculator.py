@@ -64,6 +64,17 @@ def compute_kv_bytes(
     # Standard MHA / GQA / MQA: 2 (K & V) * n_kv_heads * head_dim * b_elem
     per_layer_per_token = 2.0 * model.n_kv_heads * model.head_dim * b_elem
 
+    # Hybrid linear/DeltaNet + full-attention models (e.g. Qwen3.5 / Qwen4):
+    # Only the full-attention layers store a growing KV cache; linear layers hold a fixed tiny state.
+    if model.n_kv_layers is not None and 0 < model.n_kv_layers < model.n_layers:
+        kv_layers = model.n_kv_layers
+        linear_layers = model.n_layers - kv_layers
+        # Fixed recurrent state per linear DeltaNet layer (~8 MiB)
+        fixed_linear_state = linear_layers * 8.0 * (1024.0 ** 2)
+        bytes_per_token = kv_layers * per_layer_per_token
+        total = bytes_per_token * ctx_size * n_parallel + fixed_linear_state * n_parallel
+        return total, bytes_per_token
+
     if model.sliding_window and model.sliding_window < ctx_size:
         global_layers = (
             model.n_global_layers

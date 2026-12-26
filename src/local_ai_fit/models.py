@@ -153,16 +153,21 @@ class ModelSpec:
     # Multi-Latent Attention (DeepSeek-V3 / R1)
     kv_lora_rank: int | None = None
     qk_rope_head_dim: int | None = None
-    # Hybrid sliding-window attention (e.g. Gemma 3: 5 local : 1 global)
+    # Hybrid sliding-window attention (e.g. Gemma 3/4: local : global)
     sliding_window: int | None = None
     n_global_layers: int | None = None
-    # Metadata for exact engine commands
+    # Hybrid linear + full attention (e.g. Qwen3.5 / Qwen4 DeltaNet: only full layers keep growing KV cache)
+    n_kv_layers: int | None = None
+    # Metadata for exact engine commands & freshness
     vocab_size: int = 128256
     ollama_tag: str | None = None
     hf_gguf_repo: str | None = None
     lmstudio_search: str | None = None
     quality_rank: float = 70.0  # 0..100 rough capability benchmark tier
     recommended_ctx: int = 8192
+    release_date: str | None = None  # YYYY-MM
+    source: str = "builtin"  # builtin | hf_live | custom
+    downloads: int | None = None
     notes: str = ""
     exact_file_size_gib: float | None = None  # Set when inspecting a real .gguf
     exact_quant: str | None = None

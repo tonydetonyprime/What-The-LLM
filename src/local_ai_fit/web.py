@@ -21,6 +21,7 @@ from urllib.parse import parse_qs, urlparse
 
 from .config import load_config
 from .harness import recommend_harnesses
+from .hf_sync import get_hf_cache_status, search_huggingface_models, sync_huggingface_models
 from .models import HardwareInfo, KvCacheType
 from .service import (
     analyze_catalog,
@@ -299,6 +300,7 @@ def _render_html(logo_svg: str) -> str:
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
       <span class="pill sakura" id="modeBadge">Real Hardware</span>
       <span class="pill" id="calBadge">Calibration ×1.00</span>
+      <button class="btn ghost" id="syncBtn" onclick="syncHf()">Sync Hugging Face</button>
       <button class="btn ghost" onclick="exportJson()">Export JSON</button>
     </div>
   </header>
@@ -776,6 +778,25 @@ function exportJson() {{
   a.click();
 }}
 
+async function syncHf() {{
+  const btn = document.getElementById('syncBtn');
+  btn.textContent = 'Syncing HF...';
+  btn.disabled = true;
+  try {{
+    const res = await fetch('/api/sync');
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+    btn.textContent = `Synced ${{data.count}} HF!`;
+    await refresh();
+  }} catch (e) {{
+    btn.textContent = 'Sync failed';
+    alert('Hugging Face sync failed: ' + e.message);
+  }} finally {{
+    btn.disabled = false;
+    setTimeout(() => btn.textContent = 'Sync Hugging Face', 2500);
+  }}
+}}
+
 refresh();
 </script>
 </body>
@@ -825,7 +846,22 @@ def create_server(host: str = "127.0.0.1", port: int = 8765) -> ThreadingHTTPSer
                     self._send_json(hw.to_dict())
                     return
                 if parsed.path == "/api/config":
-                    self._send_json(cfg.to_dict())
+                    self._send_json({**cfg.to_dict(), "hf_cache": get_hf_cache_status(cfg.hf_cache_ttl_hours)})
+                    return
+                if parsed.path == "/api/sync":
+                    limit = _qint(qs, "limit", 20) or 20
+                    models, path = sync_huggingface_models(limit=limit, fetch_config=True)
+                    self._send_json({
+                        "count": len(models),
+                        "cache_path": str(path),
+                        "models": [m.to_dict() for m in models],
+                    })
+                    return
+                if parsed.path == "/api/search-hf":
+                    query = _qstr(qs, "q", "") or ""
+                    limit = _qint(qs, "limit", 10) or 10
+                    models = search_huggingface_models(query, limit=limit, fetch_config=True) if query else []
+                    self._send_json({"query": query, "models": [m.to_dict() for m in models]})
                     return
                 if parsed.path == "/api/recommend":
                     use_case = _qstr(qs, "use_case", "all") or "all"

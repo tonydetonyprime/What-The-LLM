@@ -34,6 +34,10 @@ def get_custom_models_path() -> Path:
     return get_config_dir() / "custom_models.json"
 
 
+def get_hf_cache_path() -> Path:
+    return get_config_dir() / "hf_cache.json"
+
+
 @dataclass(slots=True)
 class UserConfig:
     default_engine: str = "all"  # all | llama.cpp | ollama | lmstudio
@@ -49,6 +53,8 @@ class UserConfig:
     use_total_ram: bool = False
     disk_path: str | None = None  # Drive/folder where models are stored (e.g. D:\\)
     ollama_host: str = "http://127.0.0.1:11434"
+    auto_sync_hf: bool = False  # If True, refreshes Hugging Face trending GGUF cache when stale
+    hf_cache_ttl_hours: int = 24
     calibration_factor: float = 1.0  # Multiplier updated from real `laf bench`
     calibration_samples: list[dict[str, Any]] = field(default_factory=list)
 
@@ -122,13 +128,18 @@ def coerce_config_value(key: str, raw_value: str) -> Any:
         if not (0.2 <= v <= 5.0):
             raise ValueError("calibration_factor must be between 0.2 and 5.0")
         return round(v, 4)
-    if key in ("use_total_vram", "use_total_ram"):
+    if key in ("use_total_vram", "use_total_ram", "auto_sync_hf"):
         low = val_s.lower()
         if low in ("1", "true", "yes", "on"):
             return True
         if low in ("0", "false", "no", "off"):
             return False
         raise ValueError(f"Expected boolean for {key} (true/false)")
+    if key == "hf_cache_ttl_hours":
+        v = int(val_s)
+        if v < 1 or v > 720:
+            raise ValueError("hf_cache_ttl_hours must be between 1 and 720")
+        return v
     if key in _VALID_CHOICES:
         low = val_s.lower()
         if low not in _VALID_CHOICES[key]:

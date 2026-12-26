@@ -32,6 +32,7 @@ from .custom_models import add_custom_model, load_custom_models, remove_custom_m
 from .exporter import export_configs
 from .gguf_reader import model_spec_from_gguf
 from .harness import HARNESSES, recommend_harnesses
+from .hf_sync import get_hf_cache_status, search_huggingface_models, sync_huggingface_models
 from .models import FitResult, HardwareInfo, KvCacheType, ModelSpec
 from .quant import QUANTS
 from .service import (
@@ -328,6 +329,11 @@ def _cmd_scan(args: argparse.Namespace) -> int:
 
 def _cmd_recommend(args: argparse.Namespace) -> int:
     cfg = load_config()
+    if cfg.auto_sync_hf and get_hf_cache_status(cfg.hf_cache_ttl_hours)["stale"]:
+        try:
+            sync_huggingface_models(limit=20, fetch_config=True)
+        except Exception:
+            pass
     hw = _resolve_hw(args)
     use_total_vram = True if args.total_vram else (cfg.use_total_vram if not args.free_vram else False)
     use_total_ram = True if args.total_ram else None
@@ -689,6 +695,69 @@ def _cmd_remove_model(args: argparse.Namespace) -> int:
     return 1
 
 
+def _cmd_sync(args: argparse.Namespace) -> int:
+    console.print("[dim]Syncing trending & recent GGUF LLMs from Hugging Face Hub...[/dim]")
+    models, path = sync_huggingface_models(limit=args.limit, fetch_config=not args.fast)
+    if args.json:
+        _print_json({"cache_path": str(path), "count": len(models), "models": [m.to_dict() for m in models]})
+        return 0
+    tbl = Table(
+        title=f"[bold #ff7fa8]Synced {len(models)} Live Hugging Face GGUF Models[/bold #ff7fa8]",
+        box=box.ROUNDED,
+        expand=True,
+    )
+    tbl.add_column("ID", style="bold")
+    tbl.add_column("Name")
+    tbl.add_column("Params", justify="right")
+    tbl.add_column("Ctx", justify="right")
+    tbl.add_column("Updated", justify="center")
+    tbl.add_column("Downloads", justify="right")
+    for m in models:
+        p = f"{m.params_b:.1f}B ({m.eff_active_params_b:.1f}B)" if m.is_moe else f"{m.params_b:.1f}B"
+        ctx_k = f"{m.max_ctx // 1024}k" if m.max_ctx >= 1024 else str(m.max_ctx)
+        dl = f"{m.downloads / 1e6:.1f}M" if (m.downloads or 0) >= 1_000_000 else (f"{(m.downloads or 0) // 1000}k" if (m.downloads or 0) >= 1000 else str(m.downloads or 0))
+        tbl.add_row(m.id, m.name, p, ctx_k, m.release_date or "?", dl)
+    console.print(tbl)
+    console.print(f"[green]Cached to:[/green] {path}  [dim](merged automatically into `wtl` & `wtl web`)[/dim]")
+    return 0
+
+
+def _cmd_search_hf(args: argparse.Namespace) -> int:
+    hw = _resolve_hw(args)
+    models = search_huggingface_models(args.query, limit=args.limit, fetch_config=True)
+    if args.add:
+        for m in models:
+            add_custom_model(m)
+    if args.json:
+        _print_json({"query": args.query, "models": [m.to_dict() for m in models]})
+        return 0
+    if not models:
+        console.print(f"[yellow]No GGUF LLMs found on Hugging Face for {args.query!r}.[/yellow]")
+        return 0
+    tbl = Table(
+        title=f"[bold cyan]Hugging Face Live Search: {args.query!r}[/bold cyan]",
+        box=box.ROUNDED,
+        expand=True,
+    )
+    tbl.add_column("ID", style="bold")
+    tbl.add_column("HF Repo")
+    tbl.add_column("Params", justify="right")
+    tbl.add_column("Ctx", justify="right")
+    tbl.add_column("Date", justify="center")
+    tbl.add_column("Downloads", justify="right")
+    for m in models:
+        p = f"{m.params_b:.1f}B ({m.eff_active_params_b:.1f}B)" if m.is_moe else f"{m.params_b:.1f}B"
+        ctx_k = f"{m.max_ctx // 1024}k" if m.max_ctx >= 1024 else str(m.max_ctx)
+        dl = f"{m.downloads / 1e6:.1f}M" if (m.downloads or 0) >= 1_000_000 else (f"{(m.downloads or 0) // 1000}k" if (m.downloads or 0) >= 1000 else str(m.downloads or 0))
+        tbl.add_row(m.id, m.hf_gguf_repo or "", p, ctx_k, m.release_date or "?", dl)
+    console.print(tbl)
+    if args.add:
+        console.print(f"[green]Added {len(models)} model(s) to your custom catalog![/green]")
+    else:
+        console.print(f"[dim]Add them to your catalog: [bold]wtl search-hf \"{args.query}\" --add[/bold]  |  GPU: {hw.primary_gpu.name if hw.primary_gpu else 'CPU'}[/dim]")
+    return 0
+
+
 def _cmd_models(args: argparse.Namespace) -> int:
     all_models = get_all_models()
     custom_ids = {m.id.lower() for m in load_custom_models()}
@@ -700,15 +769,16 @@ def _cmd_models(args: argparse.Namespace) -> int:
     table.add_column("Name")
     table.add_column("Params", justify="right")
     table.add_column("Attn", justify="center")
+    table.add_column("Date", justify="center")
+    table.add_column("Src", justify="center")
     table.add_column("Max Ctx", justify="right")
-    table.add_column("Use cases")
-    for m in all_models:
+    for m in sorted(all_models, key=lambda x: (x.release_date or "0000-00", x.quality_rank), reverse=True):
         p = f"{m.params_b:.1f}B ({m.eff_active_params_b:.1f}B)" if m.is_moe else f"{m.params_b:.1f}B"
-        tag = " [cyan]*[/cyan]" if m.id.lower() in custom_ids else ""
-        table.add_row(f"{m.id}{tag}", m.name, p, m.attention_type.upper(), f"{m.max_ctx // 1024}k", ", ".join(m.use_cases))
+        src_badge = "[cyan]custom[/cyan]" if m.id.lower() in custom_ids else ("[green]hf[/green]" if m.source == "hf_live" else "[dim]core[/dim]")
+        table.add_row(m.id, m.name, p, m.attention_type.upper(), m.release_date or "—", src_badge, f"{m.max_ctx // 1024}k")
     console.print(table)
     if custom_ids:
-        console.print(f"[dim]* Custom models stored in {get_custom_models_path()}[/dim]")
+        console.print(f"[dim]Custom models stored in {get_custom_models_path()}[/dim]")
     return 0
 
 
@@ -772,6 +842,11 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     for label, p in (("Ollama", hw.runtimes.ollama_path), ("llama-server", hw.runtimes.llama_server_path), ("llama-bench", hw.runtimes.llama_bench_path), ("LM Studio (lms)", hw.runtimes.lmstudio_path)):
         checks.append((label, "OK" if p else "INFO", p or "Not installed"))
     checks.append(("Config", "OK", str(get_config_path())))
+    hf_stat = get_hf_cache_status(cfg.hf_cache_ttl_hours)
+    if hf_stat["exists"]:
+        checks.append(("HF Hub cache", "WARN" if hf_stat["stale"] else "OK", f"{hf_stat['count']} models, {hf_stat['age_hours']}h old" + (" — run `wtl sync`" if hf_stat["stale"] else "")))
+    else:
+        checks.append(("HF Hub cache", "INFO", "Not synced yet — run `wtl sync` to pull latest Hugging Face models"))
     checks.append(("Calibration", "OK" if cfg.calibration_samples else "INFO", f"×{cfg.calibration_factor:.3f} ({len(cfg.calibration_samples)} bench)" if cfg.calibration_samples else "Not calibrated yet (`wtl bench --ollama <tag> --calibrate`)"))
 
     if args.json:
@@ -924,9 +999,24 @@ def build_parser() -> argparse.ArgumentParser:
     p_rm.add_argument("id")
     p_rm.set_defaults(func=_cmd_remove_model)
 
-    p_mod = sub.add_parser("models", help="List built-in and custom models")
+    p_mod = sub.add_parser("models", help="List built-in, HF-synced, and custom models")
     p_mod.add_argument("--json", action="store_true")
     p_mod.set_defaults(func=_cmd_models)
+
+    # sync & search-hf
+    p_sync = sub.add_parser("sync", help="Pull the latest trending GGUF LLMs live from Hugging Face Hub")
+    p_sync.add_argument("--limit", type=int, default=20, help="Max models to cache (default: 20)")
+    p_sync.add_argument("--fast", action="store_true", help="Skip fetching individual config.json files")
+    p_sync.add_argument("--json", action="store_true")
+    p_sync.set_defaults(func=_cmd_sync)
+
+    p_shf = sub.add_parser("search-hf", help="Search any GGUF LLM live on Hugging Face Hub")
+    p_shf.add_argument("query", help="Search keyword (e.g. 'gemma-4', 'qwen4', 'nemotron')")
+    p_shf.add_argument("--limit", type=int, default=10)
+    p_shf.add_argument("--add", action="store_true", help="Save matches to your custom catalog")
+    _add_hw_override_args(p_shf)
+    p_shf.add_argument("--json", action="store_true")
+    p_shf.set_defaults(func=_cmd_search_hf)
 
     # bench
     p_b = sub.add_parser("bench", help="Run a real benchmark (llama-bench or Ollama)")
