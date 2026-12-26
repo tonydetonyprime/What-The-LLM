@@ -137,6 +137,7 @@ class QuantSpec:
     decode_efficiency: float  # Relative throughput multiplier (IQ quants pay dequant cost)
     needs_imatrix: bool = False
     description: str = ""
+    base: str | None = None  # Reference quant for published variants (e.g. UD-Q4_K_XL -> Q4_K_M)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -182,10 +183,40 @@ class ModelSpec:
     notes: str = ""
     exact_file_size_gib: float | None = None  # Set when inspecting a real .gguf
     exact_quant: str | None = None
+    # Exact KV layout summed over layers, read from GGUF headers (K + V elements per cached token).
+    kv_elems_full: float | None = None  # Layers whose cache grows with the full context
+    kv_elems_swa: float | None = None  # Sliding-window layers (cache capped at the window)
+    recurrent_state_bytes: float | None = None  # Fixed Mamba / DeltaNet state per sequence
+    expert_params_b: float | None = None  # Routed MoE expert weights (offloadable with --n-cpu-moe)
+    n_dense_lead: int = 0  # Leading dense layers before the first MoE layer
+    # Per-layer / n-gram embedding tables: looked up in RAM or on SSD, never streamed per token
+    lookup_params_b: float | None = None
+    compute_multiplier: float = 1.0  # Looped models run part of their layers several times per token
+    # Published GGUF files with exact sizes: {"quant", "base_quant", "file", "size_gib", "parts"}
+    files: list[dict[str, Any]] = field(default_factory=list)
+    mmproj_file: str | None = None
+    local_path: str | None = None
+    author_sampling: dict[str, Any] | None = None  # Defaults published by the model author
+    supports_tools: bool | None = None  # From the chat template (None = unknown)
+    supports_thinking: bool | None = None
+    thinking_switch: bool = False  # Chat template accepts `enable_thinking`
+    has_mtp: bool = False  # Embedded multi-token-prediction head (built-in speculative decoding)
+    license: str | None = None
 
     @property
     def eff_active_params_b(self) -> float:
         return self.active_params_b if self.active_params_b is not None else self.params_b
+
+    @property
+    def eff_expert_params_b(self) -> float:
+        """Routed expert weights in billions (exact when known, else derived from active params)."""
+        if self.expert_params_b is not None:
+            return min(self.expert_params_b, self.params_b)
+        if not self.is_moe or self.active_params_b is None or self.active_params_b >= self.params_b:
+            return 0.0
+        idle = self.params_b - (self.lookup_params_b or 0.0) - self.active_params_b
+        used = (self.n_active_experts or 0) / self.n_experts if self.n_experts else 0.0
+        return min(self.params_b * 0.98, idle / max(0.05, 1.0 - used))
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -208,6 +239,7 @@ class MemoryBreakdown:
     ram_kv_gib: float
     ram_total_gib: float
     mmproj_gib: float = 0.0
+    lookup_gib: float = 0.0  # Embedding tables kept off the GPU
 
     def to_dict(self) -> dict[str, Any]:
         return {k: round(v, 4) if isinstance(v, float) else v for k, v in asdict(self).items()}
@@ -258,6 +290,7 @@ class FitResult:
     recommendations: dict[str, EngineCommand] = field(default_factory=dict)
     sampling: dict[str, Any] | None = None
     max_gpu_ctx: int | None = None
+    n_cpu_moe: int = 0  # MoE layers whose experts stay in RAM (llama.cpp --n-cpu-moe)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -279,4 +312,5 @@ class FitResult:
             "recommendations": {k: v.to_dict() for k, v in self.recommendations.items()},
             "sampling": self.sampling,
             "max_gpu_ctx": self.max_gpu_ctx,
+            "n_cpu_moe": self.n_cpu_moe,
         }

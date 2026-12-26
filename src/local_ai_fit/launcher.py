@@ -8,6 +8,7 @@ from dataclasses import asdict, dataclass
 from typing import Any
 
 from .models import FitResult, HardwareInfo
+from .tuning import llama_server_sees_gpu
 
 
 @dataclass(slots=True)
@@ -23,13 +24,16 @@ class LaunchPlan:
 
 def build_launch_plan(hw: HardwareInfo, fit: FitResult, preferred_engine: str | None = None) -> LaunchPlan:
     """Select the best installed runtime and build the direct launch command."""
+    server = hw.runtimes.llama_server_path
+    # A llama-server build that cannot reach the GPU loses to any application that can.
+    blind_server = bool(server and hw.gpus and hw.runtimes.lmstudio_path and llama_server_sees_gpu(server) is False)
     choices: list[tuple[str, bool]] = []
     if preferred_engine and preferred_engine != "auto" and preferred_engine != "all":
         choices.append((preferred_engine, True))
     else:
         choices = [
             ("ollama", bool(hw.runtimes.ollama_path)),
-            ("llama.cpp", bool(hw.runtimes.llama_server_path or hw.runtimes.llama_cli_path)),
+            ("llama.cpp", bool((server or hw.runtimes.llama_cli_path) and not blind_server)),
             ("lmstudio", bool(hw.runtimes.lmstudio_path)),
         ]
 
@@ -50,10 +54,15 @@ def build_launch_plan(hw: HardwareInfo, fit: FitResult, preferred_engine: str | 
 
     cmd = rec.command
     notes = list(rec.notes)
-    if selected == "ollama" and fit.model.hf_gguf_repo:
+    if selected == "ollama" and fit.model.hf_gguf_repo and not fit.model.local_path:
         # Run exact recommended quantization via Ollama HF integration when launching directly
-        cmd = f"ollama run hf.co/{fit.model.hf_gguf_repo}:{fit.quant.name}"
+        cmd = f"ollama run hf.co/{fit.model.hf_gguf_repo}:{fit.quant.name.split('@', 1)[0]}"
         notes.insert(0, f"Launching exact recommended quant ({fit.quant.name}) via Ollama.")
+    # Runners installed outside PATH are started from their detected location.
+    exe = {"ollama": hw.runtimes.ollama_path, "llama.cpp": server, "lmstudio": hw.runtimes.lmstudio_path}[selected]
+    if exe:
+        rest = cmd.partition(" ")[2]
+        cmd = f'"{exe}" {rest}' if " " in exe else f"{exe} {rest}"
     return LaunchPlan(engine=selected, command=cmd, notes=notes, can_execute=True)
 
 
@@ -61,6 +70,6 @@ def execute_launch_plan(plan: LaunchPlan) -> int:
     """Run the selected launch command attached to the current terminal."""
     if not plan.can_execute:
         raise RuntimeError(plan.notes[0] if plan.notes else "Cannot execute launch plan.")
-    args = shlex.split(plan.command, posix=False)
+    args = [a.strip('"') for a in shlex.split(plan.command, posix=False)]
     proc = subprocess.run(args, check=False)
     return int(proc.returncode)

@@ -1,8 +1,8 @@
 """Recommended sampling parameters and maximum 100%-GPU context calculator.
 
-Sampling defaults follow published model-card recommendations for modern open
-LLM families (Qwen3/3.5/4, Gemma 4, DeepSeek-R1/V4, gpt-oss, Llama 3/4,
-Mistral/Devstral, Phi-4) tuned for the target task (coding, reasoning, chat).
+Sampling values come from the official model cards (Qwen3/3.5/3.6/4, Gemma,
+DeepSeek-R1, gpt-oss, GLM-4.7, Nemotron 3, Devstral) or, failing that, from the
+defaults the author stored in the GGUF file.
 """
 
 from __future__ import annotations
@@ -29,51 +29,82 @@ class SamplingParams:
         return asdict(self)
 
 
-def recommend_sampling(model: ModelSpec, use_case: str | None = None) -> SamplingParams:
-    """Return realistic recommended sampling parameters for model family + task."""
+def recommend_sampling(
+    model: ModelSpec,
+    use_case: str | None = None,
+    thinking: bool | None = None,
+) -> SamplingParams:
+    """Return the sampling parameters published for a model family, task and thinking mode.
+
+    ``thinking=None`` assumes the family default (thinking on when the model has it).
+    Order of trust: model-card values per task > defaults stored by the author in the
+    GGUF file > generic task defaults.
+    """
     fam = model.family.lower()
-    name = model.name.lower()
+    name = f"{model.name} {model.id}".lower()
     task = (use_case or (model.use_cases[0] if model.use_cases else "general")).lower()
     if task == "all":
         task = model.use_cases[0] if model.use_cases else "general"
 
-    # Family-specific published guidance
-    if "deepseek" in fam or "deepseek" in name or "r1" in name:
-        if task == "coding":
-            return SamplingParams(0.6, 0.95, 40, 0.05, 1.0, 0.0, "coding", "DeepSeek official range: temp 0.6 avoids loops during reasoning.")
-        return SamplingParams(0.6, 0.95, 40, 0.05, 1.0, 0.0, task, "DeepSeek reasoning card recommends temp 0.5–0.7, top_p 0.95, no repeat penalty.")
+    if "deepseek" in name or fam.startswith("deepseek3"):
+        return SamplingParams(0.6, 0.95, 0, 0.0, 1.0, 0.0, task, "DeepSeek-R1 model card: temp 0.6, top_p 0.95.")
 
-    if "qwen35" in fam or "qwen4" in fam or "qwen3" in fam:
-        if task == "coding":
-            return SamplingParams(0.6, 0.95, 20, 0.0, 1.0, 1.0, "coding", "Qwen3/3.5/4 thinking mode: temp 0.6, top_p 0.95, top_k 20 (use 0.2–0.3 if non-thinking).")
-        if task == "reasoning":
-            return SamplingParams(0.6, 0.95, 20, 0.0, 1.0, 1.5, "reasoning", "Qwen3/3.5/4 thinking: presence_penalty 1.5 prevents endless reasoning loops.")
-        return SamplingParams(0.7, 0.80, 20, 0.0, 1.05, 1.0, task, "Qwen3/3.5/4 balanced chat: temp 0.7, top_p 0.80, top_k 20.")
+    if fam.startswith("qwen4"):
+        if thinking is False:
+            return SamplingParams(0.7, 0.80, 20, 0.0, 1.0, 1.5, task, "Qwen4 model card, non-thinking mode.")
+        return SamplingParams(1.0, 0.95, 20, 0.0, 1.0, 0.0, task, "Qwen4 model card, thinking mode.")
 
-    if "gemma4" in fam or "gemma3" in fam or "gemma" in name:
+    if fam.startswith("qwen35"):  # Qwen3.5 / 3.6 / 3.8 share this architecture
+        if thinking is False:
+            return SamplingParams(0.7, 0.80, 20, 0.0, 1.0, 1.5, task, "Qwen3.5/3.6 model card, non-thinking mode.")
         if task == "coding":
-            return SamplingParams(0.3, 0.90, 40, 0.05, 1.0, 0.0, "coding", "Gemma 4 coding: lower temp (0.2–0.4) keeps syntax & tool calls deterministic.")
-        return SamplingParams(1.0, 0.95, 64, 0.05, 1.0, 0.0, task, "Google Gemma card default: temp 1.0, top_p 0.95, top_k 64.")
+            return SamplingParams(0.6, 0.95, 20, 0.0, 1.0, 0.0, task, "Qwen3.5/3.6 model card, thinking mode for precise coding.")
+        return SamplingParams(1.0, 0.95, 20, 0.0, 1.0, 1.5, task, "Qwen3.5/3.6 model card, thinking mode for general tasks.")
+
+    if fam.startswith("qwen3"):
+        if thinking is False or "coder" in name or "instruct" in name:
+            return SamplingParams(0.7, 0.80, 20, 0.0, 1.0, 0.0, task, "Qwen3 model card, non-thinking mode.")
+        return SamplingParams(0.6, 0.95, 20, 0.0, 1.0, 0.0, task, "Qwen3 model card, thinking mode (never use greedy decoding).")
+
+    if "gemma" in fam or "gemma" in name:
+        return SamplingParams(1.0, 0.95, 64, 0.0, 1.0, 0.0, task, "Gemma model card: same values for every task.")
 
     if "gpt-oss" in fam or "gpt-oss" in name:
+        return SamplingParams(1.0, 1.0, 0, 0.0, 1.0, 0.0, task, "OpenAI guidance for gpt-oss: temp 1.0, top_p 1.0.")
+
+    if "glm-4.7" in name or "glm 4.7" in name:
         if task == "coding":
-            return SamplingParams(0.4, 0.95, 40, 0.05, 1.0, 0.0, "coding", "gpt-oss coding: temp 0.3–0.5 for crisp tool calls & diffs.")
-        return SamplingParams(0.7, 0.95, 40, 0.05, 1.0, 0.0, task, "gpt-oss balanced reasoning default (temp 0.6–1.0).")
+            return SamplingParams(0.7, 1.0, 0, 0.0, 1.0, 0.0, task, "GLM-4.7 model card, agentic coding settings.")
+        return SamplingParams(1.0, 0.95, 0, 0.0, 1.0, 0.0, task, "GLM-4.7 model card, default settings.")
 
-    if "mistral" in fam or "devstral" in name:
-        return SamplingParams(0.15 if task == "coding" else 0.35, 0.95, 40, 0.05, 1.05, 0.0, task, "Mistral/Devstral agents perform best at low temperature (0.1–0.35).")
+    if fam.startswith("nemotron") or "nemotron" in name:
+        if task == "coding":
+            return SamplingParams(0.6, 0.95, 0, 0.0, 1.0, 0.0, task, "Nemotron 3 model card: temp 0.6 for tool calling.")
+        return SamplingParams(1.0, 0.95, 0, 0.0, 1.0, 0.0, task, "Nemotron 3 model card: temp 1.0 for reasoning.")
 
-    if "phi" in fam or "phi" in name:
-        return SamplingParams(0.2 if task == "coding" else 0.5, 0.90, 40, 0.05, 1.05, 0.0, task, "Phi-4 favors focused low-temperature sampling.")
+    if "devstral" in name or "codestral" in name:
+        return SamplingParams(0.15, 1.0, 0, 0.0, 1.0, 0.0, task, "Devstral model card: low temperature (0.15).")
 
-    # Generic sensible task defaults
+    author = model.author_sampling
+    if author and "temperature" in author:
+        return SamplingParams(
+            temperature=float(author["temperature"]),
+            top_p=float(author.get("top_p", 1.0)),
+            top_k=max(0, int(author.get("top_k", 0))),
+            min_p=float(author.get("min_p", 0.0)),
+            repeat_penalty=float(author.get("repeat_penalty", 1.0)),
+            mode=task,
+            note="Defaults stored in the GGUF file by the model author.",
+        )
+
+    # Generic task defaults
     if task == "coding":
-        return SamplingParams(0.2, 0.90, 30, 0.05, 1.05, 0.0, "coding", "Low temperature for deterministic code and JSON/tool calls.")
+        return SamplingParams(0.2, 0.95, 40, 0.05, 1.0, 0.0, task, "Generic default: low temperature for code and tool calls.")
     if task == "reasoning":
-        return SamplingParams(0.6, 0.95, 40, 0.05, 1.05, 0.0, "reasoning", "Moderate temperature for chain-of-thought exploration.")
+        return SamplingParams(0.6, 0.95, 40, 0.05, 1.0, 0.0, task, "Generic default: moderate temperature for step-by-step reasoning.")
     if task == "fast":
-        return SamplingParams(0.5, 0.90, 40, 0.05, 1.05, 0.0, "fast", "Crisp, focused answers for fast assistant tasks.")
-    return SamplingParams(0.7, 0.90, 40, 0.05, 1.08, 0.0, task, "Balanced default for general chat and writing.")
+        return SamplingParams(0.5, 0.95, 40, 0.05, 1.0, 0.0, task, "Generic default for short assistant answers.")
+    return SamplingParams(0.7, 0.95, 40, 0.05, 1.0, 0.0, task, "Generic default for chat and writing.")
 
 
 def compute_max_gpu_context(
@@ -85,6 +116,7 @@ def compute_max_gpu_context(
     n_parallel: int = 1,
     use_total_vram: bool = False,
     vram_reserve_gib: float = 0.0,
+    include_vision: bool = True,
 ) -> int:
     """Return the largest standard context length (2k..max_ctx) that fits 100% in VRAM."""
     if not hw.gpus:
@@ -92,6 +124,10 @@ def compute_max_gpu_context(
     budget_bytes = effective_vram_budget(hw, use_total_vram=use_total_vram, vram_reserve_gib=vram_reserve_gib) * (1024.0 ** 3)
     weights_bytes = compute_weights_bytes(model, quant)
     overhead_base = 0.45 * (1024.0 ** 3)
+    if model.lookup_params_b:
+        weights_bytes *= 1.0 - min(0.95, model.lookup_params_b / max(0.01, model.params_b))
+    if include_vision:
+        budget_bytes -= model.mmproj_gib * (1024.0 ** 3)
     usable = max(0.0, (budget_bytes - overhead_base) / 1.04)
 
     candidates = [2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576]

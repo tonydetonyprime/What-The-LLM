@@ -23,7 +23,7 @@ from .models import (
     QuantSpec,
     SpeedEstimate,
 )
-from .quant import KV_BYTES_PER_ELEMENT, KV_DECODE_OVERHEAD, KV_QUALITY_FACTOR
+from .quant import KV_BYTES_PER_ELEMENT, KV_DECODE_OVERHEAD, KV_QUALITY_FACTOR, find_model_file
 
 _BYTES_PER_GIB = 1024.0 ** 3
 _BYTES_PER_GB = 10.0 ** 9
@@ -32,6 +32,8 @@ _BYTES_PER_GB = 10.0 ** 9
 _GPU_CONTEXT_BASE_GIB = 0.45
 _GPU_FRAGMENTATION_RATIO = 0.04
 _RAM_OS_RESERVE_GIB = 2.0
+_DEFAULT_UBATCH = 512
+_LAZY_TABLE_GIB = 4.0
 
 
 def compute_weights_bytes(model: ModelSpec, quant: QuantSpec) -> float:
@@ -40,6 +42,9 @@ def compute_weights_bytes(model: ModelSpec, quant: QuantSpec) -> float:
         model.exact_quant is None or model.exact_quant.upper() == quant.name.upper()
     ):
         return model.exact_file_size_gib * _BYTES_PER_GIB
+    published = find_model_file(model, quant.name)
+    if published is not None:
+        return float(published["size_gib"]) * _BYTES_PER_GIB
     # Empirical metadata / tensor header overhead (~35 MiB + scales with vocab)
     metadata_bytes = (25.0 + min(200.0, model.vocab_size / 2000.0)) * (1024.0 ** 2)
     return (model.params_b * 1e9) * (quant.bpw / 8.0) + metadata_bytes
@@ -53,6 +58,20 @@ def compute_kv_bytes(
 ) -> tuple[float, float]:
     """Return (total_kv_bytes, bytes_per_token_kv) across all layers."""
     b_elem = KV_BYTES_PER_ELEMENT[kv_cache_type]
+
+    if model.kv_elems_full is not None:
+        # Exact per-layer layout read from the GGUF header.
+        per_token = model.kv_elems_full * b_elem
+        window_cells = 0
+        if model.kv_elems_swa and model.sliding_window:
+            # llama.cpp keeps window + one micro-batch, padded to 256 cells.
+            window_cells = min(ctx_size, -(-(model.sliding_window + _DEFAULT_UBATCH) // 256) * 256)
+        per_slot = (
+            per_token * ctx_size
+            + (model.kv_elems_swa or 0.0) * b_elem * window_cells
+            + (model.recurrent_state_bytes or 0.0)
+        )
+        return per_slot * n_parallel, per_token
 
     if model.attention_type == "mla" and model.kv_lora_rank:
         # DeepSeek-V3 / R1 Multi-Latent Attention: caches compressed latent + RoPE key
@@ -205,6 +224,12 @@ def estimate_fit(
         # Sensible conservative estimate for multimodal vision projector (mmproj)
         mmproj_gib = 0.65 if model.params_b < 10 else 0.95
     mmproj_bytes = mmproj_gib * _BYTES_PER_GIB
+    # Per-layer / n-gram embedding tables stay on the host; llama.cpp reads them from disk
+    # on demand above 4 GiB (--lazy-mode auto), so only smaller ones need resident RAM.
+    lookup_bytes = weights_bytes * min(0.95, (model.lookup_params_b or 0.0) / max(0.01, model.params_b))
+    lookup_ram_bytes = lookup_bytes if lookup_bytes <= _LAZY_TABLE_GIB * _BYTES_PER_GIB else 0.0
+    file_bytes = weights_bytes
+    weights_bytes -= lookup_bytes
     kv_bytes, bytes_per_token_kv = compute_kv_bytes(model, target_ctx, kv_cache_type, n_parallel)
     compute_bytes = compute_activation_buffer_bytes(model, target_ctx, use_fa, n_ubatch)
 
@@ -242,11 +267,24 @@ def estimate_fit(
         n_gpu_layers = int(math.floor(usable_for_model_bytes / max(1.0, per_layer_total)))
         n_gpu_layers = max(0, min(model.n_layers - 1, n_gpu_layers))
 
+    # MoE alternative to a layer split: keep attention, KV and dense weights on the GPU and
+    # leave only the experts of the first N layers in RAM (llama.cpp --n-cpu-moe N).
+    n_cpu_moe = 0
+    expert_bytes = file_bytes * model.eff_expert_params_b / max(0.01, model.params_b)
+    moe_layers = max(1, model.n_layers - model.n_dense_lead)
+    if gpu is not None and n_gpu_layers < model.n_layers and expert_bytes > 0:
+        room = usable_for_model_bytes - (weights_bytes - expert_bytes) - kv_bytes
+        if room >= 0:
+            on_gpu = min(moe_layers, int(room // (expert_bytes / moe_layers)))
+            n_cpu_moe = model.n_dense_lead + moe_layers - on_gpu
+            n_gpu_layers = model.n_layers
+    cpu_expert_bytes = expert_bytes * max(0, n_cpu_moe - model.n_dense_lead) / moe_layers
+
     gpu_frac = n_gpu_layers / max(1, model.n_layers)
     if n_gpu_layers == model.n_layers:
-        gpu_w_bytes = weights_bytes
+        gpu_w_bytes = weights_bytes - cpu_expert_bytes
         gpu_kv_bytes = kv_bytes
-        ram_w_bytes = 0.0
+        ram_w_bytes = cpu_expert_bytes
         ram_kv_bytes = 0.0
         gpu_overhead_bytes = gpu_base_overhead_bytes + (gpu_w_bytes + gpu_kv_bytes) * _GPU_FRAGMENTATION_RATIO
     elif n_gpu_layers > 0:
@@ -263,11 +301,11 @@ def estimate_fit(
         gpu_overhead_bytes = 0.0
 
     gpu_total_bytes = (gpu_w_bytes + gpu_kv_bytes + compute_bytes + gpu_overhead_bytes + mmproj_bytes) if n_gpu_layers > 0 else 0.0
-    ram_total_bytes = ram_w_bytes + ram_kv_bytes + ((compute_bytes + mmproj_bytes) if n_gpu_layers == 0 else 0.0)
-    total_bytes = weights_bytes + kv_bytes + compute_bytes + gpu_overhead_bytes + mmproj_bytes
+    ram_total_bytes = ram_w_bytes + ram_kv_bytes + lookup_ram_bytes + ((compute_bytes + mmproj_bytes) if n_gpu_layers == 0 else 0.0)
+    total_bytes = weights_bytes + lookup_ram_bytes + kv_bytes + compute_bytes + gpu_overhead_bytes + mmproj_bytes
 
     memory = MemoryBreakdown(
-        weights_gib=weights_bytes / _BYTES_PER_GIB,
+        weights_gib=file_bytes / _BYTES_PER_GIB,
         kv_cache_gib=kv_bytes / _BYTES_PER_GIB,
         compute_buffer_gib=compute_bytes / _BYTES_PER_GIB,
         runtime_overhead_gib=gpu_overhead_bytes / _BYTES_PER_GIB,
@@ -282,6 +320,7 @@ def estimate_fit(
         ram_kv_gib=ram_kv_bytes / _BYTES_PER_GIB,
         ram_total_gib=ram_total_bytes / _BYTES_PER_GIB,
         mmproj_gib=mmproj_gib,
+        lookup_gib=lookup_bytes / _BYTES_PER_GIB,
     )
 
     vram_util_pct = (memory.gpu_total_gib / vram_budget_gib * 100.0) if vram_budget_gib > 0 else 0.0
@@ -291,6 +330,11 @@ def estimate_fit(
         fit_tier: FitTier = "too_large"
         warnings.append(
             f"Needs {memory.ram_total_gib:.1f} GiB RAM but only ~{ram_budget_gib:.1f} GiB available (would swap to disk!)"
+        )
+    elif n_cpu_moe > 0:
+        fit_tier = "hybrid"
+        warnings.append(
+            f"Experts of {n_cpu_moe}/{model.n_layers} layers stay in RAM (--n-cpu-moe {n_cpu_moe}); everything else runs on the GPU"
         )
     elif n_gpu_layers == model.n_layers:
         if vram_util_pct <= 88.0:
@@ -316,10 +360,16 @@ def estimate_fit(
         )
 
     # Warning for unified memory / older GPUs / MoE
-    if model.is_moe and fit_tier in ("hybrid", "cpu_only"):
+    if model.is_moe and n_cpu_moe == 0 and fit_tier in ("hybrid", "cpu_only"):
         warnings.append(
             f"MoE ({model.eff_active_params_b:.1f}B active / {model.params_b:.1f}B total): stays fast despite offload!"
         )
+    if lookup_bytes > lookup_ram_bytes:
+        warnings.append(
+            f"{lookup_bytes / _BYTES_PER_GIB:.1f} GiB of n-gram embedding tables are read from disk on demand: keep this model on an SSD"
+        )
+    if model.compute_multiplier > 1.05:
+        warnings.append(f"Looped architecture: about {model.compute_multiplier:.1f}x more compute per token than its size suggests")
     if quant.needs_imatrix:
         warnings.append(f"{quant.name} needs an imatrix-calibrated GGUF (e.g. bartowski/unsloth) for best quality")
     if not use_fa and target_ctx >= 8192:
@@ -331,7 +381,8 @@ def estimate_fit(
 
     # --- Roofline Speed Estimate (Decode = memory-bandwidth bound) ---
     # For MoE models, only active weights are streamed per generated token.
-    active_ratio = min(1.0, model.eff_active_params_b / max(0.01, model.params_b))
+    active_ratio = min(1.0, model.eff_active_params_b / max(0.01, model.params_b - (model.lookup_params_b or 0.0)))
+    loop_factor = max(1.0, model.compute_multiplier)
     # Assume average context fill during a real chat session is ~50% of max ctx (capped for realism).
     avg_kv_read_bytes = min(kv_bytes, kv_bytes * 0.5)
 
@@ -349,12 +400,24 @@ def estimate_fit(
         eff_gpu_bw_gbps = (gpu.bandwidth_gbps * _estimate_gpu_efficiency(gpu, quant, kv_cache_type)) if gpu else 0.0
     eff_ram_bw_gbps = hw.ram.bandwidth_gbps * _estimate_ram_efficiency(hw, quant)
 
-    active_gpu_gb = ((gpu_w_bytes * active_ratio) + (avg_kv_read_bytes * gpu_frac)) / _BYTES_PER_GB
-    active_ram_gb = ((ram_w_bytes * active_ratio) + (avg_kv_read_bytes * (1.0 - gpu_frac))) / _BYTES_PER_GB
+    active_gpu_gb = ((gpu_w_bytes * active_ratio * loop_factor) + (avg_kv_read_bytes * gpu_frac)) / _BYTES_PER_GB
+    active_ram_gb = ((ram_w_bytes * active_ratio * loop_factor) + (avg_kv_read_bytes * (1.0 - gpu_frac))) / _BYTES_PER_GB
+
+    # Share of the expert weights streamed for each generated token.
+    idle_b = max(0.0, model.params_b - (model.lookup_params_b or 0.0) - model.eff_active_params_b)
+    expert_use = max(0.0, 1.0 - idle_b / model.eff_expert_params_b) if model.eff_expert_params_b > 0 else 1.0
 
     t_decode = 0.0
     bottleneck = "gpu_bandwidth"
-    if n_gpu_layers == model.n_layers and eff_gpu_bw_gbps > 0:
+    if n_cpu_moe > 0:
+        gpu_expert_bytes = expert_bytes - cpu_expert_bytes
+        dense_bytes = weights_bytes - expert_bytes
+        t_gpu = (dense_bytes + gpu_expert_bytes * expert_use + avg_kv_read_bytes) / _BYTES_PER_GB / max(1.0, eff_gpu_bw_gbps)
+        t_ram = (cpu_expert_bytes * expert_use) / _BYTES_PER_GB / max(1.0, eff_ram_bw_gbps)
+        # One GPU -> CPU -> GPU round trip per offloaded layer.
+        t_decode = t_gpu + t_ram + 0.0012 + n_cpu_moe * 0.00005
+        bottleneck = "ram_bandwidth" if t_ram > t_gpu else "gpu_bandwidth"
+    elif n_gpu_layers == model.n_layers and eff_gpu_bw_gbps > 0:
         t_decode = active_gpu_gb / eff_gpu_bw_gbps
         bottleneck = "gpu_bandwidth"
     elif n_gpu_layers == 0:
@@ -392,7 +455,7 @@ def estimate_fit(
         cpu_tf = _estimate_compute_tflops(None, hw)
         eff_tflops = (eff_tflops * gpu_frac) + (cpu_tf * (1.0 - gpu_frac))
         eff_tflops *= 0.65
-    prefill_tps = (eff_tflops * 1e12) / max(1.0, 2.0 * model.eff_active_params_b * 1e9)
+    prefill_tps = (eff_tflops * 1e12) / max(1.0, 2.0 * model.eff_active_params_b * loop_factor * 1e9)
     if fit_tier == "too_large":
         prefill_tps *= 0.1
 
@@ -435,4 +498,5 @@ def estimate_fit(
         vram_utilization_pct=vram_util_pct,
         score=score,
         warnings=warnings,
+        n_cpu_moe=n_cpu_moe,
     )

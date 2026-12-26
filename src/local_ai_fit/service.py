@@ -16,8 +16,9 @@ from .config import UserConfig, load_config
 from .gguf_reader import model_spec_from_gguf
 from .gpu_db import lookup_gpu_specs
 from .hardware import detect_hardware as _detect_hardware
-from .models import FitResult, GpuInfo, HardwareInfo, KvCacheType
-from .quant import get_quant
+from .hf_hub import enrich_catalog_model, enrich_models, parse_repo_ref, resolve_hf_model, suggest_repositories
+from .models import FitResult, GpuInfo, HardwareInfo, KvCacheType, ModelSpec
+from .quant import find_model_file, get_quant, quants_for_model
 from .recommender import PriorityMode, build_engine_commands, optimize_for_model
 from .sampling import compute_max_gpu_context, recommend_sampling
 
@@ -111,6 +112,39 @@ def _resolve_kv(cfg: UserConfig, kv_cache_type: KvCacheType | None) -> KvCacheTy
     return None
 
 
+def resolve_model(target: str, online: bool = False) -> tuple[ModelSpec, str | None]:
+    """Turn anything the user can type into a model, plus the quant it names (if any).
+
+    Accepts a catalog ID, an Ollama tag, a local ``.gguf`` path, or a Hugging Face
+    reference (``org/repo``, ``org/repo:QUANT``, ``hf.co/...`` or a full URL).
+    With ``online=False`` only data already cached on disk is used.
+    """
+    text = target.strip().strip('"')
+    is_url = text.lower().startswith(("http://", "https://", "hf.co/", "huggingface.co/"))
+    if text.lower().endswith(".gguf") and not is_url:
+        if not Path(text).expanduser().is_file():
+            raise FileNotFoundError(f"GGUF file not found: {text}")
+        return model_spec_from_gguf(Path(text).expanduser()), None
+
+    ref = parse_repo_ref(text)
+    if ref is None:
+        try:
+            model = get_model(text)
+        except KeyError as exc:
+            found = suggest_repositories(text) if online else []
+            hint = f" On Hugging Face: {', '.join(found)}" if found else ""
+            raise KeyError(f"{exc.args[0]}{hint}") from None
+        return (enrich_catalog_model(model) if online else model), None
+
+    for model in get_all_models():  # A repository already in the catalog keeps its curated fields.
+        if not ref.filename and (model.hf_gguf_repo or "").lower() == ref.repo_id.lower():
+            exact = enrich_catalog_model(model, offline=not online)
+            if exact.files:
+                return exact, ref.quant
+    model = resolve_hf_model(ref, offline=not online)
+    return model, ref.quant or (str(model.files[0]["quant"]) if ref.filename and model.files else None)
+
+
 def analyze_catalog(
     hw: HardwareInfo | None = None,
     use_case: str | None = None,
@@ -144,6 +178,8 @@ def analyze_catalog(
     for model in get_all_models():
         if uc != "all" and uc not in model.use_cases:
             continue
+        if quant_name and model.files and find_model_file(model, quant_name) is None:
+            continue  # This format is not published for this model.
         fit = optimize_for_model(
             hw=hardware,
             model=model,
@@ -188,16 +224,19 @@ def analyze_model(
     ram_reserve_gib: float | None = None,
     n_parallel: int | None = None,
     config: UserConfig | None = None,
+    online: bool = False,
+    include_vision: bool = True,
 ) -> tuple[HardwareInfo, FitResult]:
-    """Optimize a single built-in or custom model for the machine."""
+    """Optimize any model (see ``resolve_model``) for the machine."""
     cfg = config or load_config()
     hardware = hw or _detect_hardware(disk_path=cfg.disk_path)
-    model = get_model(model_id)
+    model, named_quant = resolve_model(model_id, online=online)
     fit = optimize_for_model(
         hw=hardware,
         model=model,
         ctx_size=ctx_size if ctx_size is not None else cfg.default_ctx,
-        quant_name=quant_name,
+        quant_name=quant_name or named_quant,
+        include_vision=include_vision,
         kv_cache_type=_resolve_kv(cfg, kv_cache_type),
         priority=(priority or cfg.default_priority),  # type: ignore[arg-type]
         use_total_vram=cfg.use_total_vram if use_total_vram is None else use_total_vram,
@@ -208,6 +247,49 @@ def analyze_model(
         calibration_factor=cfg.calibration_factor,
     )
     return hardware, fit
+
+
+def analyze_repository(
+    reference: str,
+    hw: HardwareInfo | None = None,
+    ctx_size: int | None = None,
+    kv_cache_type: KvCacheType | None = None,
+    priority: PriorityMode | None = None,
+    use_total_vram: bool | None = None,
+    use_total_ram: bool | None = None,
+    vram_reserve_gib: float | None = None,
+    ram_reserve_gib: float | None = None,
+    n_parallel: int | None = None,
+    config: UserConfig | None = None,
+    online: bool = True,
+    include_vision: bool = True,
+) -> tuple[ModelSpec, list[FitResult], FitResult | None]:
+    """Fit every published file of a repository; returns (model, fits, recommended fit)."""
+    cfg = config or load_config()
+    hardware = hw or _detect_hardware(disk_path=cfg.disk_path)
+    model, named_quant = resolve_model(reference, online=online)
+
+    def fit_for(quant: str | None) -> FitResult:
+        return optimize_for_model(
+            hw=hardware,
+            model=model,
+            ctx_size=ctx_size if ctx_size is not None else cfg.default_ctx,
+            quant_name=quant,
+            kv_cache_type=_resolve_kv(cfg, kv_cache_type),
+            priority=(priority or cfg.default_priority),  # type: ignore[arg-type]
+            use_total_vram=cfg.use_total_vram if use_total_vram is None else use_total_vram,
+            use_total_ram=cfg.use_total_ram if use_total_ram is None else use_total_ram,
+            vram_reserve_gib=cfg.vram_reserve_gib if vram_reserve_gib is None else vram_reserve_gib,
+            ram_reserve_gib=cfg.ram_reserve_gib if ram_reserve_gib is None else ram_reserve_gib,
+            n_parallel=cfg.n_parallel if n_parallel is None else n_parallel,
+            calibration_factor=cfg.calibration_factor,
+            include_vision=include_vision,
+        )
+
+    best = fit_for(named_quant)
+    names = [str(f["quant"]) for f in reversed(model.files)] or [q.name for q in quants_for_model(model)]
+    fits = [fit_for(name) for name in names]
+    return model, fits, best if best.fit_tier != "too_large" else None
 
 
 def analyze_gguf(
@@ -338,15 +420,22 @@ def compare_matrix(
     ram_reserve_gib: float = 2.0,
     n_parallel: int = 1,
     calibration_factor: float = 1.0,
+    online: bool = False,
+    include_vision: bool = True,
 ) -> dict[str, Any]:
-    """Compute a Quant x KV-Cache matrix for visual heatmaps and CLI tables."""
-    model = get_model(model_id)
+    """Compute a Quant x KV-Cache matrix for visual heatmaps and CLI tables.
+
+    Uses the files actually published for the model when they are known.
+    """
+    model, named_quant = resolve_model(model_id, online=online)
     ctx = min(model.max_ctx, ctx_size or model.recommended_ctx)
-    quants = ("Q8_0", "Q6_K", "Q5_K_M", "Q4_K_M", "IQ4_XS", "Q3_K_L", "Q3_K_M", "IQ3_XXS")
+    if model.files or model.exact_quant:
+        quants = quants_for_model(model, named_quant)
+    else:
+        quants = [get_quant(q) for q in ("Q8_0", "Q6_K", "Q5_K_M", "Q4_K_M", "IQ4_XS", "Q3_K_L", "Q3_K_M", "IQ3_XXS")]
     kv_types: tuple[KvCacheType, ...] = ("f16", "q8_0", "q4_0")
     rows: list[FitResult] = []
-    for qname in quants:
-        q = get_quant(qname)
+    for q in quants:
         for kv in kv_types:
             fit = estimate_fit(
                 hw=hw,
@@ -359,6 +448,7 @@ def compare_matrix(
                 vram_reserve_gib=vram_reserve_gib,
                 ram_reserve_gib=ram_reserve_gib,
                 calibration_factor=calibration_factor,
+                include_vision=include_vision,
             )
             fit.sampling = recommend_sampling(model).to_dict()
             fit.max_gpu_ctx = compute_max_gpu_context(
@@ -370,13 +460,14 @@ def compare_matrix(
                 n_parallel=n_parallel,
                 use_total_vram=use_total_vram,
                 vram_reserve_gib=vram_reserve_gib,
+                include_vision=include_vision,
             )
             fit.recommendations = build_engine_commands(hw, fit, n_parallel=n_parallel)
             rows.append(fit)
     return {
         "model": model.to_dict(),
         "ctx_size": ctx,
-        "quants": list(quants),
+        "quants": [q.name for q in quants],
         "kv_types": list(kv_types),
         "cells": [r.to_dict() for r in rows],
     }
@@ -412,10 +503,13 @@ def research_model(
     cfg = config or load_config()
     hardware = hw or _detect_hardware(disk_path=cfg.disk_path)
     needle = query.strip().lower()
+    exact_hit: ModelSpec | None = None
+    if parse_repo_ref(query) is not None or needle.endswith(".gguf"):
+        exact_hit, _ = resolve_model(query, online=online)
     tokens = [t for t in needle.replace("-", " ").replace("_", " ").split() if t]
 
     local_hits = []
-    for m in get_all_models():
+    for m in get_all_models() if exact_hit is None else []:
         hay = f"{m.id} {m.name} {m.ollama_tag or ''} {m.hf_gguf_repo or ''}".lower().replace("-", " ").replace("_", " ")
         if needle in hay or (tokens and all(tok in hay for tok in tokens)):
             local_hits.append(m)
@@ -423,7 +517,9 @@ def research_model(
     # Query Hugging Face Hub if no local hits (or fewer than 2 hits and online=True)
     hf_hits = []
     hf_error: str | None = None
-    if online and (not local_hits or (len(local_hits) < 2 and len(needle) >= 3)):
+    if exact_hit is not None:
+        hf_hits = [exact_hit]
+    elif online and (not local_hits or (len(local_hits) < 2 and len(needle) >= 3)):
         try:
             seen_repos = {m.hf_gguf_repo.lower() for m in local_hits if m.hf_gguf_repo}
             seen_ids = {m.id.lower() for m in local_hits}
@@ -435,6 +531,9 @@ def research_model(
             hf_error = str(exc)
 
     combined = (local_hits + hf_hits)[:limit]
+    if online:
+        combined = enrich_models(combined)
+    local_ids = {m.id for m in local_hits}
     eff_total_vram = cfg.use_total_vram if use_total_vram is None else use_total_vram
     eff_total_ram = cfg.use_total_ram if use_total_ram is None else use_total_ram
     eff_vram_res = cfg.vram_reserve_gib if vram_reserve_gib is None else vram_reserve_gib
@@ -463,7 +562,7 @@ def research_model(
             "suitable": fit.fit_tier in ("optimal_gpu", "tight_gpu", "hybrid"),
             "verdict": verdict,
             "summary": summary,
-            "origin": "local" if model in local_hits else "huggingface",
+            "origin": "local" if model.id in local_ids else "huggingface",
             "fit": fit.to_dict(),
         })
 

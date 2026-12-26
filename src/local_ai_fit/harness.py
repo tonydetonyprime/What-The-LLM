@@ -69,6 +69,32 @@ HARNESSES: list[HarnessSpec] = [
         quality_rank=94.0,
     ),
     HarnessSpec(
+        id="claude-code",
+        name="Claude Code",
+        category="coding_agent",
+        use_cases=["coding", "reasoning"],
+        engines=["llama.cpp", "ollama", "lmstudio"],
+        min_ram_gib=8.0,
+        install_cmd="npm install -g @anthropic-ai/claude-code",
+        homepage="https://code.claude.com/docs",
+        summary="Terminal coding agent; runs on local servers that expose the Anthropic Messages API (64k+ context).",
+        binaries=["claude"],
+        quality_rank=88.0,
+    ),
+    HarnessSpec(
+        id="codex",
+        name="Codex CLI",
+        category="coding_agent",
+        use_cases=["coding", "reasoning"],
+        engines=["ollama", "llama.cpp", "lmstudio"],
+        min_ram_gib=8.0,
+        install_cmd="npm install -g @openai/codex",
+        homepage="https://github.com/openai/codex",
+        summary="Terminal coding agent; runs on local servers that expose the Responses API (64k+ context).",
+        binaries=["codex"],
+        quality_rank=86.0,
+    ),
+    HarnessSpec(
         id="aider",
         name="Aider",
         category="coding_agent",
@@ -252,6 +278,12 @@ def _build_setup(
     elif h.id == "opencode":
         cmd = "opencode"
         notes.append(f"Configure provider baseURL -> {oai_endpoint}, model -> {model_tag} in opencode.json.")
+    elif h.id == "claude-code":
+        cmd = f"claude --model {model_tag}"
+        env_hint = f"$env:ANTHROPIC_BASE_URL=\"{endpoint}\"; $env:ANTHROPIC_AUTH_TOKEN=\"local\"; $env:ANTHROPIC_API_KEY=\"\""
+    elif h.id == "codex":
+        cmd = f"codex --oss -m {model_tag}" if eff_engine == "ollama" else "codex --profile wtl-local"
+        notes.append(f"Needs the Responses API at {oai_endpoint}.")
     elif h.id == "open-webui":
         if eff_engine == "ollama":
             cmd = "open-webui serve"
@@ -286,6 +318,7 @@ def _build_setup(
         cmd = "# Start SillyTavern -> API Connections -> Text Completion / Chat Completion"
         notes.append(f"Server URL: {endpoint if eff_engine == 'ollama' else oai_endpoint}")
 
+    notes.append(f"Complete configuration files: wtl tune {model_tag} --harness {h.id}")
     return cmd, env_hint, notes
 
 

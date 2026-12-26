@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from .models import FitResult
+from .recommender import ollama_source
 
 
 def _safe_slug(text: str) -> str:
@@ -48,7 +49,8 @@ def export_configs(
 
     # 2. Ollama Modelfile + launchers
     if engine in ("all", "ollama") and "ollama" in fit.recommendations:
-        tag = fit.model.ollama_tag or fit.model.id
+        tag = ollama_source(fit.model, fit.quant.name)
+        num_gpu = f"PARAMETER num_gpu {ngl}\n" if fit.n_cpu_moe == 0 else ""
         opt_tag = f"{slug}-opt"
         modelfile_path = target / f"Modelfile.{slug}"
         samp = fit.sampling or {}
@@ -66,7 +68,7 @@ def export_configs(
         modelfile_path.write_text(
             f"FROM {tag}\n"
             f"PARAMETER num_ctx {fit.ctx_size}\n"
-            f"PARAMETER num_gpu {ngl}\n"
+            f"{num_gpu}"
             f"PARAMETER num_thread {max(1, int(fit.recommendations['ollama'].extra_config.split('num_thread ')[1].splitlines()[0])) if fit.recommendations['ollama'].extra_config and 'num_thread ' in fit.recommendations['ollama'].extra_config else 4}\n"
             f"{extra_samp}",
             encoding="utf-8",

@@ -8,14 +8,42 @@ Supports all three target local LLM engines:
 
 from __future__ import annotations
 
+import re
 from typing import Literal
 
 from .calculator import estimate_fit
 from .models import EngineCommand, EngineName, FitResult, HardwareInfo, KvCacheType, ModelSpec
-from .quant import QUANTS, RECOMMENDED_QUANT_ORDER
+from .quant import QUANTS, find_model_file, quants_for_model
 from .sampling import compute_max_gpu_context, recommend_sampling
 
 PriorityMode = Literal["balanced", "quality", "speed", "context"]
+
+
+def llama_model_args(model: ModelSpec, quant_name: str) -> list[str]:
+    """llama.cpp arguments that load exactly the recommended file."""
+    if model.local_path:
+        return ["-m", f'"{model.local_path}"']
+    entry = find_model_file(model, quant_name)
+    if model.hf_gguf_repo and entry is not None and "@" in str(entry["quant"]):
+        return ["-hf", model.hf_gguf_repo, "-hff", f'"{entry["file"]}"']
+    if model.hf_gguf_repo:
+        return ["-hf", f"{model.hf_gguf_repo}:{quant_name}"]
+    return ["-m", f"{model.id}-{quant_name}.gguf"]
+
+
+def ollama_source(model: ModelSpec, quant_name: str) -> str:
+    """What Ollama should pull: the exact Hugging Face file when known, else the library tag."""
+    if model.local_path:
+        return model.local_path
+    if model.hf_gguf_repo and (model.files or model.source == "hf_live"):
+        return f"hf.co/{model.hf_gguf_repo}:{quant_name.split('@', 1)[0]}"
+    return model.ollama_tag or model.id
+
+
+def lmstudio_key(model: ModelSpec) -> str:
+    """Model key LM Studio gives to a downloaded repository."""
+    name = (model.hf_gguf_repo or model.lmstudio_search or model.id).rsplit("/", 1)[-1].lower()
+    return re.sub(r"[-_]gguf$", "", name)
 
 
 def _recommended_threads(hw: HardwareInfo) -> int:
@@ -24,13 +52,15 @@ def _recommended_threads(hw: HardwareInfo) -> int:
 
 
 def _recommended_batch(hw: HardwareInfo, fit: FitResult) -> tuple[int, int]:
-    """Return (batch_size, ubatch_size) tuned for VRAM headroom and GPU compute."""
+    """Return (batch_size, ubatch_size) tuned for VRAM headroom and GPU compute.
+
+    The memory estimate already reserves a compute buffer for a 512-token ubatch, so
+    a smaller one is only worth its slower prompt processing when VRAM is tight.
+    """
     if fit.n_gpu_layers == 0:
         return (512, 256)
-    if fit.vram_budget_gib >= 12 and fit.fit_tier == "optimal_gpu":
+    if fit.fit_tier == "optimal_gpu" or fit.n_cpu_moe > 0:
         return (2048, 512)
-    if fit.vram_budget_gib >= 6 and fit.fit_tier == "optimal_gpu":
-        return (1024, 512)
     return (512, 256)
 
 
@@ -52,9 +82,10 @@ def build_engine_commands(
     # --- 1. llama.cpp ---
     llama_parts = [
         "llama-server",
-        f"-m {model_file}" if not fit.model.hf_gguf_repo else f"-hf {fit.model.hf_gguf_repo}:{fit.quant.name}",
+        *llama_model_args(fit.model, fit.quant.name),
         f"-ngl {ngl}",
-        f"-c {fit.ctx_size}",
+        # llama-server shares -c between its slots, so scale it to keep the full context per request.
+        f"-c {fit.ctx_size * slots}",
         f"-t {threads}",
         f"-b {batch_b}",
         f"-ub {batch_ub}",
@@ -77,10 +108,13 @@ def build_engine_commands(
     if len(hw.gpus) > 1:
         splits = ",".join(f"{max(1, round(g.vram_total_gib))}" for g in hw.gpus)
         llama_parts.extend(["--tensor-split", splits])
-    llama_parts.append(f"-np {slots}")
+    if fit.n_cpu_moe > 0:
+        llama_parts.append(f"--n-cpu-moe {fit.n_cpu_moe}")
+    # Explicit port: llama-server's default changed over time (8080, then 9931).
+    llama_parts.extend([f"-np {slots}", "--port 8080"])
     llama_cmd = " ".join(llama_parts)
 
-    llama_cli_cmd = llama_cmd.replace("llama-server", "llama-cli", 1).replace(f" -np {slots}", "")
+    llama_cli_cmd = llama_cmd.replace("llama-server", "llama-cli", 1).replace(f" -np {slots} --port 8080", "")
     llama_notes = [
         f"Threads set to {threads} physical cores (avoids SMT/HT slowdown during matrix ops).",
         "Use -ngl 99 to offload all layers automatically when VRAM allows." if ngl == 99 else f"Partial offload: {ngl}/{fit.total_layers} layers on GPU.",
@@ -101,19 +135,20 @@ def build_engine_commands(
     )
 
     # --- 2. Ollama ---
-    tag = fit.model.ollama_tag or fit.model.id
+    tag = ollama_source(fit.model, fit.quant.name)
     env_lines = [
         f"OLLAMA_FLASH_ATTENTION={'1' if fit.flash_attn else '0'}",
         f"OLLAMA_KV_CACHE_TYPE={fit.kv_cache_type}",
         "OLLAMA_MAX_LOADED_MODELS=1",
         f"OLLAMA_NUM_PARALLEL={slots}",
     ]
-    ps_env = "; ".join(f"$env:{line.replace('=', '=\"')}\"" for line in env_lines)
-    ollama_cmd = f"ollama run {tag}"
+    ps_env = "; ".join('$env:{}="{}"'.format(*line.split("=", 1)) for line in env_lines)
+    ollama_cmd = "ollama create opt-model -f Modelfile" if fit.model.local_path else f"ollama run {tag}"
     modelfile_lines = [
         f"FROM {tag}",
         f"PARAMETER num_ctx {fit.ctx_size}",
-        f"PARAMETER num_gpu {ngl}",
+        # Ollama has no per-expert placement: let it split MoE models on its own.
+        *([f"PARAMETER num_gpu {ngl}"] if fit.n_cpu_moe == 0 else []),
         f"PARAMETER num_thread {threads}",
         f"PARAMETER num_batch {batch_ub}",
         f"PARAMETER temperature {samp.temperature}",
@@ -124,8 +159,6 @@ def build_engine_commands(
     ]
     if samp.presence_penalty > 0:
         modelfile_lines.append(f"PARAMETER presence_penalty {samp.presence_penalty}")
-    if fit.model.exact_file_size_gib is not None:
-        modelfile_lines[0] = f"FROM ./{model_file}"
 
     ollama_extra = (
         "# PowerShell env vars (apply before starting Ollama):\n"
@@ -148,9 +181,9 @@ def build_engine_commands(
     )
 
     # --- 3. LM Studio ---
-    search_key = fit.model.lmstudio_search or fit.model.id
+    search_key = lmstudio_key(fit.model)
     lms_gpu = "max" if ngl == 99 else f"{ngl / max(1, fit.total_layers):.2f}"
-    lms_cmd = f"lms load {search_key} --context-length {fit.ctx_size} --gpu {lms_gpu}"
+    lms_cmd = f"lms load {search_key} --context-length {fit.ctx_size}" + ("" if fit.n_cpu_moe else f" --gpu {lms_gpu}")
     lms_checklist = (
         f"Model search: {search_key} ({fit.quant.name})\n"
         f"GPU Offload: {'MAX (' + str(fit.total_layers) + '/' + str(fit.total_layers) + ' layers)' if ngl == 99 else f'{ngl}/{fit.total_layers} layers'}\n"
@@ -161,6 +194,7 @@ def build_engine_commands(
         f"Temperature: {samp.temperature} | Top P: {samp.top_p} | Top K: {samp.top_k} | Min P: {samp.min_p}\n"
         f"Repeat Penalty: {samp.repeat_penalty}"
         + (f" | Presence Penalty: {samp.presence_penalty}" if samp.presence_penalty > 0 else "")
+        + (f"\nForce MoE weights onto CPU: {fit.n_cpu_moe} layers" if fit.n_cpu_moe else "")
         + "\nKeep Model in Memory: ON | Use mmap: ON"
     )
     lmstudio_engine = EngineCommand(
@@ -198,13 +232,8 @@ def optimize_for_model(
     """Find the best (quant, kv_cache_type, ctx_size) config for a single model."""
     target_ctx = min(model.max_ctx, ctx_size if ctx_size is not None else model.recommended_ctx)
 
-    # If inspecting an exact .gguf file, lock quantization to that file's quant.
-    if model.exact_file_size_gib is not None and model.exact_quant and quant_name is None:
-        quant_candidates = [QUANTS[model.exact_quant]]
-    elif quant_name is not None:
-        quant_candidates = [QUANTS[quant_name.upper().replace("-", "_")]]
-    else:
-        quant_candidates = [QUANTS[q] for q in RECOMMENDED_QUANT_ORDER]
+    # Exact .gguf file > files published on Hugging Face > generic quant table.
+    quant_candidates = quants_for_model(model, quant_name)
 
     if kv_cache_type is not None:
         kv_candidates: list[KvCacheType] = [kv_cache_type]
@@ -259,15 +288,17 @@ def optimize_for_model(
                 elif priority == "context":
                     raw = (fit.ctx_size / 1024.0) * 10.0 * fit_weight + fit.quant.quality_score * 25.0
                 else:  # balanced
-                    if fit.quant.bpw < 3.0:
+                    # Published files mix precisions: judge the format, not the average bits of the file.
+                    nominal_bpw = QUANTS[fit.quant.base].bpw if fit.quant.base else fit.quant.bpw
+                    if nominal_bpw < 3.0:
                         q_penalty = 0.45  # Heavy degradation (Q2_K / IQ2_XS)
-                    elif fit.quant.bpw < 3.6:
+                    elif nominal_bpw < 3.6:
                         q_penalty = 0.72
                     else:
                         q_penalty = 1.0
                     raw = fit.score * fit_weight * q_penalty
                     # Prefer sweet-spot Q4_K_M / Q5_K_M / Q6_K / Q8_0 with q8_0 KV cache
-                    if fit.quant.name in ("Q4_K_M", "Q5_K_M", "Q6_K", "Q8_0"):
+                    if (fit.quant.base or fit.quant.name) in ("Q4_K_M", "Q5_K_M", "Q6_K", "Q8_0"):
                         raw *= 1.06
                     if kv == "q8_0":
                         raw *= 1.02
@@ -287,6 +318,7 @@ def optimize_for_model(
         n_parallel=n_parallel,
         use_total_vram=use_total_vram,
         vram_reserve_gib=vram_reserve_gib,
+        include_vision=include_vision,
     )
     best.recommendations = build_engine_commands(hw, best, n_parallel=n_parallel)
     return best

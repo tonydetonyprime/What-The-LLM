@@ -7,6 +7,8 @@ KV cache and memory-bandwidth math are accurate.
 
 from __future__ import annotations
 
+import difflib
+
 from .models import ModelSpec
 
 MODELS: list[ModelSpec] = [
@@ -851,19 +853,28 @@ def get_all_models() -> list[ModelSpec]:
     """Return built-in catalog merged with live Hugging Face cache and custom models.
 
     Precedence (lowest -> highest): hf_live cache < built-in verified < custom user models.
-    Deduplicates live HF entries that share the same ``hf_gguf_repo`` as a curated entry.
+    Live HF entries that share the ``hf_gguf_repo`` of a curated entry are merged into it:
+    the curated entry keeps its identity and gains the exact files and header data.
+    No network access: only data already cached on disk is used.
     """
     from .custom_models import load_custom_models
+    from .hf_hub import enrich_catalog_model, merge_exact_data
     from .hf_sync import load_hf_cache
 
     builtin_repos = {m.hf_gguf_repo.lower() for m in MODELS if m.hf_gguf_repo}
+    live_by_repo: dict[str, ModelSpec] = {}
     by_id: dict[str, ModelSpec] = {}
     for hf_m in load_hf_cache():
-        if hf_m.hf_gguf_repo and hf_m.hf_gguf_repo.lower() in builtin_repos:
+        repo = (hf_m.hf_gguf_repo or "").lower()
+        if repo in builtin_repos:
+            live_by_repo[repo] = hf_m
             continue
-        by_id[hf_m.id.lower()] = hf_m
+        by_id[hf_m.id.lower()] = enrich_catalog_model(hf_m, offline=True)
+    for exact in load_hf_cache("builtin_exact"):
+        live_by_repo[(exact.hf_gguf_repo or "").lower()] = exact
     for m in MODELS:
-        by_id[m.id.lower()] = m
+        live = live_by_repo.get((m.hf_gguf_repo or "").lower())
+        by_id[m.id.lower()] = merge_exact_data(m, live) if live and live.files else enrich_catalog_model(m, offline=True)
     for custom in load_custom_models():
         by_id[custom.id.lower()] = custom
     return list(by_id.values())
@@ -879,6 +890,9 @@ def get_model(model_id: str) -> ModelSpec:
     for m in all_models:
         if needle in m.id.lower() or needle in m.name.lower():
             return m
+    close = difflib.get_close_matches(needle, [m.id.lower() for m in all_models], n=5, cutoff=0.4)
     raise KeyError(
-        f"Model {model_id!r} not found in catalog. Available: {', '.join(m.id for m in all_models)}"
+        f"Model {model_id!r} not found in catalog."
+        + (f" Close matches: {', '.join(close)}." if close else "")
+        + " Any Hugging Face repository works too (org/name)."
     )

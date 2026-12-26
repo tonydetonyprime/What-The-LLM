@@ -33,10 +33,10 @@ from local_ai_fit.hf_sync import (  # noqa: E402
     _canonical_base_name,
     _extract_moe_params,
     _fetch_json,
-    _repo_to_model_spec,
-    _NOISE_TOKENS,
     _TRUSTED_PUBLISHERS,
     _build_api_url,
+    exact_builtin_specs,
+    specs_from_items,
 )
 from local_ai_fit.models import ModelSpec  # noqa: E402
 
@@ -194,25 +194,17 @@ def build_registry(limit: int = 35, fetch_config: bool = True) -> dict[str, Any]
 
     candidates.sort(key=_rank, reverse=True)
 
-    models: list[ModelSpec] = []
-    seen_canon: set[str] = set()
-    for item in candidates:
-        repo_id = str(item.get("id") or "")
-        low = repo_id.lower()
-        if any(noise in low for noise in _NOISE_TOKENS):
-            continue
+    # Shard filter, deduplication, then real GGUF headers and file sizes for every repository.
+    models = specs_from_items(candidates, limit, exact=fetch_config, skip_noise=True)
+    for spec in models:
+        repo_id = spec.hf_gguf_repo or spec.id
         canon = _canonical_base_name(repo_id)
-        if canon in seen_canon:
-            continue
-        spec = _repo_to_model_spec(item, fetch_config=fetch_config)
-        if spec is None:
-            continue
-        seen_canon.add(canon)
 
         # Cross-enrich with OpenRouter metadata
         or_meta = openrouter_map.get(canon)
         if or_meta:
-            if or_meta.get("max_ctx") and or_meta["max_ctx"] > spec.max_ctx:
+            # The GGUF header is authoritative; only complete what had to be estimated.
+            if not spec.files and or_meta.get("max_ctx") and or_meta["max_ctx"] > spec.max_ctx:
                 spec.max_ctx = or_meta["max_ctx"]
             if or_meta.get("release_date") and (not spec.release_date or or_meta["release_date"] > spec.release_date):
                 spec.release_date = or_meta["release_date"]
@@ -224,16 +216,13 @@ def build_registry(limit: int = 35, fetch_config: bool = True) -> dict[str, Any]
             spec.ollama_tag = matched_tag
 
         # Clean MoE hint check
-        if not spec.is_moe:
+        if not spec.is_moe and not spec.files:
             is_moe, act_b = _extract_moe_params(repo_id, spec.params_b)
             if is_moe:
                 spec.is_moe = True
                 spec.active_params_b = act_b
 
         spec.source = "hf_live"
-        models.append(spec)
-        if len(models) >= limit:
-            break
 
     # Deterministic sort for clean git diffs
     models.sort(key=lambda m: (m.release_date or "0000-00", -(m.downloads or 0), m.id), reverse=True)
@@ -247,6 +236,8 @@ def build_registry(limit: int = 35, fetch_config: bool = True) -> dict[str, Any]
         "ollama_newest": ollama_slugs[:25],
         "count": len(models),
         "models": [m.to_dict() for m in models],
+        # Real files and headers of the built-in catalog (ignored by clients older than 1.2).
+        "builtin_exact": [m.to_dict() for m in exact_builtin_specs()] if fetch_config else [],
     }
 
 

@@ -18,11 +18,13 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from . import __version__
 from .config import get_hf_cache_path
+from .hf_hub import enrich_models
 from .models import ModelSpec
 
 _HF_API = "https://huggingface.co/api/models"
-_USER_AGENT = "what-the-llm/0.7.0"
+_USER_AGENT = f"what-the-llm/{__version__}"
 DEFAULT_REGISTRY_URL = "https://raw.githubusercontent.com/tonydetonyprime/localaifit/main/registry/models.json"
 
 _TRUSTED_PUBLISHERS: tuple[str, ...] = (
@@ -290,6 +292,37 @@ def _repo_to_model_spec(item: dict[str, Any], fetch_config: bool = True) -> Mode
     )
 
 
+def specs_from_items(items: list[dict[str, Any]], limit: int, exact: bool = True, skip_noise: bool = False) -> list[ModelSpec]:
+    """Turn Hugging Face listing items into deduplicated specs.
+
+    With ``exact`` the real GGUF header and file sizes of each repository are read
+    in parallel; the name-based estimate is only kept when that is impossible.
+    """
+    picked: list[tuple[dict[str, Any], ModelSpec]] = []
+    seen: set[str] = set()
+    for item in items:
+        repo_id = str(item.get("id") or "")
+        if skip_noise and any(noise in repo_id.lower() for noise in _NOISE_TOKENS):
+            continue
+        canon = _canonical_base_name(repo_id)
+        if canon in seen:
+            continue
+        spec = _repo_to_model_spec(item, fetch_config=False)
+        if spec is None:
+            continue
+        seen.add(canon)
+        picked.append((item, spec))
+        if len(picked) >= limit:
+            break
+    if not exact:
+        return [spec for _, spec in picked]
+    enriched = enrich_models([spec for _, spec in picked])
+    return [
+        spec if spec.files else (_repo_to_model_spec(item, fetch_config=True) or spec)
+        for (item, _), spec in zip(picked, enriched)
+    ]
+
+
 def _build_api_url(params: dict[str, Any]) -> str:
     parts = [f"{k}={urllib.parse.quote(str(v))}" for k, v in params.items()]
     for exp in ("downloads", "likes", "lastModified", "gguf", "trendingScore", "pipeline_tag"):
@@ -306,22 +339,7 @@ def search_huggingface_models(query: str, limit: int = 10, fetch_config: bool = 
         "direction": "-1",
         "limit": max(limit * 2, 16),
     })
-    items = _fetch_json(url, timeout=12.0)
-    results: list[ModelSpec] = []
-    seen: set[str] = set()
-    for item in items:
-        repo_id = str(item.get("id") or "")
-        canon = _canonical_base_name(repo_id)
-        if canon in seen:
-            continue
-        spec = _repo_to_model_spec(item, fetch_config=fetch_config)
-        if spec is None:
-            continue
-        seen.add(canon)
-        results.append(spec)
-        if len(results) >= limit:
-            break
-    return results
+    return specs_from_items(_fetch_json(url, timeout=12.0), limit, exact=fetch_config)
 
 
 def sync_huggingface_models(limit: int = 20, fetch_config: bool = True) -> tuple[list[ModelSpec], Path]:
@@ -363,23 +381,9 @@ def sync_huggingface_models(limit: int = 20, fetch_config: bool = True) -> tuple
 
     candidates.sort(key=_rank_repo, reverse=True)
 
-    synced: list[ModelSpec] = []
-    seen_canon: set[str] = set()
-    for item in candidates:
-        repo_id = str(item.get("id") or "")
-        low = repo_id.lower()
-        if any(noise in low for noise in _NOISE_TOKENS):
-            continue
-        canon = _canonical_base_name(repo_id)
-        if canon in seen_canon:
-            continue
-        spec = _repo_to_model_spec(item, fetch_config=fetch_config)
-        if spec is None:
-            continue
-        seen_canon.add(canon)
-        synced.append(spec)
-        if len(synced) >= limit:
-            break
+    synced = specs_from_items(candidates, limit, exact=fetch_config, skip_noise=True)
+    if fetch_config:
+        exact_builtin_specs()  # Fills the per-repository cache read by the catalog.
 
     cache_path = get_hf_cache_path()
     cache_path.parent.mkdir(parents=True, exist_ok=True)
@@ -391,14 +395,24 @@ def sync_huggingface_models(limit: int = 20, fetch_config: bool = True) -> tuple
     return synced, cache_path
 
 
-def load_hf_cache() -> list[ModelSpec]:
-    """Load cached Hugging Face models (returns [] if missing or unreadable)."""
+def exact_builtin_specs() -> list[ModelSpec]:
+    """Built-in catalog entries completed with the real files and header of their repository."""
+    from .catalog import MODELS
+
+    return [m for m in enrich_models(MODELS) if m.files]
+
+
+def load_hf_cache(section: str = "models") -> list[ModelSpec]:
+    """Load cached Hugging Face models (returns [] if missing or unreadable).
+
+    ``section="builtin_exact"`` returns the exact data of the built-in catalog.
+    """
     path = get_hf_cache_path()
     if not path.exists():
         return []
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
-        items = raw.get("models") if isinstance(raw, dict) else raw
+        items = raw.get(section) if isinstance(raw, dict) else raw
         if not isinstance(items, list):
             return []
         valid_fields = set(ModelSpec.__dataclass_fields__.keys())
@@ -435,6 +449,7 @@ def sync_from_registry(
         "source": "github_registry",
         "sources": raw.get("sources") if isinstance(raw, dict) else {},
         "models": [m.to_dict() for m in models],
+        "builtin_exact": raw.get("builtin_exact") or [] if isinstance(raw, dict) else [],
     }
     cache_path.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
     return models, cache_path

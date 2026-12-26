@@ -19,7 +19,7 @@ from rich.text import Text
 from . import __version__
 from .apps import recommend_apps
 from .benchmark import run_llama_bench, run_ollama_bench
-from .catalog import get_all_models, get_model
+from .catalog import get_all_models
 from .launcher import build_launch_plan, execute_launch_plan
 from .media import analyze_media_models
 from .config import (
@@ -43,19 +43,25 @@ from .hf_sync import (
     sync_from_registry,
     sync_huggingface_models,
 )
-from .models import FitResult, HardwareInfo, KvCacheType, ModelSpec
-from .quant import QUANTS
+from .models import FitResult, HardwareInfo, ModelSpec
+from .quant import validate_quant_label
+from .hf_hub import parse_repo_ref, suggest_repositories
 from .service import (
     analyze_catalog,
     analyze_gguf,
     analyze_model,
+    analyze_repository,
     apply_hardware_overrides,
     build_proposals,
     compare_matrix,
     detect_hardware,
     research_model,
+    resolve_model,
 )
+from .tuning import APPS as TUNING_APPS
+from .tuning import build_tuning, env_script, llama_server_sees_gpu
 from .web import serve_web
+from .wiring import HARNESS_NEEDS
 
 console = Console()
 
@@ -77,8 +83,51 @@ def _bar(pct: float, width: int = 12, color: str = "#ff7fa8") -> Text:
     return t
 
 
+class UsageError(ValueError):
+    """The command line is incomplete or inconsistent (exit code 2)."""
+
+
 def _print_json(data: Any) -> None:
-    print(json.dumps(data, indent=2, ensure_ascii=False))
+    # Escaped to ASCII when piped: a Windows pipe is not UTF-8, and JSON allows both forms.
+    print(json.dumps(data, indent=2, ensure_ascii=not sys.stdout.isatty()))
+
+
+def _ctx_text(tokens: int | None) -> str:
+    if not tokens:
+        return "—"
+    return f"{tokens // 1024}k" if tokens >= 1024 else str(tokens)
+
+
+def _placement_text(n_gpu_layers: int, total_layers: int, n_cpu_moe: int) -> str:
+    text = f"{n_gpu_layers}/{total_layers}"
+    return f"{text} ({n_cpu_moe} MoE in RAM)" if n_cpu_moe else text
+
+
+def _quant_label(text: str) -> str:
+    try:
+        return validate_quant_label(text)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
+
+
+_MODEL_HELP = "Catalog ID, Ollama tag, Hugging Face repo (org/name[:QUANT]) or URL, or a local .gguf file"
+_CTX_KV = ["f16", "q8_0", "q4_0"]
+
+
+def _add_model_args(p: argparse.ArgumentParser, name: str = "model") -> None:
+    p.add_argument(name, help=_MODEL_HELP)
+
+
+def _add_source_args(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--offline", action="store_true", help="Never query Hugging Face (only cached data)")
+    p.add_argument("--no-vision", action="store_true", help="Leave the vision encoder out of the VRAM budget")
+
+
+def _budget(args: argparse.Namespace, cfg: Any) -> bool:
+    """VRAM budget: total when asked for or configured, else what is free right now."""
+    if getattr(args, "total_vram", False):
+        return True
+    return False if getattr(args, "free_vram", False) else cfg.use_total_vram
 
 
 def _add_hw_override_args(p: argparse.ArgumentParser) -> None:
@@ -233,7 +282,7 @@ def _render_proposals(proposals: list[dict[str, Any]]) -> None:
         body = (
             f"[bold]{f['model']['name']}[/bold]\n"
             f"[#ffaec9]{f['quant']['name']}[/#ffaec9] • {ctx_k} ctx • KV {f['kv_cache_type']}\n"
-            f"[{tier_style}]{tier_label}[/{tier_style}] ({f['n_gpu_layers']}/{f['total_layers']} GPU)\n"
+            f"[{tier_style}]{tier_label}[/{tier_style}] ({_placement_text(f['n_gpu_layers'], f['total_layers'], f['n_cpu_moe'])})\n"
             f"[bold green]{f['speed']['decode_tps']:.1f} tok/s[/bold green] • {f['memory']['gpu_total_gib']:.1f}G VRAM • ★ {f['score']:.0f}"
         )
         cards.append(Panel(body, title=f"[bold #ff7fa8]{pr['label']}[/bold #ff7fa8]", border_style="dim", expand=True))
@@ -271,7 +320,7 @@ def _render_recommendations_table(results: list[FitResult], use_total_vram: bool
             f"{r.model.name}{tag}\n[dim]{r.model.id}[/dim]",
             r.quant.name,
             f"{ctx_k}/{r.kv_cache_type}",
-            f"{r.n_gpu_layers}/{r.total_layers}",
+            f"{r.n_gpu_layers}/{r.total_layers}" + (f"\n[dim]{r.n_cpu_moe} MoE→RAM[/dim]" if r.n_cpu_moe else ""),
             vram_txt,
             ram_txt,
             tps_txt,
@@ -341,7 +390,7 @@ def _render_fit_detail(fit: FitResult, engine_filter: str = "all") -> None:
     )
     summary.add_row(
         "Placement",
-        f"GPU: {mem.gpu_total_gib:.2f} / {fit.vram_budget_gib:.2f} GiB ({fit.n_gpu_layers}/{fit.total_layers} layers)  |  "
+        f"GPU: {mem.gpu_total_gib:.2f} / {fit.vram_budget_gib:.2f} GiB ({_placement_text(fit.n_gpu_layers, fit.total_layers, fit.n_cpu_moe)} layers)  |  "
         f"RAM: {mem.ram_total_gib:.2f} / {fit.ram_budget_gib:.1f} GiB",
     )
     summary.add_row(
@@ -350,6 +399,14 @@ def _render_fit_detail(fit: FitResult, engine_filter: str = "all") -> None:
         f"Prefill: ~{sp.prefill_tps:.0f} tok/s | Bottleneck: {sp.bottleneck} "
         f"(eff. {sp.effective_gpu_bw_gbps:.0f} GB/s GPU, {sp.effective_ram_bw_gbps:.1f} GB/s RAM)",
     )
+    traits = [t for t, on in (
+        ("tool calls", fit.model.supports_tools), ("thinking", fit.model.supports_thinking),
+        ("vision", fit.model.mmproj_gib > 0), ("MTP head", fit.model.has_mtp),
+    ) if on]
+    if traits or fit.model.license:
+        summary.add_row("Capabilities", ", ".join(traits) + (f"  [dim]license: {fit.model.license}[/dim]" if fit.model.license else ""))
+    if fit.model.notes:
+        summary.add_row("Source", f"[dim]{fit.model.notes}[/dim]")
     console.print(Panel(summary, title=f"[bold cyan]Detailed Analysis: {fit.model.id}[/bold cyan]", border_style="cyan"))
 
     if fit.warnings:
@@ -404,7 +461,7 @@ def _cmd_recommend(args: argparse.Namespace) -> int:
         console.print(f"  [bold green]✓[/bold green] [dim][6/6][/dim] [bold]{'Model Registry':15s}[/bold] {n_total} models ready ({tag}) [dim]({int((time.perf_counter() - t0) * 1000)} ms)[/dim]\n")
     else:
         maybe_auto_sync(cfg.auto_sync_hf, cfg.hf_cache_ttl_hours, cfg.registry_url)
-    use_total_vram = True if args.total_vram else (cfg.use_total_vram if not args.free_vram else False)
+    use_total_vram = _budget(args, cfg)
     use_total_ram = True if args.total_ram else None
     vram_res = cfg.vram_reserve_gib if args.vram_reserve is None else args.vram_reserve
     ram_res = cfg.ram_reserve_gib if args.ram_reserve is None else args.ram_reserve
@@ -465,7 +522,7 @@ def _cmd_check(args: argparse.Namespace) -> int:
     hw = _resolve_hw(args)
     engine = args.engine or cfg.default_engine
     harness_choice = args.harness or cfg.default_harness
-    use_total_vram = True if args.total_vram else (cfg.use_total_vram if not args.free_vram else False)
+    use_total_vram = _budget(args, cfg)
     hw, fit = analyze_model(
         model_id=args.model,
         hw=hw,
@@ -479,6 +536,8 @@ def _cmd_check(args: argparse.Namespace) -> int:
         ram_reserve_gib=args.ram_reserve,
         n_parallel=args.parallel,
         config=cfg,
+        online=not args.offline,
+        include_vision=not args.no_vision,
     )
     use_case = fit.model.use_cases[0] if fit.model.use_cases else "all"
     h_recs = recommend_harnesses(
@@ -504,6 +563,7 @@ def _cmd_check(args: argparse.Namespace) -> int:
             h_recs,
             f"[bold #ff7fa8]Recommended AI Harness{' (selected: ' + harness_choice + ')' if harness_choice != 'auto' else ''}[/bold #ff7fa8]",
         )
+    console.print(f"[dim]Every setting for your app and harness: [bold]wtl tune {args.model} --harness {h_recs[0].harness.id if h_recs else 'opencode'}[/bold][/dim]")
     return 0
 
 
@@ -516,11 +576,13 @@ def _cmd_apps(args: argparse.Namespace) -> int:
 
     if action == "use":
         if not args.app_id:
-            console.print("[red]Usage: wtl apps use <id|auto>[/red]")
-            return 2
+            raise UsageError("Usage: wtl apps use <id|auto>")
         val = coerce_config_value("default_app", args.app_id)
         cfg.default_app = val
         p = save_config(cfg)
+        if args.json:
+            _print_json({"default_app": val, "path": str(p)})
+            return 0
         console.print(f"[green]Default launcher app set to:[/green] [bold]{val}[/bold] [dim]({p})[/dim]")
         return 0
 
@@ -580,24 +642,25 @@ def _cmd_harness(args: argparse.Namespace) -> int:
 
     if action == "use":
         if not args.harness_id:
-            console.print("[red]Usage: wtl harness use <id|auto>[/red]")
-            return 2
+            raise UsageError("Usage: wtl harness use <id|auto>")
         val = coerce_config_value("default_harness", args.harness_id)
         cfg.default_harness = val
         p = save_config(cfg)
+        if args.json:
+            _print_json({"default_harness": val, "path": str(p)})
+            return 0
         console.print(f"[green]Default AI harness set to:[/green] [bold]{val}[/bold] [dim]({p})[/dim]")
         return 0
 
     fit = None
     if args.model:
-        _, fit = analyze_model(args.model, hw=hw, config=cfg)
+        _, fit = analyze_model(args.model, hw=hw, config=cfg, online=True)
 
     if action == "list":
         recs = recommend_harnesses(hw=hw, use_case="all", engine=engine, fit=fit, ollama_host=cfg.ollama_host)
     elif action == "setup":
         if not args.harness_id:
-            console.print("[red]Usage: wtl harness setup <harness_id> [--model <model_id>][/red]")
-            return 2
+            raise UsageError("Usage: wtl harness setup <harness_id> [--model <model>]")
         recs = recommend_harnesses(
             hw=hw,
             use_case=use_case,
@@ -681,6 +744,8 @@ def _cmd_compare(args: argparse.Namespace) -> int:
         ram_reserve_gib=cfg.ram_reserve_gib if args.ram_reserve is None else args.ram_reserve,
         n_parallel=cfg.n_parallel if args.parallel is None else args.parallel,
         calibration_factor=cfg.calibration_factor,
+        online=not args.offline,
+        include_vision=not args.no_vision,
     )
     if args.json:
         _print_json({"hardware": hw.to_dict(), **matrix})
@@ -719,7 +784,7 @@ def _cmd_compare(args: argparse.Namespace) -> int:
 def _cmd_run(args: argparse.Namespace) -> int:
     cfg = load_config()
     hw = _resolve_hw(args)
-    use_total_vram = True if args.total_vram else (cfg.use_total_vram if not args.free_vram else False)
+    use_total_vram = _budget(args, cfg)
     _, fit = analyze_model(
         model_id=args.model,
         hw=hw,
@@ -727,14 +792,19 @@ def _cmd_run(args: argparse.Namespace) -> int:
         quant_name=args.quant,
         kv_cache_type=args.kv,
         use_total_vram=use_total_vram,
+        n_parallel=args.parallel,
+        vram_reserve_gib=args.vram_reserve,
+        ram_reserve_gib=args.ram_reserve,
         config=cfg,
+        online=not args.offline,
+        include_vision=not args.no_vision,
     )
     plan = build_launch_plan(hw, fit, preferred_engine=args.engine or cfg.default_engine)
-    if args.json:
+    if args.json:  # Machine-readable plan only: the caller decides whether to start it.
         _print_json({"plan": plan.to_dict(), "fit": fit.to_dict()})
         return 0
     body = (
-        f"Model:   [bold]{fit.model.name}[/bold] ({fit.quant.name}, ctx={fit.ctx_size}, {fit.n_gpu_layers}/{fit.total_layers} GPU)\n"
+        f"Model:   [bold]{fit.model.name}[/bold] ({fit.quant.name}, ctx={fit.ctx_size}, {_placement_text(fit.n_gpu_layers, fit.total_layers, fit.n_cpu_moe)} GPU)\n"
         f"Engine:  [bold #ffaec9]{plan.engine}[/bold #ffaec9]\n"
         f"Command: [bold green]{plan.command}[/bold green]\n\n"
         + "\n".join(f"[dim]• {n}[/dim]" for n in plan.notes)
@@ -748,9 +818,10 @@ def _cmd_run(args: argparse.Namespace) -> int:
 def _cmd_vs(args: argparse.Namespace) -> int:
     cfg = load_config()
     hw = _resolve_hw(args)
-    use_total_vram = True if args.total_vram else (cfg.use_total_vram if not args.free_vram else False)
-    _, fa = analyze_model(args.model_a, hw=hw, ctx_size=args.ctx, use_total_vram=use_total_vram, config=cfg)
-    _, fb = analyze_model(args.model_b, hw=hw, ctx_size=args.ctx, use_total_vram=use_total_vram, config=cfg)
+    use_total_vram = _budget(args, cfg)
+    source = {"online": not args.offline, "include_vision": not args.no_vision}
+    _, fa = analyze_model(args.model_a, hw=hw, ctx_size=args.ctx, use_total_vram=use_total_vram, config=cfg, **source)
+    _, fb = analyze_model(args.model_b, hw=hw, ctx_size=args.ctx, use_total_vram=use_total_vram, config=cfg, **source)
     if args.json:
         _print_json({"hardware": hw.to_dict(), "model_a": fa.to_dict(), "model_b": fb.to_dict()})
         return 0
@@ -767,7 +838,7 @@ def _cmd_vs(args: argparse.Namespace) -> int:
         ("Params (active)", f"{fa.model.params_b:.1f}B ({fa.model.eff_active_params_b:.1f}B)", f"{fb.model.params_b:.1f}B ({fb.model.eff_active_params_b:.1f}B)"),
         ("Quant / bpw", f"{fa.quant.name} ({fa.quant.bpw:.2f})", f"{fb.quant.name} ({fb.quant.bpw:.2f})"),
         ("Fit tier", _TIER_STYLE[fa.fit_tier][0], _TIER_STYLE[fb.fit_tier][0]),
-        ("GPU layers", f"{fa.n_gpu_layers}/{fa.total_layers}", f"{fb.n_gpu_layers}/{fb.total_layers}"),
+        ("GPU layers", _placement_text(fa.n_gpu_layers, fa.total_layers, fa.n_cpu_moe), _placement_text(fb.n_gpu_layers, fb.total_layers, fb.n_cpu_moe)),
         ("VRAM used", f"{fa.memory.gpu_total_gib:.2f} GiB", f"{fb.memory.gpu_total_gib:.2f} GiB"),
         ("MMProj (vision)", f"{fa.memory.mmproj_gib:.2f} GiB", f"{fb.memory.mmproj_gib:.2f} GiB"),
         ("Context / MaxGPU", f"{fa.ctx_size // 1024}k / {(fa.max_gpu_ctx or 0) // 1024}k", f"{fb.ctx_size // 1024}k / {(fb.max_gpu_ctx or 0) // 1024}k"),
@@ -842,9 +913,14 @@ def _cmd_export(args: argparse.Namespace) -> int:
         ram_reserve_gib=args.ram_reserve,
         n_parallel=slots,
         config=cfg,
+        online=not args.offline,
+        include_vision=not args.no_vision,
     )
     out_dir = Path(args.out)
     files = export_configs(fit, out_dir=out_dir, engine=engine, n_parallel=slots)
+    if args.json:
+        _print_json({"files": [str(f) for f in files], "fit": fit.to_dict()})
+        return 0
     console.print(Panel(
         "\n".join(f"• [bold green]{f}[/bold green]" for f in files),
         title=f"[bold #ff7fa8]Exported Launchers: {fit.model.name} ({fit.quant.name})[/bold #ff7fa8]",
@@ -856,20 +932,28 @@ def _cmd_export(args: argparse.Namespace) -> int:
 def _cmd_config(args: argparse.Namespace) -> int:
     action = args.action
     if action == "path":
-        print(get_config_path())
+        if args.json:
+            _print_json({"path": str(get_config_path())})
+        else:
+            print(get_config_path())
         return 0
     if action == "reset":
         p = reset_config()
+        if args.json:
+            _print_json({"path": str(p), "config": load_config().to_dict()})
+            return 0
         console.print(f"[green]Configuration reset to defaults:[/green] {p}")
         return 0
     if action == "set":
         if not args.key or args.value is None:
-            console.print("[red]Usage: wtl config set <key> <value>[/red]")
-            return 2
+            raise UsageError("Usage: wtl config set <key> <value>")
         cfg = load_config()
         val = coerce_config_value(args.key, args.value)
         setattr(cfg, args.key, val)
         p = save_config(cfg)
+        if args.json:
+            _print_json({"path": str(p), "key": args.key, "value": val})
+            return 0
         console.print(f"[green]Updated:[/green] {args.key} = {val!r}  [dim]({p})[/dim]")
         return 0
     cfg = load_config()
@@ -901,8 +985,7 @@ def _cmd_add_model(args: argparse.Namespace) -> int:
             spec.use_cases = [u.strip() for u in args.use_case.split(",") if u.strip()]
     else:
         if not args.id or not args.params:
-            console.print("[red]Provide --from-gguf <file> OR at least <id> --params <billions>.[/red]")
-            return 2
+            raise UsageError("Provide --from-gguf <file>, or at least <id> --params <billions>.")
         spec = ModelSpec(
             id=args.id.strip().lower(),
             name=args.name or args.id,
@@ -924,12 +1007,19 @@ def _cmd_add_model(args: argparse.Namespace) -> int:
             notes="Custom user model",
         )
     path = add_custom_model(spec)
+    if args.json:
+        _print_json({"path": str(path), "model": spec.to_dict()})
+        return 0
     console.print(f"[green]Model added:[/green] [bold]{spec.id}[/bold] ({spec.name}, {spec.params_b:.2f}B) -> {path}")
     return 0
 
 
 def _cmd_remove_model(args: argparse.Namespace) -> int:
-    if remove_custom_model(args.id):
+    removed = remove_custom_model(args.id)
+    if args.json:
+        _print_json({"id": args.id, "removed": removed})
+        return 0 if removed else 1
+    if removed:
         console.print(f"[green]Removed custom model:[/green] {args.id}")
         return 0
     console.print(f"[yellow]No custom model found with ID {args.id!r}.[/yellow]")
@@ -977,7 +1067,7 @@ def _cmd_sync(args: argparse.Namespace) -> int:
 def _cmd_research(args: argparse.Namespace) -> int:
     cfg = load_config()
     hw = _resolve_hw(args)
-    use_total_vram = True if args.total_vram else (cfg.use_total_vram if not args.free_vram else False)
+    use_total_vram = _budget(args, cfg)
     report = research_model(
         query=args.query,
         hw=hw,
@@ -1045,7 +1135,7 @@ def _cmd_research(args: argparse.Namespace) -> int:
             f"[bold]{top['verdict']}[/bold] — {top['summary']}\n"
             f"Best config: [bold]{tf['model']['name']}[/bold] • [#ffaec9]{tf['quant']['name']}[/#ffaec9] • "
             f"ctx={tf['ctx_size']} (max 100%-GPU: {tf.get('max_gpu_ctx') or 0}) • KV={tf['kv_cache_type']} • "
-            f"{tf['n_gpu_layers']}/{tf['total_layers']} GPU layers • [bold green]{tf['speed']['decode_tps']:.1f} tok/s[/bold green]\n"
+            f"{_placement_text(tf['n_gpu_layers'], tf['total_layers'], tf['n_cpu_moe'])} GPU layers • [bold green]{tf['speed']['decode_tps']:.1f} tok/s[/bold green]\n"
             f"Sampling: temp=[bold]{ts.get('temperature')}[/bold], top_p={ts.get('top_p')}, top_k={ts.get('top_k')}, "
             f"min_p={ts.get('min_p')}, repeat_penalty={ts.get('repeat_penalty')}\n"
             f"[dim]{ts.get('note', '')}[/dim]\n\n"
@@ -1054,6 +1144,210 @@ def _cmd_research(args: argparse.Namespace) -> int:
             border_style="cyan",
         )
     )
+    return 0
+
+
+def _cmd_hf(args: argparse.Namespace) -> int:
+    cfg = load_config()
+    if parse_repo_ref(args.repo) is None and not args.repo.lower().endswith(".gguf"):
+        found = [] if args.offline else suggest_repositories(args.repo, limit=args.limit)
+        if args.json:
+            _print_json({"query": args.repo, "repositories": found})
+            return 0 if found else 1
+        if not found:
+            raise ValueError(f"No GGUF repository found on Hugging Face for {args.repo!r}.")
+        console.print(f"[bold #ff7fa8]Hugging Face repositories matching {args.repo!r}[/bold #ff7fa8] [dim](most downloaded first)[/dim]")
+        for repo in found:
+            console.print(f"  [bold]wtl hf {repo}[/bold]", highlight=False)
+        return 0
+
+    hw = _resolve_hw(args)
+    model, fits, best = analyze_repository(
+        args.repo, hw=hw, ctx_size=args.ctx, kv_cache_type=args.kv, priority=args.priority,
+        use_total_vram=_budget(args, cfg), use_total_ram=True if args.total_ram else None,
+        vram_reserve_gib=args.vram_reserve, ram_reserve_gib=args.ram_reserve, n_parallel=args.parallel,
+        config=cfg, online=not args.offline, include_vision=not args.no_vision,
+    )
+    if args.json:
+        _print_json({
+            "model": model.to_dict(),
+            "recommended": best.quant.name if best else None,
+            "files": [f.to_dict() for f in fits],
+        })
+        return 0
+
+    traits = [t for t, on in (
+        ("tool calls", model.supports_tools), ("thinking", model.supports_thinking),
+        (f"vision (+{model.mmproj_gib:.2f} GiB)", model.mmproj_gib > 0), ("MTP head", model.has_mtp),
+    ) if on]
+    params = f"{model.params_b:.2f}B" + (f" ({model.eff_active_params_b:.2f}B active per token)" if model.eff_active_params_b < model.params_b * 0.98 else "")
+    downloads = f"  |  {model.downloads:,} downloads/month" if model.downloads else ""
+    console.print(Panel(
+        f"[bold]{model.hf_gguf_repo or model.name}[/bold]\n"
+        f"{params}  |  {model.family}, {model.n_layers} layers  |  up to {_ctx_text(model.max_ctx)} context{downloads}\n"
+        f"Capabilities: {', '.join(traits) or 'text only'}  |  License: {model.license or 'see model page'}\n"
+        f"[dim]{model.notes}[/dim]",
+        title="[bold #ff7fa8]Hugging Face Model[/bold #ff7fa8]", border_style="#ff7fa8",
+    ))
+    shown = fits if args.all else [f for f in fits if f.fit_tier != "too_large"]
+    hidden = len(fits) - len(shown)
+    moe = any(f.n_cpu_moe for f in shown)
+    wide = console.width >= 100
+    tbl = Table(
+        title=f"[bold green]Published files on this machine[/bold green] [dim](context {_ctx_text(fits[0].ctx_size)}, * = recommended)[/dim]",
+        box=box.SIMPLE_HEAD, pad_edge=False,
+    )
+    tbl.add_column("  Quant", style="bold", no_wrap=True)
+    for name in ("Size", "Bits", "Qual.", "GPU", *(["CPU MoE"] if moe else []), *(["VRAM"] if wide else []), "Tok/s", "GPU ctx"):
+        tbl.add_column(name, justify="right", no_wrap=True)
+    tbl.add_column("Mode", justify="center", no_wrap=True)
+    for f in shown:
+        label, style = _TIER_STYLE[f.fit_tier]
+        chosen = best is not None and f.quant.name == best.quant.name
+        tbl.add_row(
+            f"[bold green]* {f.quant.name}[/bold green]" if chosen else f"  {f.quant.name}",
+            f"{f.memory.weights_gib:.1f}G",
+            f"{f.quant.bpw:.1f}",
+            f"{f.quant.quality_score * 100:.0f}%",
+            f"{f.n_gpu_layers}/{f.total_layers}",
+            *([str(f.n_cpu_moe or "—")] if moe else []),
+            *([f"{f.memory.gpu_total_gib:.1f}G" if f.n_gpu_layers else "—"] if wide else []),
+            "—" if f.fit_tier == "too_large" else f"{f.speed.decode_tps:.1f}",
+            _ctx_text(f.max_gpu_ctx),
+            Text(label, style=style),
+        )
+    if shown:
+        console.print(tbl)
+    if hidden:
+        budget = "" if args.total_vram and args.total_ram else " with the memory that is free right now (--total-vram --total-ram: with every app closed)"
+        console.print(f"[dim]{hidden} larger file(s) do not fit{budget}. Show them with --all.[/dim]")
+    if best is None:
+        console.print("[yellow]No published file fits in the memory of this machine.[/yellow]")
+        return 0
+    ref = f"{model.hf_gguf_repo}:{best.quant.name}" if model.hf_gguf_repo and "@" not in best.quant.name else args.repo
+    console.print(f"[dim]Next: [bold]wtl tune {ref} --harness opencode[/bold] (all settings)  |  [bold]wtl run {ref}[/bold][/dim]")
+    return 0
+
+
+_GROUP_ORDER = ("Model", "Memory", "Speed", "Sampling", "Behavior", "Server", "Harness")
+
+
+def _settings_table(settings: list[Any], title: str) -> Table:
+    tbl = Table(title=title, box=box.ROUNDED, expand=True)
+    tbl.add_column("Group", style="dim", no_wrap=True)
+    tbl.add_column("Setting", style="bold", overflow="fold")
+    tbl.add_column("Value", style="green", overflow="fold")
+    tbl.add_column("Why")
+    last = ""
+    for item in sorted(settings, key=lambda x: _GROUP_ORDER.index(x.group)):
+        tbl.add_row(item.group if item.group != last else "", item.name, item.value or "on", item.why)
+        last = item.group
+    return tbl
+
+
+def _write_tuning_files(profile: Any, out: str) -> list[Path]:
+    """Write every generated file; existing files are never overwritten silently."""
+    target = Path(out)
+    target.mkdir(parents=True, exist_ok=True)
+    contents = {f.name: f.content for f in profile.files}
+    if profile.commands and not any(name.startswith("start-") for name in contents):
+        contents["start-model.ps1"] = "\n".join(profile.commands) + "\n"
+    if profile.env:
+        contents["app-env.ps1"] = env_script(profile.env) + "\n"
+        contents["app-env.sh"] = env_script(profile.env, "bash") + "\n"
+    if profile.wiring and profile.wiring.env:
+        contents["harness-env.ps1"] = env_script(profile.wiring.env) + "\n"
+        contents["harness-env.sh"] = env_script(profile.wiring.env, "bash") + "\n"
+    written: list[Path] = []
+    for name, text in contents.items():
+        path = target / name
+        if path.exists() and path.read_text(encoding="utf-8", errors="replace") != text:
+            backup = path.with_name(path.name + ".bak")
+            backup.write_bytes(path.read_bytes())
+        path.write_text(text, encoding="utf-8", newline="\n")
+        written.append(path)
+    return written
+
+
+def _cmd_tune(args: argparse.Namespace) -> int:
+    cfg = load_config()
+    hw = _resolve_hw(args)
+    harness = args.harness or (cfg.default_harness if cfg.default_harness != "auto" else None)
+    app = args.app or (cfg.default_app if cfg.default_app in TUNING_APPS else "auto")
+    model, named_quant = resolve_model(args.model, online=not args.offline)
+    profile = build_tuning(
+        hw=hw,
+        model=model,
+        app=app,
+        harness=None if harness == "none" else harness,
+        use_case=args.use_case,
+        ctx_size=args.ctx or cfg.default_ctx,
+        quant_name=args.quant or named_quant,
+        kv_cache_type=args.kv or (cfg.default_kv_cache if cfg.default_kv_cache != "auto" else None),  # type: ignore[arg-type]
+        priority=args.priority or cfg.default_priority,  # type: ignore[arg-type]
+        thinking={"on": True, "off": False}.get(args.thinking),
+        vision=True if args.vision else False if args.no_vision else None,
+        n_parallel=args.parallel or cfg.n_parallel,
+        use_total_vram=_budget(args, cfg),
+        use_total_ram=args.total_ram or cfg.use_total_ram,
+        vram_reserve_gib=cfg.vram_reserve_gib if args.vram_reserve is None else args.vram_reserve,
+        ram_reserve_gib=cfg.ram_reserve_gib if args.ram_reserve is None else args.ram_reserve,
+        calibration_factor=cfg.calibration_factor,
+        ollama_host=cfg.ollama_host,
+    )
+    written = _write_tuning_files(profile, args.out) if args.out else []
+    if args.json:
+        _print_json({**profile.to_dict(), "written": [str(f) for f in written]})
+        return 0
+
+    f = profile.fit
+    tier, style = _TIER_STYLE[f.fit_tier]
+    mode = "" if profile.thinking is None else f"  |  thinking {'on' if profile.thinking else 'off'}"
+    vision = "" if model.mmproj_gib <= 0 else f"  |  vision {'on' if profile.vision else 'off'}"
+    console.print(Panel(
+        f"[bold]{model.name}[/bold]  [#ffaec9]{f.quant.name}[/#ffaec9]  →  [bold]{profile.app.name}[/bold]"
+        + (f"  →  [bold]{profile.harness}[/bold]" if profile.harness else "")
+        + f"\n[{style}]{tier}[/{style}]  |  {_placement_text(f.n_gpu_layers, f.total_layers, f.n_cpu_moe)} layers on GPU  |  "
+        f"{_ctx_text(f.ctx_size)} context  |  [bold green]~{f.speed.decode_tps:.0f} tok/s[/bold green]  |  "
+        f"{f.memory.gpu_total_gib:.1f}/{f.vram_budget_gib:.1f} GiB VRAM  |  {f.memory.ram_total_gib:.1f} GiB RAM\n"
+        f"[dim]Task: {profile.task}{mode}{vision}[/dim]",
+        title="[bold #ff7fa8]Tuned Profile[/bold #ff7fa8]", border_style="#ff7fa8",
+    ))
+    if profile.warnings:
+        console.print(Panel("\n".join(f"• {w}" for w in profile.warnings), title="[bold yellow]Check first[/bold yellow]", border_style="yellow"))
+    console.print(_settings_table(profile.settings, f"[bold #ff7fa8]{profile.app.name} settings[/bold #ff7fa8]"))
+    if profile.wiring:
+        console.print(_settings_table(profile.wiring.settings, f"[bold #ff7fa8]{profile.harness} settings[/bold #ff7fa8]"))
+
+    # Commands are printed without borders so they can be copied as they are.
+    step = 1
+    if profile.commands:
+        console.print(f"\n[bold #ffaec9]{step}. Start the model[/bold #ffaec9]")
+        if profile.env:
+            console.print("[dim]Environment of the Ollama server (PowerShell):[/dim]")
+            console.print(env_script(profile.env), style="green", highlight=False, soft_wrap=True, markup=False)
+        for f_ in (x for x in profile.files if x.name == "Modelfile"):
+            console.print("[dim]Modelfile:[/dim]")
+            console.print(f_.content.rstrip(), style="green", highlight=False, soft_wrap=True, markup=False)
+        for cmd in profile.commands:
+            console.print(cmd, style="green", highlight=False, soft_wrap=True, markup=False)
+        step += 1
+    if profile.wiring:
+        console.print(f"\n[bold #ffaec9]{step}. Connect {profile.harness}[/bold #ffaec9]")
+        app_files = {"Modelfile", "start-llama-server.ps1", "start-llama-server.sh"}
+        for cfg_file in (x for x in profile.files if x.name not in app_files):
+            console.print(f"[dim]{cfg_file.name} → {cfg_file.target}[/dim]", highlight=False)
+            console.print(cfg_file.content.rstrip(), style="green", highlight=False, soft_wrap=True, markup=False)
+        if profile.wiring.env:
+            console.print(env_script(profile.wiring.env), style="green", highlight=False, soft_wrap=True, markup=False)
+        console.print(profile.wiring.run, style="bold green", highlight=False, soft_wrap=True, markup=False)
+    notes = profile.notes + (profile.wiring.notes if profile.wiring else [])
+    if notes:
+        console.print("\n" + "\n".join(f"[dim]• {n}[/dim]" for n in notes), highlight=False)
+    if written:
+        console.print(f"\n[green]Wrote {len(written)} files to {Path(args.out)}:[/green] " + ", ".join(w.name for w in written))
+    else:
+        console.print("\n[dim]Add [bold]--out <folder>[/bold] to write these files and scripts.[/dim]")
     return 0
 
 
@@ -1137,8 +1431,7 @@ def _cmd_bench(args: argparse.Namespace) -> int:
             except KeyError:
                 console.print(f"[yellow]Model {args.ollama!r} is not in catalog; skipping calibration (use `wtl add-model`).[/yellow]")
     else:
-        console.print("[red]Provide --gguf <file.gguf> or --ollama <tag> to run a real benchmark.[/red]")
-        return 2
+        raise UsageError("Provide --gguf <file.gguf> or --ollama <tag> to run a real benchmark.")
 
     if args.json:
         _print_json(res.to_dict())
@@ -1185,6 +1478,9 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
         ("Jan", hw.runtimes.jan_path),
         ("KoboldCpp", hw.runtimes.koboldcpp_path),
     ):
+        if label == "llama-server" and p and hw.gpus and llama_server_sees_gpu(p) is False:
+            checks.append((label, "WARN", f"{p} sees no GPU: it runs on the CPU only. Install a CUDA or Vulkan build of llama.cpp"))
+            continue
         checks.append((label, "OK" if p else "INFO", p or "Not installed"))
     checks.append(("Config", "OK", str(get_config_path())))
     hf_stat = get_hf_cache_status(cfg.hf_cache_ttl_hours)
@@ -1242,7 +1538,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_rec.add_argument("--use-case", choices=["all", "general", "coding", "reasoning", "vision", "fast"], default=None)
     p_rec.add_argument("--priority", choices=["balanced", "quality", "speed", "context"], default=None)
     p_rec.add_argument("--ctx", type=int, default=None, help="Target context size (e.g. 8192, 16384)")
-    p_rec.add_argument("--quant", choices=list(QUANTS.keys()), default=None, help="Force quantization format")
+    p_rec.add_argument("--quant", type=_quant_label, default=None, help="Force a quantization format (e.g. Q4_K_M, UD-Q4_K_XL)")
     p_rec.add_argument("--kv", choices=["f16", "q8_0", "q4_0"], default=None, help="Force KV cache type")
     p_rec.add_argument("--total-vram", action="store_true", help="Use total VRAM (apps closed)")
     p_rec.add_argument("--free-vram", action="store_true", help="Force current free VRAM budget")
@@ -1255,9 +1551,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     # check
     p_chk = sub.add_parser("check", help="Deep analysis + optimal configs for one model")
-    p_chk.add_argument("model", help="Model ID or Ollama tag (e.g. qwen3-4b, llama3.1-8b)")
+    _add_model_args(p_chk)
+    _add_source_args(p_chk)
     p_chk.add_argument("--ctx", type=int, default=None)
-    p_chk.add_argument("--quant", choices=list(QUANTS.keys()), default=None)
+    p_chk.add_argument("--quant", type=_quant_label, default=None, help="Force a published quantization format")
     p_chk.add_argument("--kv", choices=["f16", "q8_0", "q4_0"], default=None)
     p_chk.add_argument("--priority", choices=["balanced", "quality", "speed", "context"], default=None)
     p_chk.add_argument("--engine", choices=["all", "llama.cpp", "ollama", "lmstudio"], default=None)
@@ -1269,12 +1566,51 @@ def build_parser() -> argparse.ArgumentParser:
     p_chk.add_argument("--json", action="store_true")
     p_chk.set_defaults(func=_cmd_check)
 
+    # tune
+    p_tune = sub.add_parser("tune", help="Every setting for a model, tuned for your app and AI harness")
+    _add_model_args(p_tune)
+    p_tune.add_argument("--app", choices=["auto", *TUNING_APPS], default=None, help="Application that runs the model (default: best one installed)")
+    p_tune.add_argument("--harness", choices=["none", *HARNESS_NEEDS], default=None, help="Agent, IDE extension or chat UI that uses it")
+    p_tune.add_argument("--use-case", choices=["general", "coding", "reasoning", "vision", "fast"], default=None)
+    p_tune.add_argument("--ctx", type=int, default=None, help="Force a context size instead of the one the harness needs")
+    p_tune.add_argument("--quant", type=_quant_label, default=None, help="Force a published quantization format")
+    p_tune.add_argument("--kv", choices=_CTX_KV, default=None, help="Force KV cache type")
+    p_tune.add_argument("--priority", choices=["balanced", "quality", "speed", "context"], default=None)
+    p_tune.add_argument("--thinking", choices=["auto", "on", "off"], default="auto", help="Reasoning mode (auto: off when the model is too slow for it)")
+    p_tune.add_argument("--vision", action="store_true", help="Keep the vision encoder in VRAM")
+    p_tune.add_argument("--no-vision", action="store_true", help="Leave the vision encoder out")
+    p_tune.add_argument("--offline", action="store_true", help="Never query Hugging Face (only cached data)")
+    p_tune.add_argument("--out", default=None, help="Write the generated scripts and configuration files to this folder")
+    p_tune.add_argument("--total-vram", action="store_true", help="Use total VRAM (apps closed)")
+    p_tune.add_argument("--free-vram", action="store_true", help="Force current free VRAM budget")
+    p_tune.add_argument("--total-ram", action="store_true", help="Use total RAM minus OS reserve")
+    _add_hw_override_args(p_tune)
+    p_tune.add_argument("--json", action="store_true", help="JSON output")
+    p_tune.set_defaults(func=_cmd_tune)
+
+    # hf
+    p_hf = sub.add_parser("hf", help="Check every GGUF file of any Hugging Face repository on this machine")
+    p_hf.add_argument("repo", help="org/name, hf.co/... or full URL (original or GGUF repository), or a search text")
+    p_hf.add_argument("--ctx", type=int, default=None, help="Context size to test")
+    p_hf.add_argument("--kv", choices=_CTX_KV, default=None, help="Force KV cache type")
+    p_hf.add_argument("--priority", choices=["balanced", "quality", "speed", "context"], default=None)
+    p_hf.add_argument("--all", action="store_true", help="Also list the files that do not fit")
+    p_hf.add_argument("--limit", type=int, default=10, help="Max repositories for a text search")
+    p_hf.add_argument("--total-vram", action="store_true")
+    p_hf.add_argument("--free-vram", action="store_true")
+    p_hf.add_argument("--total-ram", action="store_true")
+    _add_source_args(p_hf)
+    _add_hw_override_args(p_hf)
+    p_hf.add_argument("--json", action="store_true")
+    p_hf.set_defaults(func=_cmd_hf)
+
     # run / vs / media
     p_run = sub.add_parser("run", help="Launch a model directly using your installed runner")
-    p_run.add_argument("model", help="Model ID or tag")
+    _add_model_args(p_run)
+    _add_source_args(p_run)
     p_run.add_argument("--engine", choices=["auto", "ollama", "llama.cpp", "lmstudio"], default="auto")
     p_run.add_argument("--ctx", type=int, default=None)
-    p_run.add_argument("--quant", choices=list(QUANTS.keys()), default=None)
+    p_run.add_argument("--quant", type=_quant_label, default=None, help="Force a published quantization format")
     p_run.add_argument("--kv", choices=["f16", "q8_0", "q4_0"], default=None)
     p_run.add_argument("--dry-run", action="store_true", help="Print the exact launch command without running")
     p_run.add_argument("--total-vram", action="store_true")
@@ -1284,8 +1620,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.set_defaults(func=_cmd_run)
 
     p_vs = sub.add_parser("vs", help="Compare two models side-by-side on your hardware")
-    p_vs.add_argument("model_a", help="First model ID")
-    p_vs.add_argument("model_b", help="Second model ID")
+    _add_model_args(p_vs, "model_a")
+    _add_model_args(p_vs, "model_b")
+    _add_source_args(p_vs)
     p_vs.add_argument("--ctx", type=int, default=None)
     p_vs.add_argument("--total-vram", action="store_true")
     p_vs.add_argument("--free-vram", action="store_true")
@@ -1302,15 +1639,17 @@ def build_parser() -> argparse.ArgumentParser:
 
     # export
     p_exp = sub.add_parser("export", help="Export ready-to-run launchers (.ps1, .sh, Modelfile, LM Studio)")
-    p_exp.add_argument("model", help="Model ID or tag")
+    _add_model_args(p_exp)
+    _add_source_args(p_exp)
     p_exp.add_argument("--out", default="./wtl-export", help="Output folder (default: ./wtl-export)")
     p_exp.add_argument("--engine", choices=["all", "llama.cpp", "ollama", "lmstudio"], default=None)
     p_exp.add_argument("--ctx", type=int, default=None)
-    p_exp.add_argument("--quant", choices=list(QUANTS.keys()), default=None)
+    p_exp.add_argument("--quant", type=_quant_label, default=None, help="Force a published quantization format")
     p_exp.add_argument("--kv", choices=["f16", "q8_0", "q4_0"], default=None)
     p_exp.add_argument("--priority", choices=["balanced", "quality", "speed", "context"], default=None)
     p_exp.add_argument("--total-vram", action="store_true")
     _add_hw_override_args(p_exp)
+    p_exp.add_argument("--json", action="store_true")
     p_exp.set_defaults(func=_cmd_export)
 
     # inspect-gguf
@@ -1327,7 +1666,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     # compare
     p_cmp = sub.add_parser("compare", help="Compare quant × KV cache matrix for a model")
-    p_cmp.add_argument("model", help="Model ID or tag")
+    _add_model_args(p_cmp)
+    _add_source_args(p_cmp)
     p_cmp.add_argument("--ctx", type=int, default=None)
     p_cmp.add_argument("--total-vram", action="store_true")
     _add_hw_override_args(p_cmp)
@@ -1381,10 +1721,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_add.add_argument("--use-case", default="general", help="Comma-separated list (coding,reasoning,general)")
     p_add.add_argument("--ollama-tag", default=None)
     p_add.add_argument("--hf-repo", default=None)
+    p_add.add_argument("--json", action="store_true")
     p_add.set_defaults(func=_cmd_add_model)
 
     p_rm = sub.add_parser("remove-model", help="Remove a custom model")
     p_rm.add_argument("id")
+    p_rm.add_argument("--json", action="store_true")
     p_rm.set_defaults(func=_cmd_remove_model)
 
     p_mod = sub.add_parser("models", help="List built-in, HF-synced, and custom models")
@@ -1447,11 +1789,26 @@ def main(argv: list[str] | None = None) -> int:
     if not args_list:
         args_list = ["recommend"]
     args = parser.parse_args(args_list)
+    for stream in (sys.stdout, sys.stderr):
+        # A piped Windows stream is often cp1252: replace what it cannot encode instead of crashing.
+        if hasattr(stream, "reconfigure") and (stream.encoding or "").lower().replace("-", "") != "utf8":
+            stream.reconfigure(errors="replace")
+    as_json = bool(getattr(args, "json", False))
+    was_quiet = console.quiet
+    console.quiet = was_quiet or as_json  # In JSON mode stdout only ever carries the JSON document.
     try:
         return int(args.func(args))
-    except (KeyError, FileNotFoundError, ValueError, RuntimeError) as exc:
-        console.print(f"[bold red]Error:[/bold red] {exc}")
-        return 1
+    except (KeyError, OSError, ValueError, RuntimeError) as exc:
+        message = str(exc.args[0]) if isinstance(exc, KeyError) and exc.args else str(exc)
+        if as_json:
+            _print_json({"error": message})
+        else:
+            console.print(Text.assemble(("Error: ", "bold red"), message))
+        return 2 if isinstance(exc, UsageError) else 1
+    except KeyboardInterrupt:
+        return 130
+    finally:
+        console.quiet = was_quiet
 
 
 if __name__ == "__main__":

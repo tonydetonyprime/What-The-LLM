@@ -422,6 +422,15 @@ def _detect_disk(path: str | None = None) -> DiskInfo:
         return DiskInfo(path=target, total_gib=0.0, free_gib=0.0)
 
 
+# llama.cpp builds that are not on PATH: official release folder and the one bundled with Unsloth.
+_WIN_LLAMA_DIRS: tuple[str, ...] = (
+    r"%LOCALAPPDATA%\Programs\llama.cpp",
+    r"C:\llama.cpp",
+    r"%USERPROFILE%\.unsloth\llama.cpp\build\bin\Release",
+    r"%USERPROFILE%\.unsloth\llama.cpp",
+)
+
+
 def _detect_runtimes() -> DetectedRuntimes:
     def _first_existing(bin_names: list[str], win_paths: list[str] | None = None) -> str | None:
         for b in bin_names:
@@ -437,9 +446,9 @@ def _detect_runtimes() -> DetectedRuntimes:
 
     return DetectedRuntimes(
         ollama_path=_first_existing(["ollama"]),
-        llama_cli_path=_first_existing(["llama-cli"]),
-        llama_server_path=_first_existing(["llama-server"]),
-        llama_bench_path=_first_existing(["llama-bench"]),
+        llama_cli_path=_first_existing(["llama-cli"], [rf"{d}\llama-cli.exe" for d in _WIN_LLAMA_DIRS]),
+        llama_server_path=_first_existing(["llama-server"], [rf"{d}\llama-server.exe" for d in _WIN_LLAMA_DIRS]),
+        llama_bench_path=_first_existing(["llama-bench"], [rf"{d}\llama-bench.exe" for d in _WIN_LLAMA_DIRS]),
         lmstudio_path=_first_existing(["lms"], [r"%USERPROFILE%\.lmstudio\bin\lms.exe"]),
         atomic_chat_path=_first_existing(
             ["atomic-chat", "atomic"],

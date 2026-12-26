@@ -71,7 +71,7 @@ _VALID_CHOICES: dict[str, set[str]] = {
         "unsloth-studio", "jan", "koboldcpp", "msty", "vllm", "herdr",
     },
     "default_harness": {
-        "auto", "opencode", "aider", "cline", "continue", "open-webui",
+        "auto", "opencode", "claude-code", "codex", "aider", "cline", "continue", "open-webui",
         "anythingllm", "lmstudio-chat", "goose", "cherry-studio", "sillytavern", "herdr",
     },
     "default_use_case": {"all", "general", "coding", "reasoning", "vision", "fast"},
