@@ -1,182 +1,301 @@
 <div align="center">
 
-<img src="assets/banner.svg" alt="What The LLM Banner" width="100%"/>
+<img src="assets/banner.svg" alt="What The LLM" width="100%"/>
 
 <br/>
 
-[![Release](https://img.shields.io/badge/Release-v1.2.0-FF7FA8?style=for-the-badge)](https://github.com/tonydetonyprime/localaifit)
-[![Tests](https://img.shields.io/badge/Tests-67%20passed-10B981?style=for-the-badge)](#-development--tests)
+[![Release](https://img.shields.io/badge/Release-v1.2.0-FF7FA8?style=for-the-badge)](https://github.com/tonydetonyprime/localaifit/releases)
+[![Tests](https://img.shields.io/badge/Tests-67%20passed-10B981?style=for-the-badge)](#development)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-22C55E?style=for-the-badge)](LICENSE)
-[![Auto Registry](https://img.shields.io/badge/Registry-Daily%20Auto--Sync-FFD21E?style=for-the-badge)](#-live-multi-source-registry)
 
-**Find out exactly which local LLMs, image, video, audio & embedding models fit your PC — tune every parameter, pick the best app & AI harness, and launch in one command.**
+**Find the local AI models that really fit your PC, then run them with the right settings for your app and your coding agent.**
 
-[Install](#-install-in-one-command) • [Dashboard](#-interactive-web-dashboard) • [Commands](#-commands) • [Auto Registry](#-live-multi-source-registry) • [Apps & Harnesses](#-apps--ai-harnesses) • [Math](#-physics-under-the-hood)
+[Quick start](#quick-start) • [Tune](#tune-a-model-for-your-app-and-agent) • [Commands](#commands) • [Accuracy](#how-accurate-is-it) • [Dashboard](#web-dashboard) • [Troubleshooting](#troubleshooting)
 
 </div>
 
 ---
 
-## Why What The LLM (`wtl` / `laf`)?
+`wtl` looks at your GPU, RAM and installed AI apps. It then reads the real file sizes and architecture of **any GGUF repository on Hugging Face**, without downloading the model, and answers three questions:
 
-Most local AI calculators only look at the `.gguf` file size and ignore what actually makes models crash or crawl:
-- **KV cache growth** at long context lengths (`8k` → `1M`)
-- **Real empirical bits-per-weight (`bpw`)** (`Q4_K_M` ≈ `4.89 bpw`, not `4.0`)
-- **Vision/audio projector overhead (`mmproj`)** for multimodal models (`Gemma 4`, `Qwen3.5`, `Muse Glimmer`)
-- **Actual free VRAM** (or total VRAM with `--total-vram`) and **memory bandwidth** (`tokens/sec` roofline)
-- Modern architectures: **MoE**, **MLA** (`DeepSeek`), **sliding window** (`Gemma 4`), **hybrid linear DeltaNet** (`Qwen3.5`/`Qwen4`), and **asymmetric multi-GPU `--tensor-split`**
-
-`wtl` reads the **real header and file sizes of any GGUF repository on Hugging Face** (usually a few hundred KB, no model download), so it works with models released today, not only with a built-in list.
-
----
-
-## Install in one command
-
-```powershell
-# Recommended (uv)
-uv tool install --force --refresh git+https://github.com/tonydetonyprime/localaifit.git
-
-# Or with pipx / pip
-pipx install git+https://github.com/tonydetonyprime/localaifit.git
-pip install git+https://github.com/tonydetonyprime/localaifit.git
-```
-
-> CLI aliases: **`wtl`**, **`what-the-llm`**, **`laf`**, and **`local-ai-fit`**.  
-> If `wtl` isn't found on Windows right after installing with `uv`, run `uv tool update-shell` and open a new terminal.
-
----
-
-## Tune any model for your app and harness
-
-```powershell
-wtl hf Qwen/Qwen3.6-35B-A3B              # Every published file: exact size, fit, speed, best pick
-wtl tune Qwen/Qwen3.6-35B-A3B --app lmstudio --harness opencode
-wtl tune .\model.gguf --app llama.cpp --harness claude-code --out .\my-setup
-```
-
-A model can be a catalog ID, an Ollama tag, `org/name`, `org/name:QUANT`, a Hugging Face URL, or a local `.gguf` file. An original repository without GGUF files leads to its most trusted conversion.
-
-`wtl tune` picks the published file, context, KV cache type, GPU / MoE split, batch sizes, sampling and thinking mode **together**, explains every value, and prints the start commands and the harness configuration:
-
-- **Apps**: `llama.cpp`, `ollama`, `lmstudio`, `koboldcpp`, `atomic-chat`, `jan`, `unsloth-studio`
-- **Harnesses**: `opencode`, `claude-code`, `codex`, `aider`, `cline`, `continue`, `goose`, `open-webui`, `anythingllm`, `lmstudio-chat`, `cherry-studio`, `sillytavern`, `herdr`
-- Coding agents get the context they really need (64k for OpenCode, Claude Code and Codex), and the limit written in their configuration always matches the server.
-- Sampling values come from the official model cards, then from the GGUF header, then from generic defaults.
-
-Speeds are estimates based on memory bandwidth. Run `wtl bench --calibrate` to fit them to your machine.
-
----
-
-## Interactive Web Dashboard
+1. **Does it fit?** Which file to download, how many layers go on the GPU, and how long the context can be.
+2. **How fast will it be?** An estimate in tokens per second, before you download 20 GB.
+3. **Which settings should I use?** Commands and config files for your app and your agent, with a reason for every value.
 
 <div align="center">
-  <img src="assets/web-preview.svg" alt="What The LLM Web Dashboard Preview" width="100%"/>
+  <img src="assets/terminal-hf.svg" alt="wtl hf lists every published file of a Hugging Face model with its size, quality, GPU placement and estimated speed" width="85%"/>
 </div>
 
-Zero extra dependencies — launches on Python's stdlib HTTP server:
+## Quick start
+
+Install with [uv](https://docs.astral.sh/uv/) (recommended), `pipx` or `pip`:
 
 ```powershell
-wtl web                     # Opens http://127.0.0.1:8765
-wtl web --port 9000         # Custom port
+uv tool install git+https://github.com/tonydetonyprime/localaifit.git
 ```
 
-Features: live hardware cards (CUDA / ROCm / XPU / Metal / Vulkan), simulator presets, **Check Compatibility** search bar (local + live HF), 4 curated proposals, stacked VRAM bar (including **`MMProj`**), interactive **Quant × KV Cache heatmap**, **side-by-side A vs B compare**, **Image/Video/Audio/Embedding sizer**, **Recommended Launcher Apps**, and one-click copy tabs for **`llama.cpp`**, **`Ollama`**, **`LM Studio`**, and your **AI Harness**.
-
----
-
-## Preview (2026 Models on GTX 1660 6 GB)
-
-```text
-$ wtl recommend --total-vram --limit 3
-
-┌───────────────────── What The LLM v1.2.0 • Windows 11 ──────────────────────┐
-│ GPU 0   NVIDIA GeForce GTX 1660 — 3.72 / 6.00 GiB free (192 GB/s, FA ON)    │
-│ RAM     16.9 / 31.9 GiB free (DDR4, 2133 MT/s, ~24.6 GB/s)                  │
-│ Apps    LM Studio • Atomic Chat • Unsloth Studio • Herdr                    │
-└─────────────────────────────────────────────────────────────────────────────┘
-  1. Gemma 4 E2B           Q5_K_M  16k/q8_0  35/35 GPU  68.1 tok/s  100% GPU
-  2. Gemma 4 E4B           Q4_K_M  16k/q8_0  42/42 GPU  37.9 tok/s  100% GPU
-  3. Qwen3.5 4B            Q4_K_M  16k/q8_0  32/32 GPU  41.5 tok/s  100% GPU
+```powershell
+pipx install git+https://github.com/tonydetonyprime/localaifit.git
 ```
 
----
+Then ask your first questions:
+
+```powershell
+wtl                                      # What should I run on this PC?
+wtl hf Qwen/Qwen3.6-35B-A3B              # Which file of this model should I download?
+wtl tune qwen3.5-4b --harness opencode   # Which settings for my app and my agent?
+wtl run qwen3.5-4b                       # Start it
+```
+
+> [!TIP]
+> Results use the VRAM that is free **right now**. Add `--total-vram` to plan as if your other apps were closed.
+
+It runs on Windows, Linux and macOS with Python 3.10 or newer. The only dependency is [Rich](https://github.com/Textualize/rich). `wtl` is also installed as `what-the-llm`, `laf` and `local-ai-fit`.
+
+## Tune a model for your app and agent
+
+A model that works in a chat window can fail in a coding agent, usually because the context is too short or the sampling is wrong. `wtl tune` chooses the file, context, KV cache type, GPU/CPU split, batch sizes, sampling and thinking mode **together**, then explains each choice.
+
+<div align="center">
+  <img src="assets/terminal-tune.svg" alt="wtl tune shows every LM Studio and OpenCode setting for a model, with the reason for each value" width="85%"/>
+</div>
+
+The output ends with the commands that start the model and the configuration of your agent, ready to paste. Add `--out` to write them to a folder:
+
+```powershell
+wtl tune Qwen/Qwen3.6-35B-A3B --app lmstudio --harness opencode --out ./my-setup
+```
+
+<table>
+<tr><th align="left">Apps (<code>--app</code>)</th><th align="left">What you get</th></tr>
+<tr><td><code>llama.cpp</code></td><td>Full <code>llama-server</code> command and start scripts</td></tr>
+<tr><td><code>ollama</code></td><td><code>Modelfile</code>, server environment variables and commands</td></tr>
+<tr><td><code>lmstudio</code></td><td><code>lms</code> commands and the values to set in the load panel</td></tr>
+<tr><td><code>koboldcpp</code>, <code>unsloth-studio</code></td><td>Start command and settings</td></tr>
+<tr><td><code>jan</code>, <code>atomic-chat</code></td><td>Values to set in the app</td></tr>
+</table>
+
+| Harness (`--harness`) | Minimum context | What you get |
+| :--- | :---: | :--- |
+| `opencode`, `herdr` | 64k | `opencode.json` |
+| `claude-code` | 64k | Environment variables and launch command |
+| `codex` | 64k | A separate Codex profile (`codex --profile wtl-local`) |
+| `goose` | 32k | Environment variables |
+| `cline` (and Roo Code) | 32k | Values for the settings page |
+| `aider` | 16k | Model settings and metadata files |
+| `continue` | 8k | `config.yaml` |
+| `open-webui` | 8k | Environment variables |
+| `anythingllm`, `cherry-studio`, `lmstudio-chat`, `sillytavern` | 8k | Values for the settings page |
+
+If you leave out `--app`, `wtl` picks the best one installed on your PC.
+
+## Use any model
+
+Commands that take a model accept all of these:
+
+| You type | Example |
+| :--- | :--- |
+| A catalog name | `qwen3.5-4b` |
+| A Hugging Face repository | `unsloth/Qwen3.5-4B-GGUF` |
+| A repository and a file format | `unsloth/Qwen3.5-4B-GGUF:UD-Q4_K_XL` |
+| A Hugging Face link | `https://huggingface.co/unsloth/Qwen3.5-4B-GGUF` |
+| An original repository without GGUF | `Qwen/Qwen3.6-35B-A3B` (finds its most trusted conversion) |
+| A file on your disk | `./models/my-model-Q4_K_M.gguf` |
+
+For gated models, accept the license on the model page and set the `HF_TOKEN` environment variable.
 
 ## Commands
 
-| Command | Description |
+**Choose a model**
+
+| Command | What it does |
 | :--- | :--- |
-| `wtl` | Sakura hardware dashboard + 4 proposals + ranked models with speed bars |
-| `wtl web` | Launch the interactive Sakura Web UI (`http://127.0.0.1:8765`) |
-| `wtl tune <model> --app ollama --harness aider` | Every setting for a model, tuned for your app and harness (`--out DIR` writes the files) |
-| `wtl hf <org/name>` | Check every GGUF file of any Hugging Face repository (or search by text) |
-| `wtl research "gemma 4"` | Type **any** model name (local + live HF) → instant fit verdict, max GPU ctx & sampling |
-| `wtl run qwen3.5-4b` | Launch directly via installed runner (`--dry-run` to preview command) |
-| `wtl vs qwen3.5-4b gemma4-e2b` | Compare two models side-by-side on your hardware |
-| `wtl media --category image` | Size **FLUX**, **SDXL**, **SD 3.5**, **Wan 2.2**, **Whisper**, **Kokoro TTS**, **Embeddings** |
-| `wtl apps` | Recommend apps (**LM Studio**, **Atomic Chat**, **Ollama**, **Unsloth Studio**, **Jan**, **Herdr**...) |
-| `wtl harness` | Recommend or select your AI harness (**OpenCode**, **Aider**, **Cline**, **Open WebUI**, **Herdr**...) |
-| `wtl check qwen3.5-4b --total-vram` | Full breakdown + sampling (`temp`/`top_p`/`top_k`/`min_p`) + 3 engine configs |
-| `wtl export qwen3.5-4b` | Export ready-to-run `.ps1`, `.sh`, `Modelfile`, and LM Studio checklist |
-| `wtl compare qwen3.5-4b` | Quantization × KV Cache matrix |
-| `wtl inspect-gguf .\model.gguf` | Pure-Python binary `.gguf` header reader |
-| `wtl sync [--live]` | Pull daily multi-source registry (`--live` hits HF API directly) |
-| `wtl search-hf "qwen4" [--add]` | Search live on Hugging Face Hub |
-| `wtl bench --ollama qwen3:4b --calibrate` | Real benchmark + save rolling speed calibration |
-| `wtl config show / set / reset` | Persistent config (`%APPDATA%\local-ai-fit\config.json`) |
-| `wtl doctor` | Full diagnostic (PATH, GPU, XMP RAM check, llama-server GPU access, disk, apps, registry cache) |
+| `wtl` | Shows your hardware and the best models for it |
+| `wtl hf <repo or text>` | Checks every file of a Hugging Face repository, or searches by text |
+| `wtl research "gemma 4"` | Finds models by name and tells you whether they fit |
+| `wtl check <model>` | Gives the full memory and speed breakdown of one model |
+| `wtl compare <model>` | Compares every file with every KV cache type |
+| `wtl vs <model> <model>` | Compares two models on your hardware |
+| `wtl media` | Sizes image, video, speech and embedding models |
 
-Every command except `wtl web` accepts `--json`: stdout then only carries one JSON document, errors included (`{"error": "..."}`, exit code 1 or 2).
-Repositories are cached for 24 h; `--offline` uses that cache only. Set `HF_TOKEN` for gated models.
+**Set it up and run it**
 
----
+| Command | What it does |
+| :--- | :--- |
+| `wtl tune <model>` | Gives every setting for your app and harness |
+| `wtl run <model>` | Starts the model in an installed app (`--dry-run` only shows the command) |
+| `wtl export <model>` | Writes start scripts for llama.cpp, Ollama and LM Studio |
+| `wtl apps` / `wtl harness` | Recommends apps and agents, and saves your choice |
+| `wtl bench --gguf <file> --calibrate` | Measures real speed and corrects future estimates |
 
-## Live Multi-Source Registry
+**Maintain**
 
-- **`.github/workflows/update-catalog.yml`** runs automatically every day (`06:00 UTC`) via `scripts/update_registry.py`, merging **Hugging Face Hub**, **OpenRouter**, and **Ollama Library**.
-- The registry carries the exact files and architecture of each model, built-in catalog included, so results stay exact offline.
-- **`wtl` & `wtl web` auto-fetch [`registry/models.json`](registry/models.json) every 24h** (`auto_sync_hf=true`, silent offline fallback).
-- Optional Discord notification: add `DISCORD_WEBHOOK_URL` in GitHub *Settings → Secrets and variables → Actions*.
-
----
-
-## Apps & AI Harnesses
-
-- **Launcher Apps (`wtl apps`)**: `lmstudio`, `atomic-chat`, `ollama`, `llama.cpp`, `unsloth-studio`, `jan`, `koboldcpp`, `msty`, `vllm`, `herdr` *(agent orchestrator)*
-- **AI Harnesses (`wtl harness`)**: `opencode`, `claude-code`, `codex`, `aider`, `cline`, `continue`, `open-webui`, `anythingllm`, `lmstudio-chat`, `goose`, `cherry-studio`, `sillytavern`, `herdr`
-
----
-
-## Physics Under the Hood
+| Command | What it does |
+| :--- | :--- |
+| `wtl doctor` | Finds common problems: GPU access, RAM speed, disk space, PATH |
+| `wtl web` | Opens the dashboard in your browser |
+| `wtl sync` | Updates the model list |
+| `wtl add-model` / `wtl remove-model` | Manages your own catalog entries |
+| `wtl config` | Shows or changes the defaults |
 
 <details>
-<summary><b>Formulas & official engineering references</b></summary>
+<summary><b>Options worth knowing</b></summary>
 
-- **Memory**: `Weights (empirical bpw) + KV Cache + MMProj (vision/audio) + Compute Buffer + Runtime Overhead`
-- **KV Cache**:
-  - MHA/GQA/MQA: `2 × n_layers × n_kv_heads × head_dim × ctx × n_parallel × b_kv`
-  - MLA (`DeepSeek`): `n_layers × (kv_lora_rank + qk_rope_head_dim) × ctx × n_parallel × b_kv`
-  - Sliding-window (`Gemma 4`): local layers capped at `sliding_window`
-  - Hybrid linear DeltaNet (`Qwen3.5`/`Qwen4`): only `n_kv_layers` grow with context
-  - With a GGUF header, the exact per-layer layout replaces these formulas
-- **MoE**: experts are kept in RAM (`--n-cpu-moe`) and everything else on the GPU when that is faster than splitting whole layers
-- **Multi-GPU**: harmonic VRAM-weighted effective bandwidth + `--tensor-split` hint
-- **References**: Google DeepMind [*How to Scale Your Model*](https://jax-ml.github.io/scaling-book/inference/), Modular/BentoML [*LLM Inference Handbook*](https://handbook.modular.com/), NVIDIA [*Mastering LLM Techniques*](https://developer.nvidia.com/blog/mastering-llm-techniques-inference-optimization/), [*arXiv:2404.14294*](https://arxiv.org/pdf/2404.14294), EleutherAI *Transformer Math 101*, Kipply *Transformer Inference Arithmetic*, `llama.cpp` official docs.
+<br/>
+
+| Option | Effect |
+| :--- | :--- |
+| `--total-vram`, `--total-ram` | Plan with all memory available, as if other apps were closed |
+| `--ctx 32768` | Force a context size |
+| `--quant UD-Q4_K_XL` | Force a published file format |
+| `--kv q8_0` | Force the KV cache type (`f16`, `q8_0`, `q4_0`) |
+| `--priority speed` | Favor `speed`, `quality`, `context` or `balanced` |
+| `--thinking off` | Turn reasoning on or off (`wtl tune`) |
+| `--offline` | Use cached Hugging Face data only |
+| `--json` | Print one JSON document and nothing else, errors included (every command except `wtl web`) |
+
+You can also test a PC you do not own yet:
+
+```powershell
+wtl hf Qwen/Qwen3.6-35B-A3B --gpu-name "RTX 4070" --gpu-vram 12 --ram 32
+```
+
+Run `wtl <command> --help` for the full list.
 
 </details>
 
----
+## How accurate is it?
 
-## Development & Tests
+| Value | Source |
+| :--- | :--- |
+| File sizes, layers, context limit, KV cache layout | **Read** from the published files and their GGUF header |
+| Sampling settings | **Published** by the model authors when available, otherwise generic defaults |
+| Compute buffers and runtime overhead | **Estimated** |
+| Tokens per second | **Estimated** from memory bandwidth |
+
+Speed is the least certain number. It depends on drivers, app version and background load. If it matters to you, measure it once: `--calibrate` then corrects every later estimate.
+
+```powershell
+wtl bench --gguf ./models/my-model-Q4_K_M.gguf --calibrate
+wtl bench --ollama qwen3:4b --calibrate
+```
+
+Models without any GGUF file, and gated models you have no access to, rely on estimates for their architecture too.
+
+## Web dashboard
+
+```powershell
+wtl web
+```
+
+<div align="center">
+  <img src="assets/dashboard.png" alt="The What The LLM dashboard with hardware, recommended models and a VRAM breakdown" width="100%"/>
+</div>
+
+The dashboard runs locally at `http://127.0.0.1:8765`. It shows your hardware, recommended models, a quantization heatmap and side-by-side comparisons, and can simulate other PCs. `wtl tune` and `wtl hf` are only available in the terminal for now.
+
+## Privacy and network
+
+There is no account and no telemetry. `wtl` contacts Hugging Face to read model data, and GitHub to download the daily [model list](registry/models.json), which is built from Hugging Face, OpenRouter and Ollama. Results are cached for 24 hours, and an old cache is used when you are offline.
+
+To stop the automatic update:
+
+```powershell
+wtl config set auto_sync_hf false
+```
+
+Settings are stored in `%APPDATA%\local-ai-fit` on Windows and `~/.config/local-ai-fit` on Linux and macOS.
+
+## Troubleshooting
+
+<details>
+<summary><b><code>wtl</code> is not recognized after the installation</b></summary>
+
+<br/>
+
+Run `uv tool update-shell`, then open a new terminal.
+
+</details>
+
+<details>
+<summary><b>The model runs much slower than estimated</b></summary>
+
+<br/>
+
+Run `wtl doctor`. Two common causes are a `llama-server` build that cannot see the GPU (install a CUDA or Vulkan build) and RAM running below its rated speed (enable XMP or DOCP in the BIOS). Also check that other apps are not using your VRAM.
+
+</details>
+
+<details>
+<summary><b>A model that should fit is shown as too large</b></summary>
+
+<br/>
+
+Other apps are probably using memory. Try again with `--total-vram --total-ram`.
+
+</details>
+
+<details>
+<summary><b>The agent forgets its instructions or stops calling tools</b></summary>
+
+<br/>
+
+The context is probably too short. Coding agents need 32k to 64k tokens, and many apps start with much less. Use the values from `wtl tune <model> --harness <agent>`.
+
+</details>
+
+<details>
+<summary><b>LM Studio does not find the model</b></summary>
+
+<br/>
+
+Copy its exact key from `lms ls` and use it in the `lms load` command.
+
+</details>
+
+## How the numbers are computed
+
+<details>
+<summary><b>Formulas and references</b></summary>
+
+<br/>
+
+**Memory** = weights + KV cache + vision or audio encoder + compute buffer + runtime overhead
+
+**KV cache**, when the GGUF header does not give the exact layout of each layer:
+
+- MHA, GQA, MQA: `2 × layers × kv_heads × head_dim × context × slots × bytes`
+- MLA (DeepSeek): `layers × (kv_lora_rank + rope_head_dim) × context × slots × bytes`
+- Sliding window (Gemma): local layers stop growing at the window size
+- Hybrid models (Qwen3.5, Qwen4, Nemotron): only attention layers grow with the context
+
+**Mixture of experts**: when a model does not fit in VRAM, its experts can stay in RAM (`--n-cpu-moe`) while everything else runs on the GPU. This is used when it is faster than splitting whole layers.
+
+**Speed**: decoding is limited by memory bandwidth, so the estimate divides the usable bandwidth by the bytes read per token. With several GPUs, bandwidth is weighted by the share of VRAM each one holds.
+
+**References**
+
+- Google DeepMind, [*How to Scale Your Model*](https://jax-ml.github.io/scaling-book/inference/)
+- [*LLM Inference Handbook*](https://handbook.modular.com/)
+- NVIDIA, [*Mastering LLM Techniques: Inference Optimization*](https://developer.nvidia.com/blog/mastering-llm-techniques-inference-optimization/)
+- [*A Survey on Efficient Inference for Large Language Models*](https://arxiv.org/abs/2404.14294)
+- [llama.cpp](https://github.com/ggml-org/llama.cpp) documentation and source code
+
+</details>
+
+## Development
 
 ```powershell
 git clone https://github.com/tonydetonyprime/localaifit.git
 cd localaifit
-uv run --with pytest pytest -v
+uv run --with pytest pytest
 ```
 
-```text
-67 passed
-```
+The 67 tests run offline. The core uses only the Python standard library plus Rich, so please keep new code free of extra dependencies.
 
-Licensed under the [MIT License](LICENSE). Built with a sakura soul 🌸.
+Bug reports and ideas are welcome in the [issues](https://github.com/tonydetonyprime/localaifit/issues). For a wrong estimate, include the output of `wtl check <model> --json` and the speed you measured. Remove personal folder names from the paths first.
+
+## License
+
+[MIT](LICENSE). Built with a sakura soul 🌸
