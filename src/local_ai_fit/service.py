@@ -19,6 +19,7 @@ from .hardware import detect_hardware as _detect_hardware
 from .models import FitResult, GpuInfo, HardwareInfo, KvCacheType
 from .quant import get_quant
 from .recommender import PriorityMode, build_engine_commands, optimize_for_model
+from .sampling import compute_max_gpu_context, recommend_sampling
 
 
 def apply_hardware_overrides(
@@ -359,6 +360,17 @@ def compare_matrix(
                 ram_reserve_gib=ram_reserve_gib,
                 calibration_factor=calibration_factor,
             )
+            fit.sampling = recommend_sampling(model).to_dict()
+            fit.max_gpu_ctx = compute_max_gpu_context(
+                hw=hw,
+                model=model,
+                quant=q,
+                kv_cache_type=kv,
+                flash_attn=fit.flash_attn,
+                n_parallel=n_parallel,
+                use_total_vram=use_total_vram,
+                vram_reserve_gib=vram_reserve_gib,
+            )
             fit.recommendations = build_engine_commands(hw, fit, n_parallel=n_parallel)
             rows.append(fit)
     return {
@@ -367,6 +379,101 @@ def compare_matrix(
         "quants": list(quants),
         "kv_types": list(kv_types),
         "cells": [r.to_dict() for r in rows],
+    }
+
+
+_VERDICT_MAP: dict[str, tuple[str, str]] = {
+    "optimal_gpu": ("EXCELLENT FIT", "Runs 100% on GPU with comfortable VRAM headroom and full speed."),
+    "tight_gpu": ("GOOD FIT (TIGHT VRAM)", "Runs 100% on GPU, close to your VRAM limit — keep other GPU apps closed or lower ctx slightly."),
+    "hybrid": ("PARTIAL FIT (HYBRID)", "Splits layers across GPU + system RAM; usable, but slower due to RAM/PCIe bandwidth."),
+    "cpu_only": ("SLOW (CPU ONLY)", "Does not fit on GPU VRAM — runs from system RAM only at reduced tok/s."),
+    "too_large": ("NOT RECOMMENDED", "Exceeds available RAM — would swap to disk and crawl."),
+}
+
+
+def research_model(
+    query: str,
+    hw: HardwareInfo | None = None,
+    ctx_size: int | None = None,
+    use_case: str | None = None,
+    priority: PriorityMode = "balanced",
+    use_total_vram: bool | None = None,
+    use_total_ram: bool | None = None,
+    vram_reserve_gib: float | None = None,
+    ram_reserve_gib: float | None = None,
+    n_parallel: int | None = None,
+    online: bool = True,
+    limit: int = 5,
+    config: UserConfig | None = None,
+) -> dict[str, Any]:
+    """Search ANY model name (local catalog first, then live Hugging Face Hub) and return clear fit verdicts."""
+    from .hf_sync import search_huggingface_models
+
+    cfg = config or load_config()
+    hardware = hw or _detect_hardware(disk_path=cfg.disk_path)
+    needle = query.strip().lower()
+    tokens = [t for t in needle.replace("-", " ").replace("_", " ").split() if t]
+
+    local_hits = []
+    for m in get_all_models():
+        hay = f"{m.id} {m.name} {m.ollama_tag or ''} {m.hf_gguf_repo or ''}".lower().replace("-", " ").replace("_", " ")
+        if needle in hay or (tokens and all(tok in hay for tok in tokens)):
+            local_hits.append(m)
+
+    # Query Hugging Face Hub if no local hits (or fewer than 2 hits and online=True)
+    hf_hits = []
+    hf_error: str | None = None
+    if online and (not local_hits or (len(local_hits) < 2 and len(needle) >= 3)):
+        try:
+            seen_repos = {m.hf_gguf_repo.lower() for m in local_hits if m.hf_gguf_repo}
+            seen_ids = {m.id.lower() for m in local_hits}
+            for hm in search_huggingface_models(query, limit=limit, fetch_config=True):
+                if hm.id.lower() in seen_ids or (hm.hf_gguf_repo and hm.hf_gguf_repo.lower() in seen_repos):
+                    continue
+                hf_hits.append(hm)
+        except Exception as exc:
+            hf_error = str(exc)
+
+    combined = (local_hits + hf_hits)[:limit]
+    eff_total_vram = cfg.use_total_vram if use_total_vram is None else use_total_vram
+    eff_total_ram = cfg.use_total_ram if use_total_ram is None else use_total_ram
+    eff_vram_res = cfg.vram_reserve_gib if vram_reserve_gib is None else vram_reserve_gib
+    eff_ram_res = cfg.ram_reserve_gib if ram_reserve_gib is None else ram_reserve_gib
+    eff_parallel = cfg.n_parallel if n_parallel is None else n_parallel
+
+    verdicts: list[dict[str, Any]] = []
+    for model in combined:
+        fit = optimize_for_model(
+            hw=hardware,
+            model=model,
+            ctx_size=ctx_size if ctx_size is not None else cfg.default_ctx,
+            priority=priority,
+            use_total_vram=eff_total_vram,
+            use_total_ram=eff_total_ram,
+            vram_reserve_gib=eff_vram_res,
+            ram_reserve_gib=eff_ram_res,
+            n_parallel=eff_parallel,
+            calibration_factor=cfg.calibration_factor,
+        )
+        if use_case and use_case != "all":
+            fit.sampling = recommend_sampling(model, use_case=use_case).to_dict()
+            fit.recommendations = build_engine_commands(hardware, fit, n_parallel=eff_parallel, use_case=use_case)
+        verdict, summary = _VERDICT_MAP[fit.fit_tier]
+        verdicts.append({
+            "suitable": fit.fit_tier in ("optimal_gpu", "tight_gpu", "hybrid"),
+            "verdict": verdict,
+            "summary": summary,
+            "origin": "local" if model in local_hits else "huggingface",
+            "fit": fit.to_dict(),
+        })
+
+    return {
+        "query": query,
+        "hardware": hardware.to_dict(),
+        "local_count": len(local_hits),
+        "hf_count": len(hf_hits),
+        "hf_error": hf_error,
+        "verdicts": verdicts,
     }
 
 

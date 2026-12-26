@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "local-ai-fit"
-version = "0.4.0"
+version = "0.5.0"
 description = "What The LLM — physics-based local LLM hardware analyzer, interactive Web UI, VRAM/KV-cache calculator, AI harness recommender, and optimizer CLI."
 readme = "README.md"
 requires-python = ">=3.10"

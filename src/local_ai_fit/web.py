@@ -29,6 +29,7 @@ from .service import (
     build_proposals,
     compare_matrix,
     detect_hardware,
+    research_model,
 )
 
 _LOGO_SVG_FALLBACK = (
@@ -437,6 +438,16 @@ def _render_html(logo_svg: str) -> str:
     </aside>
 
     <main>
+      <div class="panel section-gap" style="padding:12px 14px">
+        <form onsubmit="runResearch(event)" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <input id="researchInput" type="text" placeholder="Research any model (e.g. gemma 4 12b, qwen4, gpt-oss-20b, deepseek r1)..."
+                 style="flex:1;min-width:220px;background:#0c1018;color:var(--text);border:1px solid var(--border);border-radius:10px;padding:9px 12px;font-size:0.88rem;outline:none"/>
+          <button class="btn" style="width:auto;padding:9px 16px" type="submit">Check Compatibility</button>
+          <button class="btn ghost" id="clearResearchBtn" type="button" style="display:none" onclick="clearResearch()">Clear</button>
+        </form>
+        <div id="researchResults" style="margin-top:10px;display:none"></div>
+      </div>
+
       <div class="proposals" id="proposals"></div>
 
       <div class="panel section-gap" id="detailPanel" style="display:none">
@@ -680,22 +691,28 @@ function renderDetail() {{
     <span><i style="background:#f59e0b"></i>Overhead ${{m.runtime_overhead_gib.toFixed(2)}} GiB</span>
     <span><i style="background:rgba(34,197,94,.5)"></i>Free VRAM ${{free.toFixed(2)}} GiB</span>`;
 
+  const sm = f.sampling || {{}};
+  const mgCtx = f.max_gpu_ctx ? (f.max_gpu_ctx >= 1024 ? Math.round(f.max_gpu_ctx/1024)+'k' : f.max_gpu_ctx) : '—';
   const params = [
     ['Real BPW', `${{f.quant.bpw.toFixed(2)}} bits/wt`],
     ['Attention', `${{f.model.attention_type.toUpperCase()}} (${{f.model.n_layers}}L × ${{f.model.n_kv_heads}}kv)`],
     ['KV / Token', `${{(m.bytes_per_token_kv/1024).toFixed(1)}} KiB (${{f.kv_cache_type}})`],
+    ['Max 100%-GPU Ctx', mgCtx],
     ['Flash Attention', f.flash_attn ? 'ON' : 'OFF'],
     ['GPU Offload', `${{f.n_gpu_layers}} / ${{f.total_layers}} layers`],
     ['Decode Speed', `${{s.decode_tps.toFixed(1)}} t/s (${{s.decode_tps_low.toFixed(0)}}–${{s.decode_tps_high.toFixed(0)}})`],
     ['Prefill Speed', `~${{s.prefill_tps.toFixed(0)}} tok/s`],
     ['Bottleneck', s.bottleneck.replace('_',' ')],
     ['Eff. GPU BW', `${{s.effective_gpu_bw_gbps.toFixed(0)}} GB/s`],
-    ['Eff. RAM BW', `${{s.effective_ram_bw_gbps.toFixed(1)}} GB/s`],
+    ['Temperature', sm.temperature ?? '—'],
+    ['Top-P / Top-K', sm.top_p != null ? `${{sm.top_p}} / ${{sm.top_k}}` : '—'],
+    ['Min-P / Rep Pen', sm.min_p != null ? `${{sm.min_p}} / ${{sm.repeat_penalty}}` : '—'],
     ['VRAM Budget', `${{f.vram_budget_gib.toFixed(2)}} GiB (${{f.vram_utilization_pct.toFixed(0)}}% used)`],
     ['RAM Offload', `${{m.ram_total_gib.toFixed(2)}} / ${{f.ram_budget_gib.toFixed(1)}} GiB`],
   ];
   document.getElementById('paramGrid').innerHTML = params.map(([k,v]) =>
-    `<div class="param-chip"><div class="k">${{k}}</div><div class="v">${{v}}</div></div>`).join('');
+    `<div class="param-chip"><div class="k">${{k}}</div><div class="v">${{v}}</div></div>`).join('') +
+    (sm.note ? `<div class="muted" style="grid-column:1/-1;margin-top:4px">💡 <b>Sampling tip:</b> ${{sm.note}}</div>` : '');
 
   switchTab(state.activeTab);
 }}
@@ -797,6 +814,56 @@ async function syncHf() {{
   }}
 }}
 
+async function runResearch(ev) {{
+  ev.preventDefault();
+  const q = document.getElementById('researchInput').value.trim();
+  if (!q) return;
+  const box = document.getElementById('researchResults');
+  box.style.display = 'block';
+  box.innerHTML = '<div class="muted">Searching local catalog &amp; Hugging Face Hub...</div>';
+  document.getElementById('clearResearchBtn').style.display = 'inline-flex';
+  const p = buildParams();
+  p.set('q', q);
+  try {{
+    const res = await fetch('/api/research?' + p.toString());
+    const data = await res.json();
+    state.researchVerdicts = data.verdicts || [];
+    if (!state.researchVerdicts.length) {{
+      box.innerHTML = `<div class="muted">No matching models found for "<b>${{q}}</b>".</div>`;
+      return;
+    }}
+    box.innerHTML = '<div class="proposals" style="margin-bottom:0">' + state.researchVerdicts.map((v, i) => {{
+      const f = v.fit;
+      const [, cls] = TIER_LABEL[f.fit_tier] || ['', ''];
+      const mg = f.max_gpu_ctx ? Math.round(f.max_gpu_ctx/1024)+'k' : '—';
+      const temp = f.sampling?.temperature ?? '—';
+      return `<div class="prop-card" onclick="selectFit(state.researchVerdicts[${{i}}].fit)">
+        <div class="prop-top">
+          <span class="pill ${{cls}}">${{v.verdict}}</span>
+          <span class="pill">${{v.origin === 'huggingface' ? 'HF Live' : 'Catalog'}}</span>
+        </div>
+        <div class="prop-title">${{f.model.name}}</div>
+        <div class="muted">${{f.quant.name}} • Max GPU ctx: ${{mg}} • Temp: ${{temp}}</div>
+        <div class="prop-metrics">
+          <div class="metric"><b>${{f.speed.decode_tps.toFixed(1)}}</b><span>tok/s</span></div>
+          <div class="metric"><b>${{f.n_gpu_layers}}/${{f.total_layers}}</b><span>GPU</span></div>
+          <div class="metric"><b>${{f.memory.gpu_total_gib.toFixed(1)}}G</b><span>VRAM</span></div>
+        </div>
+        <div class="prop-reason">${{v.summary}}</div>
+      </div>`;
+    }}).join('') + '</div>';
+    selectFit(state.researchVerdicts[0].fit);
+  }} catch (e) {{
+    box.innerHTML = `<div class="warn-banner">Research failed: ${{e.message}}</div>`;
+  }}
+}}
+
+function clearResearch() {{
+  document.getElementById('researchInput').value = '';
+  document.getElementById('researchResults').style.display = 'none';
+  document.getElementById('clearResearchBtn').style.display = 'none';
+}}
+
 refresh();
 </script>
 </body>
@@ -862,6 +929,26 @@ def create_server(host: str = "127.0.0.1", port: int = 8765) -> ThreadingHTTPSer
                     limit = _qint(qs, "limit", 10) or 10
                     models = search_huggingface_models(query, limit=limit, fetch_config=True) if query else []
                     self._send_json({"query": query, "models": [m.to_dict() for m in models]})
+                    return
+                if parsed.path == "/api/research":
+                    query = _qstr(qs, "q", "") or ""
+                    use_case = _qstr(qs, "use_case")
+                    priority = _qstr(qs, "priority", "balanced") or "balanced"
+                    online = _qbool(qs, "online", True)
+                    report = research_model(
+                        query=query,
+                        hw=hw,
+                        ctx_size=ctx_size,
+                        use_case=use_case,
+                        priority=priority,  # type: ignore[arg-type]
+                        use_total_vram=use_total_vram,
+                        vram_reserve_gib=vram_reserve,
+                        n_parallel=n_parallel,
+                        online=online,
+                        limit=5,
+                        config=cfg,
+                    )
+                    self._send_json(report)
                     return
                 if parsed.path == "/api/recommend":
                     use_case = _qstr(qs, "use_case", "all") or "all"

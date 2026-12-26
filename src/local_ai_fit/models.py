@@ -244,6 +244,8 @@ class FitResult:
     score: float  # 0..100 composite score (fit + quality + speed + context)
     warnings: list[str] = field(default_factory=list)
     recommendations: dict[str, EngineCommand] = field(default_factory=dict)
+    sampling: dict[str, Any] | None = None
+    max_gpu_ctx: int | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -263,4 +265,6 @@ class FitResult:
             "score": round(self.score, 1),
             "warnings": self.warnings,
             "recommendations": {k: v.to_dict() for k, v in self.recommendations.items()},
+            "sampling": self.sampling,
+            "max_gpu_ctx": self.max_gpu_ctx,
         }

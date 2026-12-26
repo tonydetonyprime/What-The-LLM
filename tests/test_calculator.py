@@ -296,3 +296,32 @@ def test_hf_sync_helpers() -> None:
     assert spec.max_ctx == 262144
     assert spec.release_date == "2026-12"
     assert spec.source == "hf_live"
+
+
+def test_sampling_and_max_gpu_context() -> None:
+    from local_ai_fit.sampling import compute_max_gpu_context, recommend_sampling
+
+    qwen = get_model("qwen3.5-4b")
+    s_code = recommend_sampling(qwen, use_case="coding")
+    assert s_code.temperature == 0.6 and s_code.top_k == 20
+    gemma = get_model("gemma4-e2b")
+    s_chat = recommend_sampling(gemma, use_case="general")
+    assert s_chat.temperature == 1.0 and s_chat.top_k == 64
+
+    hw = _make_hw(vram_total=6.0, vram_free=5.6)
+    max_ctx = compute_max_gpu_context(hw, qwen, get_quant("Q4_K_M"), kv_cache_type="q8_0", use_total_vram=True)
+    assert max_ctx >= 16384
+
+
+def test_research_model_verdict_offline() -> None:
+    from local_ai_fit.service import research_model
+
+    hw = _make_hw(vram_total=6.0, vram_free=5.5, ram_total=32.0, ram_avail=24.0)
+    rep = research_model("qwen3.5 4b", hw=hw, use_total_vram=True, online=False)
+    assert len(rep["verdicts"]) >= 1
+    v0 = rep["verdicts"][0]
+    assert v0["suitable"] is True
+    assert v0["fit"]["sampling"] is not None
+    assert v0["fit"]["max_gpu_ctx"] is not None
+    assert "--temp" in v0["fit"]["recommendations"]["llama.cpp"]["command"]
+    assert "PARAMETER temperature" in v0["fit"]["recommendations"]["ollama"]["extra_config"]

@@ -8,7 +8,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-22C55E?style=for-the-badge)](https://github.com/tonydetonyprime/localaifit)
 [![Runtimes](https://img.shields.io/badge/Runtimes-llama.cpp%20%7C%20Ollama%20%7C%20LM%20Studio-8B5CF6?style=for-the-badge)](#-commands)
 [![Harnesses](https://img.shields.io/badge/Harnesses-10%20Supported-FF7FA8?style=for-the-badge)](#-ai-harness-picker)
-[![Tests](https://img.shields.io/badge/Tests-17%20passed-10B981?style=for-the-badge)](#-development--tests)
+[![Tests](https://img.shields.io/badge/Tests-19%20passed-10B981?style=for-the-badge)](#-development--tests)
 [![Web UI](https://img.shields.io/badge/Web%20UI-wtl%20web-FF7FA8?style=for-the-badge)](#-interactive-web-dashboard)
 [![HF Sync](https://img.shields.io/badge/Hugging%20Face-Live%20Sync-FFD21E?style=for-the-badge)](#-live-hugging-face-sync)
 
@@ -108,6 +108,7 @@ $ wtl recommend --total-vram --limit 5
 | `wtl harness` | Recommend the best AI harness for your PC and engine |
 | `wtl bench --ollama qwen3:4b --calibrate` | Run a real benchmark and calibrate future TPS estimates |
 | `wtl bench --gguf .\model.gguf --calibrate` | Benchmark via `llama-bench` and update calibration |
+| `wtl research "gemma 4 12b"` | Type **any** model name (local + live HF) → instant fit verdict, max GPU ctx & sampling |
 | `wtl sync` | Pull the latest trending GGUF LLMs live from **Hugging Face Hub** |
 | `wtl search-hf "gemma-4"` | Search any GGUF model on Hugging Face (add `--add` to save it) |
 | `wtl models` | List built-in 2026 models, HF-synced cache, and custom models |
@@ -275,7 +276,7 @@ uv run --with pytest pytest -v
 ```
 
 ```text
-17 passed
+19 passed
 ```
 
 <div align="center">

@@ -13,6 +13,7 @@ from typing import Literal
 from .calculator import estimate_fit
 from .models import EngineCommand, EngineName, FitResult, HardwareInfo, KvCacheType, ModelSpec
 from .quant import QUANTS, RECOMMENDED_QUANT_ORDER
+from .sampling import compute_max_gpu_context, recommend_sampling
 
 PriorityMode = Literal["balanced", "quality", "speed", "context"]
 
@@ -37,14 +38,16 @@ def build_engine_commands(
     hw: HardwareInfo,
     fit: FitResult,
     n_parallel: int = 1,
+    use_case: str | None = None,
 ) -> dict[EngineName, EngineCommand]:
-    """Generate optimized, copy-paste-ready commands for llama.cpp, Ollama, and LM Studio."""
+    """Generate optimized, copy-paste-ready commands (including sampling params) for all 3 engines."""
     threads = _recommended_threads(hw)
     batch_b, batch_ub = _recommended_batch(hw, fit)
     ngl = 99 if fit.n_gpu_layers == fit.total_layers else fit.n_gpu_layers
     model_file = f"{fit.model.id}-{fit.quant.name}.gguf"
     fa_flag = "on" if fit.flash_attn else "off"
     slots = max(1, int(n_parallel))
+    samp = recommend_sampling(fit.model, use_case=use_case)
 
     # --- 1. llama.cpp ---
     llama_parts = [
@@ -62,6 +65,15 @@ def build_engine_commands(
             f"--cache-type-k {fit.kv_cache_type}",
             f"--cache-type-v {fit.kv_cache_type}",
         ])
+    llama_parts.extend([
+        f"--temp {samp.temperature}",
+        f"--top-p {samp.top_p}",
+        f"--top-k {samp.top_k}",
+        f"--min-p {samp.min_p}",
+        f"--repeat-penalty {samp.repeat_penalty}",
+    ])
+    if samp.presence_penalty > 0:
+        llama_parts.append(f"--presence-penalty {samp.presence_penalty}")
     llama_parts.append(f"-np {slots}")
     llama_cmd = " ".join(llama_parts)
 
@@ -69,6 +81,7 @@ def build_engine_commands(
     llama_notes = [
         f"Threads set to {threads} physical cores (avoids SMT/HT slowdown during matrix ops).",
         "Use -ngl 99 to offload all layers automatically when VRAM allows." if ngl == 99 else f"Partial offload: {ngl}/{fit.total_layers} layers on GPU.",
+        f"Sampling ({samp.mode}): temp={samp.temperature}, top_p={samp.top_p}, top_k={samp.top_k}, min_p={samp.min_p}, repeat_penalty={samp.repeat_penalty}.",
     ]
     if fit.model.hf_gguf_repo:
         llama_notes.append(f"Or load a local file with: -m path\\to\\{model_file}")
@@ -100,7 +113,14 @@ def build_engine_commands(
         f"PARAMETER num_gpu {ngl}",
         f"PARAMETER num_thread {threads}",
         f"PARAMETER num_batch {batch_ub}",
+        f"PARAMETER temperature {samp.temperature}",
+        f"PARAMETER top_p {samp.top_p}",
+        f"PARAMETER top_k {samp.top_k}",
+        f"PARAMETER min_p {samp.min_p}",
+        f"PARAMETER repeat_penalty {samp.repeat_penalty}",
     ]
+    if samp.presence_penalty > 0:
+        modelfile_lines.append(f"PARAMETER presence_penalty {samp.presence_penalty}")
     if fit.model.exact_file_size_gib is not None:
         modelfile_lines[0] = f"FROM ./{model_file}"
 
@@ -112,6 +132,7 @@ def build_engine_commands(
     )
     ollama_notes = [
         "Note: Ollama defaults to 2048-4096 ctx unless num_ctx is set in a Modelfile or API call.",
+        f"Sampling ({samp.mode}): {samp.note}",
         "Default Ollama library tags are usually Q4_K_M; pull specific HF quants with `ollama run hf.co/<repo>:<quant>`."
         if not fit.model.hf_gguf_repo
         else f"Exact quant via Ollama: ollama run hf.co/{fit.model.hf_gguf_repo}:{fit.quant.name}",
@@ -133,9 +154,11 @@ def build_engine_commands(
         f"Context Length: {fit.ctx_size}\n"
         f"Flash Attention: {'ON' if fit.flash_attn else 'OFF'}\n"
         f"K Cache Quant: {fit.kv_cache_type.upper()} | V Cache Quant: {fit.kv_cache_type.upper()}\n"
-        f"Evaluation Batch Size: {batch_ub}\n"
-        f"CPU Thread Pool Size: {threads}\n"
-        "Keep Model in Memory: ON | Use mmap: ON"
+        f"Evaluation Batch Size: {batch_ub} | CPU Threads: {threads}\n"
+        f"Temperature: {samp.temperature} | Top P: {samp.top_p} | Top K: {samp.top_k} | Min P: {samp.min_p}\n"
+        f"Repeat Penalty: {samp.repeat_penalty}"
+        + (f" | Presence Penalty: {samp.presence_penalty}" if samp.presence_penalty > 0 else "")
+        + "\nKeep Model in Memory: ON | Use mmap: ON"
     )
     lmstudio_engine = EngineCommand(
         engine="lmstudio",
@@ -249,5 +272,16 @@ def optimize_for_model(
                     best = fit
 
     assert best is not None
+    best.sampling = recommend_sampling(best.model).to_dict()
+    best.max_gpu_ctx = compute_max_gpu_context(
+        hw=hw,
+        model=best.model,
+        quant=best.quant,
+        kv_cache_type=best.kv_cache_type,
+        flash_attn=best.flash_attn,
+        n_parallel=n_parallel,
+        use_total_vram=use_total_vram,
+        vram_reserve_gib=vram_reserve_gib,
+    )
     best.recommendations = build_engine_commands(hw, best, n_parallel=n_parallel)
     return best

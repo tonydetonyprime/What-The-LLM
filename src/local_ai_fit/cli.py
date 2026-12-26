@@ -43,6 +43,7 @@ from .service import (
     build_proposals,
     compare_matrix,
     detect_hardware,
+    research_model,
 )
 from .web import serve_web
 
@@ -266,10 +267,19 @@ def _render_fit_detail(fit: FitResult, engine_filter: str = "all") -> None:
         summary.add_row("MoE routing", f"{fit.model.eff_active_params_b:.1f}B active/token ({fit.model.n_active_experts}/{fit.model.n_experts} experts)")
     summary.add_row("Status", Text(tier_label, style=tier_style))
     summary.add_row("Quantization", f"{fit.quant.name} ({fit.quant.bpw:.2f} real bpw) — {fit.quant.description}")
+    max_ctx_str = f" | Max 100%-GPU ctx: [bold]{fit.max_gpu_ctx // 1024}k[/bold]" if fit.max_gpu_ctx else ""
     summary.add_row(
         "Context & KV",
-        f"{fit.ctx_size} tokens | KV: {fit.kv_cache_type} ({mem.bytes_per_token_kv / 1024:.1f} KiB/tok) | Flash Attn: {'ON' if fit.flash_attn else 'OFF'}",
+        f"{fit.ctx_size} tokens{max_ctx_str} | KV: {fit.kv_cache_type} ({mem.bytes_per_token_kv / 1024:.1f} KiB/tok) | Flash Attn: {'ON' if fit.flash_attn else 'OFF'}",
     )
+    if fit.sampling:
+        sm = fit.sampling
+        pres = f" | pres_pen: {sm['presence_penalty']}" if sm.get("presence_penalty", 0) > 0 else ""
+        summary.add_row(
+            "Sampling",
+            f"temp: [bold]{sm['temperature']}[/bold] | top_p: {sm['top_p']} | top_k: {sm['top_k']} | "
+            f"min_p: {sm['min_p']} | rep_pen: {sm['repeat_penalty']}{pres}\n[dim]{sm.get('note', '')}[/dim]",
+        )
     summary.add_row("VRAM Map", _render_memory_bar(fit))
     summary.add_row(
         "Breakdown",
@@ -722,6 +732,89 @@ def _cmd_sync(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_research(args: argparse.Namespace) -> int:
+    cfg = load_config()
+    hw = _resolve_hw(args)
+    use_total_vram = True if args.total_vram else (cfg.use_total_vram if not args.free_vram else False)
+    report = research_model(
+        query=args.query,
+        hw=hw,
+        ctx_size=args.ctx,
+        use_case=args.use_case,
+        priority=args.priority or cfg.default_priority,  # type: ignore[arg-type]
+        use_total_vram=use_total_vram,
+        use_total_ram=True if args.total_ram else None,
+        vram_reserve_gib=args.vram_reserve,
+        ram_reserve_gib=args.ram_reserve,
+        n_parallel=args.parallel,
+        online=not args.offline,
+        limit=args.limit,
+        config=cfg,
+    )
+    if args.json:
+        _print_json(report)
+        return 0
+
+    _render_hardware(hw)
+    verdicts = report["verdicts"]
+    if not verdicts:
+        console.print(f"[yellow]No matching models found locally or on Hugging Face for {args.query!r}.[/yellow]")
+        return 0
+
+    tbl = Table(
+        title=f"[bold #ff7fa8]Compatibility Research: {args.query!r}[/bold #ff7fa8] "
+              f"[dim](local={report['local_count']}, hf={report['hf_count']})[/dim]",
+        box=box.ROUNDED,
+        expand=True,
+    )
+    tbl.add_column("Model", style="bold")
+    tbl.add_column("Src", justify="center")
+    tbl.add_column("Verdict", justify="center")
+    tbl.add_column("Quant", justify="center")
+    tbl.add_column("Ctx / MaxGPU", justify="center")
+    tbl.add_column("Temp", justify="center")
+    tbl.add_column("Tok/s", justify="right")
+    tbl.add_column("VRAM", justify="right")
+
+    for v in verdicts:
+        f = v["fit"]
+        tier_label, tier_style = _TIER_STYLE[f["fit_tier"]]
+        ctx_k = f"{f['ctx_size'] // 1024}k" if f["ctx_size"] >= 1024 else str(f["ctx_size"])
+        mg_k = f"{f['max_gpu_ctx'] // 1024}k" if f.get("max_gpu_ctx") else "—"
+        temp = str(f["sampling"]["temperature"]) if f.get("sampling") else "—"
+        vram_s = f"{f['memory']['gpu_total_gib']:.1f}G" if f["n_gpu_layers"] > 0 else "—"
+        tbl.add_row(
+            f"{f['model']['name']}\n[dim]{f['model']['id']}[/dim]",
+            "[green]HF[/green]" if v["origin"] == "huggingface" else "[dim]local[/dim]",
+            Text(v["verdict"], style=tier_style),
+            f["quant"]["name"],
+            f"{ctx_k} / {mg_k}",
+            temp,
+            f"{f['speed']['decode_tps']:.1f}",
+            vram_s,
+        )
+    console.print(tbl)
+
+    top = verdicts[0]
+    tf = top["fit"]
+    ts = tf.get("sampling") or {}
+    console.print(
+        Panel(
+            f"[bold]{top['verdict']}[/bold] — {top['summary']}\n"
+            f"Best config: [bold]{tf['model']['name']}[/bold] • [#ffaec9]{tf['quant']['name']}[/#ffaec9] • "
+            f"ctx={tf['ctx_size']} (max 100%-GPU: {tf.get('max_gpu_ctx') or 0}) • KV={tf['kv_cache_type']} • "
+            f"{tf['n_gpu_layers']}/{tf['total_layers']} GPU layers • [bold green]{tf['speed']['decode_tps']:.1f} tok/s[/bold green]\n"
+            f"Sampling: temp=[bold]{ts.get('temperature')}[/bold], top_p={ts.get('top_p')}, top_k={ts.get('top_k')}, "
+            f"min_p={ts.get('min_p')}, repeat_penalty={ts.get('repeat_penalty')}\n"
+            f"[dim]{ts.get('note', '')}[/dim]\n\n"
+            f"[bold green]{tf['recommendations']['llama.cpp']['command']}[/bold green]",
+            title=f"[bold cyan]Top Verdict: {tf['model']['id']}[/bold cyan]",
+            border_style="cyan",
+        )
+    )
+    return 0
+
+
 def _cmd_search_hf(args: argparse.Namespace) -> int:
     hw = _resolve_hw(args)
     models = search_huggingface_models(args.query, limit=args.limit, fetch_config=True)
@@ -1002,6 +1095,21 @@ def build_parser() -> argparse.ArgumentParser:
     p_mod = sub.add_parser("models", help="List built-in, HF-synced, and custom models")
     p_mod.add_argument("--json", action="store_true")
     p_mod.set_defaults(func=_cmd_models)
+
+    # research
+    p_res = sub.add_parser("research", help="Type any model name to check if your PC can run it (+ sampling & ctx)")
+    p_res.add_argument("query", help="Model name or keyword (e.g. 'gemma 4 12b', 'qwen4', 'gpt-oss-20b')")
+    p_res.add_argument("--use-case", choices=["all", "general", "coding", "reasoning", "vision", "fast"], default=None)
+    p_res.add_argument("--priority", choices=["balanced", "quality", "speed", "context"], default=None)
+    p_res.add_argument("--ctx", type=int, default=None)
+    p_res.add_argument("--offline", action="store_true", help="Only search local/cached catalog")
+    p_res.add_argument("--total-vram", action="store_true")
+    p_res.add_argument("--free-vram", action="store_true")
+    p_res.add_argument("--total-ram", action="store_true")
+    p_res.add_argument("--limit", type=int, default=5)
+    _add_hw_override_args(p_res)
+    p_res.add_argument("--json", action="store_true")
+    p_res.set_defaults(func=_cmd_research)
 
     # sync & search-hf
     p_sync = sub.add_parser("sync", help="Pull the latest trending GGUF LLMs live from Hugging Face Hub")

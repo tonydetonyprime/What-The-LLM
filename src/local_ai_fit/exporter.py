@@ -51,11 +51,24 @@ def export_configs(
         tag = fit.model.ollama_tag or fit.model.id
         opt_tag = f"{slug}-opt"
         modelfile_path = target / f"Modelfile.{slug}"
+        samp = fit.sampling or {}
+        extra_samp = ""
+        if samp:
+            extra_samp = (
+                f"PARAMETER temperature {samp['temperature']}\n"
+                f"PARAMETER top_p {samp['top_p']}\n"
+                f"PARAMETER top_k {samp['top_k']}\n"
+                f"PARAMETER min_p {samp['min_p']}\n"
+                f"PARAMETER repeat_penalty {samp['repeat_penalty']}\n"
+            )
+            if samp.get("presence_penalty", 0) > 0:
+                extra_samp += f"PARAMETER presence_penalty {samp['presence_penalty']}\n"
         modelfile_path.write_text(
             f"FROM {tag}\n"
             f"PARAMETER num_ctx {fit.ctx_size}\n"
             f"PARAMETER num_gpu {ngl}\n"
-            f"PARAMETER num_thread {max(1, int(fit.recommendations['ollama'].extra_config.split('num_thread ')[1].splitlines()[0])) if fit.recommendations['ollama'].extra_config and 'num_thread ' in fit.recommendations['ollama'].extra_config else 4}\n",
+            f"PARAMETER num_thread {max(1, int(fit.recommendations['ollama'].extra_config.split('num_thread ')[1].splitlines()[0])) if fit.recommendations['ollama'].extra_config and 'num_thread ' in fit.recommendations['ollama'].extra_config else 4}\n"
+            f"{extra_samp}",
             encoding="utf-8",
         )
         ps_ollama = target / f"run_{slug}_ollama.ps1"
