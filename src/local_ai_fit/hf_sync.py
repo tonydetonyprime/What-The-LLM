@@ -22,7 +22,8 @@ from .config import get_hf_cache_path
 from .models import ModelSpec
 
 _HF_API = "https://huggingface.co/api/models"
-_USER_AGENT = "what-the-llm/0.4.0"
+_USER_AGENT = "what-the-llm/0.7.0"
+DEFAULT_REGISTRY_URL = "https://raw.githubusercontent.com/tonydetonyprime/localaifit/main/registry/models.json"
 
 _TRUSTED_PUBLISHERS: tuple[str, ...] = (
     "unsloth",
@@ -394,11 +395,60 @@ def load_hf_cache() -> list[ModelSpec]:
         return []
 
 
+def sync_from_registry(
+    registry_url: str = DEFAULT_REGISTRY_URL,
+    timeout: float = 4.0,
+) -> tuple[list[ModelSpec], Path]:
+    """Download the curated daily multi-source registry JSON from GitHub."""
+    raw = _fetch_json(registry_url, timeout=timeout)
+    items = raw.get("models") if isinstance(raw, dict) else raw
+    if not isinstance(items, list) or not items:
+        raise ValueError("Registry payload contains no models")
+    valid_fields = set(ModelSpec.__dataclass_fields__.keys())
+    models: list[ModelSpec] = []
+    for entry in items:
+        if isinstance(entry, dict) and "id" in entry:
+            filtered = {k: v for k, v in entry.items() if k in valid_fields}
+            models.append(ModelSpec(**filtered))
+    cache_path = get_hf_cache_path()
+    cache_path.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "updated_at": time.time(),
+        "updated_at_iso": raw.get("updated_at_iso") if isinstance(raw, dict) else None,
+        "source": "github_registry",
+        "sources": raw.get("sources") if isinstance(raw, dict) else {},
+        "models": [m.to_dict() for m in models],
+    }
+    cache_path.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
+    return models, cache_path
+
+
+def maybe_auto_sync(
+    auto_sync_enabled: bool = True,
+    ttl_hours: int = 24,
+    registry_url: str = DEFAULT_REGISTRY_URL,
+) -> bool:
+    """Silently refresh the local model cache once per TTL window from GitHub registry.
+
+    Returns True if a refresh succeeded, False if skipped or offline (never raises).
+    """
+    if not auto_sync_enabled:
+        return False
+    status = get_hf_cache_status(ttl_hours=ttl_hours)
+    if status["exists"] and not status["stale"]:
+        return False
+    try:
+        sync_from_registry(registry_url=registry_url, timeout=3.5)
+        return True
+    except Exception:
+        return False
+
+
 def get_hf_cache_status(ttl_hours: int = 24) -> dict[str, Any]:
-    """Return metadata about the local Hugging Face cache."""
+    """Return metadata about the local Hugging Face / Registry cache."""
     path = get_hf_cache_path()
     if not path.exists():
-        return {"exists": False, "path": str(path), "count": 0, "age_hours": None, "stale": True}
+        return {"exists": False, "path": str(path), "count": 0, "age_hours": None, "stale": True, "source": None}
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
         updated_at = float(raw.get("updated_at") or 0.0)
@@ -410,6 +460,8 @@ def get_hf_cache_status(ttl_hours: int = 24) -> dict[str, Any]:
             "count": len(models),
             "age_hours": round(age_h, 1) if age_h is not None else None,
             "stale": (age_h is None or age_h >= ttl_hours),
+            "source": raw.get("source") or "hf_live",
+            "updated_at_iso": raw.get("updated_at_iso"),
         }
     except (OSError, json.JSONDecodeError, ValueError, TypeError):
-        return {"exists": False, "path": str(path), "count": 0, "age_hours": None, "stale": True}
+        return {"exists": False, "path": str(path), "count": 0, "age_hours": None, "stale": True, "source": None}

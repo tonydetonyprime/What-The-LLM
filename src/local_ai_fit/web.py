@@ -22,7 +22,13 @@ from urllib.parse import parse_qs, urlparse
 from .apps import recommend_apps
 from .config import load_config
 from .harness import recommend_harnesses
-from .hf_sync import get_hf_cache_status, search_huggingface_models, sync_huggingface_models
+from .hf_sync import (
+    get_hf_cache_status,
+    maybe_auto_sync,
+    search_huggingface_models,
+    sync_from_registry,
+    sync_huggingface_models,
+)
 from .models import HardwareInfo, KvCacheType
 from .service import (
     analyze_catalog,
@@ -898,6 +904,8 @@ refresh();
 
 def create_server(host: str = "127.0.0.1", port: int = 8765) -> ThreadingHTTPServer:
     """Create the local dashboard HTTP server (cached base hardware scan)."""
+    cfg0 = load_config()
+    maybe_auto_sync(cfg0.auto_sync_hf, cfg0.hf_cache_ttl_hours, cfg0.registry_url)
     base_hw = detect_hardware()
     html_bytes = _render_html(_load_logo_svg()).encode("utf-8")
 
@@ -942,9 +950,20 @@ def create_server(host: str = "127.0.0.1", port: int = 8765) -> ThreadingHTTPSer
                     self._send_json({**cfg.to_dict(), "hf_cache": get_hf_cache_status(cfg.hf_cache_ttl_hours)})
                     return
                 if parsed.path == "/api/sync":
-                    limit = _qint(qs, "limit", 20) or 20
-                    models, path = sync_huggingface_models(limit=limit, fetch_config=True)
+                    limit = _qint(qs, "limit", 25) or 25
+                    live = _qbool(qs, "live", False)
+                    src_used = "github_registry"
+                    if not live:
+                        try:
+                            models, path = sync_from_registry(registry_url=cfg.registry_url, timeout=5.0)
+                        except Exception:
+                            src_used = "huggingface_live"
+                            models, path = sync_huggingface_models(limit=limit, fetch_config=True)
+                    else:
+                        src_used = "huggingface_live"
+                        models, path = sync_huggingface_models(limit=limit, fetch_config=True)
                     self._send_json({
+                        "source": src_used,
                         "count": len(models),
                         "cache_path": str(path),
                         "models": [m.to_dict() for m in models],

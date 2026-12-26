@@ -33,7 +33,13 @@ from .custom_models import add_custom_model, load_custom_models, remove_custom_m
 from .exporter import export_configs
 from .gguf_reader import model_spec_from_gguf
 from .harness import HARNESSES, recommend_harnesses
-from .hf_sync import get_hf_cache_status, search_huggingface_models, sync_huggingface_models
+from .hf_sync import (
+    get_hf_cache_status,
+    maybe_auto_sync,
+    search_huggingface_models,
+    sync_from_registry,
+    sync_huggingface_models,
+)
 from .models import FitResult, HardwareInfo, KvCacheType, ModelSpec
 from .quant import QUANTS
 from .service import (
@@ -345,11 +351,7 @@ def _cmd_scan(args: argparse.Namespace) -> int:
 
 def _cmd_recommend(args: argparse.Namespace) -> int:
     cfg = load_config()
-    if cfg.auto_sync_hf and get_hf_cache_status(cfg.hf_cache_ttl_hours)["stale"]:
-        try:
-            sync_huggingface_models(limit=20, fetch_config=True)
-        except Exception:
-            pass
+    maybe_auto_sync(cfg.auto_sync_hf, cfg.hf_cache_ttl_hours, cfg.registry_url)
     hw = _resolve_hw(args)
     use_total_vram = True if args.total_vram else (cfg.use_total_vram if not args.free_vram else False)
     use_total_ram = True if args.total_ram else None
@@ -775,10 +777,21 @@ def _cmd_remove_model(args: argparse.Namespace) -> int:
 
 
 def _cmd_sync(args: argparse.Namespace) -> int:
-    console.print("[dim]Syncing trending & recent GGUF LLMs from Hugging Face Hub...[/dim]")
-    models, path = sync_huggingface_models(limit=args.limit, fetch_config=not args.fast)
+    cfg = load_config()
+    source_used = "huggingface_live"
+    if not args.live:
+        console.print("[dim]Pulling daily multi-source registry (HF + OpenRouter + Ollama) from GitHub...[/dim]")
+        try:
+            models, path = sync_from_registry(registry_url=cfg.registry_url, timeout=6.0)
+            source_used = "github_registry"
+        except Exception as exc:
+            console.print(f"[yellow]Registry unreachable ({exc}) — falling back to live Hugging Face API...[/yellow]")
+            models, path = sync_huggingface_models(limit=args.limit, fetch_config=not args.fast)
+    else:
+        console.print("[dim]Syncing trending & recent GGUF LLMs live from Hugging Face Hub...[/dim]")
+        models, path = sync_huggingface_models(limit=args.limit, fetch_config=not args.fast)
     if args.json:
-        _print_json({"cache_path": str(path), "count": len(models), "models": [m.to_dict() for m in models]})
+        _print_json({"source": source_used, "cache_path": str(path), "count": len(models), "models": [m.to_dict() for m in models]})
         return 0
     tbl = Table(
         title=f"[bold #ff7fa8]Synced {len(models)} Live Hugging Face GGUF Models[/bold #ff7fa8]",
@@ -1015,10 +1028,12 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
         checks.append((label, "OK" if p else "INFO", p or "Not installed"))
     checks.append(("Config", "OK", str(get_config_path())))
     hf_stat = get_hf_cache_status(cfg.hf_cache_ttl_hours)
+    auto_note = "auto-sync ON" if cfg.auto_sync_hf else "auto-sync OFF"
     if hf_stat["exists"]:
-        checks.append(("HF Hub cache", "WARN" if hf_stat["stale"] else "OK", f"{hf_stat['count']} models, {hf_stat['age_hours']}h old" + (" — run `wtl sync`" if hf_stat["stale"] else "")))
+        src = hf_stat.get("source") or "cache"
+        checks.append(("Model registry", "WARN" if hf_stat["stale"] else "OK", f"{hf_stat['count']} models ({src}, {hf_stat['age_hours']}h old, {auto_note})" + (" — run `wtl sync`" if hf_stat["stale"] else "")))
     else:
-        checks.append(("HF Hub cache", "INFO", "Not synced yet — run `wtl sync` to pull latest Hugging Face models"))
+        checks.append(("Model registry", "INFO", f"Not cached yet ({auto_note}) — run `wtl sync`"))
     checks.append(("Calibration", "OK" if cfg.calibration_samples else "INFO", f"×{cfg.calibration_factor:.3f} ({len(cfg.calibration_samples)} bench)" if cfg.calibration_samples else "Not calibrated yet (`wtl bench --ollama <tag> --calibrate`)"))
 
     if args.json:
@@ -1201,9 +1216,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_res.set_defaults(func=_cmd_research)
 
     # sync & search-hf
-    p_sync = sub.add_parser("sync", help="Pull the latest trending GGUF LLMs live from Hugging Face Hub")
-    p_sync.add_argument("--limit", type=int, default=20, help="Max models to cache (default: 20)")
-    p_sync.add_argument("--fast", action="store_true", help="Skip fetching individual config.json files")
+    p_sync = sub.add_parser("sync", help="Update model catalog from daily GitHub registry (HF + OpenRouter + Ollama)")
+    p_sync.add_argument("--live", action="store_true", help="Query Hugging Face Hub API directly instead of daily registry")
+    p_sync.add_argument("--limit", type=int, default=20, help="Max models for --live mode (default: 20)")
+    p_sync.add_argument("--fast", action="store_true", help="Skip fetching individual config.json files in --live mode")
     p_sync.add_argument("--json", action="store_true")
     p_sync.set_defaults(func=_cmd_sync)
 

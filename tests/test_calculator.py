@@ -341,3 +341,21 @@ def test_apps_recommender_and_api() -> None:
     vllm = next(r for r in recs if r.app.id == "vllm")
     lmstudio = next(r for r in recs if r.app.id == "lmstudio")
     assert lmstudio.score > vllm.score
+
+
+def test_registry_auto_sync_offline_safe(monkeypatch, tmp_path: Path) -> None:
+    import json
+    from local_ai_fit import config, hf_sync
+
+    # Verify checked-in registry/models.json exists and parses cleanly
+    reg_path = Path(__file__).resolve().parents[1] / "registry" / "models.json"
+    assert reg_path.exists()
+    data = json.loads(reg_path.read_text(encoding="utf-8"))
+    assert data["count"] >= 10
+    assert {"ollama", "openrouter", "huggingface_raw"}.issubset(data["sources"].keys())
+
+    # Verify maybe_auto_sync handles unreachable URL silently
+    monkeypatch.setattr(config, "get_config_dir", lambda: tmp_path)
+    monkeypatch.setattr(hf_sync, "get_hf_cache_path", lambda: tmp_path / "hf_cache.json")
+    assert hf_sync.maybe_auto_sync(True, 24, "http://127.0.0.1:9/nonexistent.json") is False
+    assert config.UserConfig().auto_sync_hf is True

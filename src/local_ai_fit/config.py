@@ -54,8 +54,9 @@ class UserConfig:
     use_total_ram: bool = False
     disk_path: str | None = None  # Drive/folder where models are stored (e.g. D:\\)
     ollama_host: str = "http://127.0.0.1:11434"
-    auto_sync_hf: bool = False  # If True, refreshes Hugging Face trending GGUF cache when stale
+    auto_sync_hf: bool = True  # Auto-fetches daily GitHub registry/models.json when stale
     hf_cache_ttl_hours: int = 24
+    registry_url: str = "https://raw.githubusercontent.com/tonydetonyprime/localaifit/main/registry/models.json"
     calibration_factor: float = 1.0  # Multiplier updated from real `laf bench`
     calibration_samples: list[dict[str, Any]] = field(default_factory=list)
 

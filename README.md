@@ -8,9 +8,9 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-22C55E?style=for-the-badge)](https://github.com/tonydetonyprime/localaifit)
 [![Runtimes](https://img.shields.io/badge/Runtimes-llama.cpp%20%7C%20Ollama%20%7C%20LM%20Studio-8B5CF6?style=for-the-badge)](#-commands)
 [![Harnesses](https://img.shields.io/badge/Harnesses-10%20Supported-FF7FA8?style=for-the-badge)](#-ai-harness-picker)
-[![Tests](https://img.shields.io/badge/Tests-20%20passed-10B981?style=for-the-badge)](#-development--tests)
+[![Tests](https://img.shields.io/badge/Tests-21%20passed-10B981?style=for-the-badge)](#-development--tests)
 [![Web UI](https://img.shields.io/badge/Web%20UI-wtl%20web-FF7FA8?style=for-the-badge)](#-interactive-web-dashboard)
-[![HF Sync](https://img.shields.io/badge/Hugging%20Face-Live%20Sync-FFD21E?style=for-the-badge)](#-live-hugging-face-sync)
+[![Auto Registry](https://img.shields.io/badge/Registry-Daily%20Auto--Sync-FFD21E?style=for-the-badge)](#-live-multi-source-registry)
 
 **Find out exactly which local LLMs fit your hardware, tune them for maximum speed, and pair them with the right AI harness — in one command.**
 
@@ -136,15 +136,22 @@ Includes:
 
 ---
 
-## Live Hugging Face Sync
+## Live Multi-Source Registry
 
-Never stay stuck on last year's models! **What The LLM** includes verified 2026 architectures (`Gemma 4 E2B/E4B/12B/26B-A4B/31B`, `Qwen3.5`, `Qwen4-35B-A3B`, `gpt-oss 20B/120B`, `Nemotron Dory 2.0 4B`, `Muse Glimmer 1.5 30B`) **plus** live zero-API-key syncing from Hugging Face Hub:
+**What The LLM** stays automatically up to date every day — zero reinstall required:
+- A **GitHub Actions workflow** (`.github/workflows/update-catalog.yml`) runs daily at `06:00 UTC` via `scripts/update_registry.py`, combining:
+  1. **Hugging Face Hub** (trending + trusted labs + public `config.json` architectures)
+  2. **OpenRouter API** (open-weight release dates & context windows)
+  3. **Ollama Library** (exact official `ollama run` tags)
+- It validates against `pytest` and commits [`registry/models.json`](registry/models.json) right back into this repo.
+- **`wtl` and `wtl web` auto-fetch that lightweight JSON once every 24h** (`auto_sync_hf=true` by default, with silent offline fallback).
 
 ```powershell
-wtl sync                                  # Pull latest trending GGUF LLMs into local cache
+wtl sync                                  # Pull daily multi-source registry (HF + OpenRouter + Ollama)
+wtl sync --live                           # Query Hugging Face Hub API directly right now
 wtl search-hf "qwen4"                     # Search live on Hugging Face
 wtl search-hf "gemma-4" --add             # Save matching models into your catalog
-wtl config set auto_sync_hf true          # Optional: auto-refresh when cache > 24h old
+wtl config set auto_sync_hf false         # Optional: disable daily auto-fetch
 ```
 
 - Automatically extracts real `gguf.total`, `context_length`, and fetches public `config.json` (detecting MoE experts, MLA, sliding windows, and hybrid linear DeltaNet `layer_types`).
@@ -286,7 +293,7 @@ uv run --with pytest pytest -v
 ```
 
 ```text
-20 passed
+21 passed
 ```
 
 <div align="center">
