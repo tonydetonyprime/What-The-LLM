@@ -10,12 +10,14 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+from .calculator import estimate_fit
 from .catalog import get_all_models, get_model
 from .config import UserConfig, load_config
 from .gguf_reader import model_spec_from_gguf
 from .gpu_db import lookup_gpu_specs
 from .hardware import detect_hardware as _detect_hardware
 from .models import FitResult, GpuInfo, HardwareInfo, KvCacheType
+from .quant import get_quant
 from .recommender import PriorityMode, build_engine_commands, optimize_for_model
 
 
@@ -237,6 +239,135 @@ def analyze_gguf(
         calibration_factor=cfg.calibration_factor,
     )
     return hardware, fit
+
+
+def build_proposals(
+    hw: HardwareInfo,
+    results: list[FitResult],
+    ctx_size: int | None = None,
+    use_total_vram: bool = False,
+    vram_reserve_gib: float = 0.0,
+    ram_reserve_gib: float = 2.0,
+    n_parallel: int = 1,
+    calibration_factor: float = 1.0,
+) -> list[dict[str, Any]]:
+    """Build up to 4 distinct curated proposals: Best Overall, Fastest, Coding, Max Context."""
+    usable = [r for r in results if r.fit_tier != "too_large"]
+    if not usable:
+        return []
+
+    proposals: list[dict[str, Any]] = []
+    seen_keys: set[tuple[str, str, int, str]] = set()
+
+    def _add(label: str, tag: str, reason: str, fit: FitResult) -> None:
+        key = (fit.model.id, fit.quant.name, fit.ctx_size, fit.kv_cache_type)
+        if key in seen_keys:
+            return
+        seen_keys.add(key)
+        proposals.append({
+            "key": tag,
+            "label": label,
+            "reason": reason,
+            "fit": fit.to_dict(),
+        })
+
+    # 1. Best Overall (highest composite score)
+    best = usable[0]
+    _add(
+        "Best Overall",
+        "overall",
+        f"Highest balanced score ({best.score:.0f}/100) across quality, speed, and fit.",
+        best,
+    )
+
+    # 2. Fastest (highest decode TPS among good-quality >= 4.0 bpw GPU fits, fallback to all usable)
+    gpu_fast_pool = [r for r in usable if r.fit_tier in ("optimal_gpu", "tight_gpu") and r.quant.bpw >= 4.0] or usable
+    fastest = max(gpu_fast_pool, key=lambda r: r.speed.decode_tps)
+    _add(
+        "Fastest Response",
+        "fastest",
+        f"Peak generation speed (~{fastest.speed.decode_tps:.1f} tok/s) with solid quantization ({fastest.quant.name}).",
+        fastest,
+    )
+
+    # 3. Best for Coding / Reasoning
+    coding_pool = [r for r in usable if "coding" in r.model.use_cases or "reasoning" in r.model.use_cases] or usable
+    coder = max(coding_pool, key=lambda r: r.score * (1.05 if "coding" in r.model.use_cases else 1.0))
+    _add(
+        "Best for Coding",
+        "coding",
+        f"Top coding/reasoning pick ({coder.model.quality_rank:.0f} tier, {coder.quant.name}, {coder.ctx_size // 1024}k ctx).",
+        coder,
+    )
+
+    # 4. Max Context (re-optimize top GPU model with context priority when no explicit ctx is forced)
+    ctx_fit: FitResult | None = None
+    if ctx_size is None:
+        anchor = best.model
+        candidate = optimize_for_model(
+            hw=hw,
+            model=anchor,
+            priority="context",
+            use_total_vram=use_total_vram,
+            vram_reserve_gib=vram_reserve_gib,
+            ram_reserve_gib=ram_reserve_gib,
+            n_parallel=n_parallel,
+            calibration_factor=calibration_factor,
+        )
+        if candidate.fit_tier != "too_large":
+            ctx_fit = candidate
+    if ctx_fit is None:
+        ctx_fit = max(usable, key=lambda r: (r.ctx_size, r.score))
+    _add(
+        "Max Context",
+        "context",
+        f"Pushes context window to {ctx_fit.ctx_size // 1024}k tokens with {ctx_fit.kv_cache_type} KV cache & Flash Attention.",
+        ctx_fit,
+    )
+
+    return proposals
+
+
+def compare_matrix(
+    model_id: str,
+    hw: HardwareInfo,
+    ctx_size: int | None = None,
+    use_total_vram: bool = False,
+    vram_reserve_gib: float = 0.0,
+    ram_reserve_gib: float = 2.0,
+    n_parallel: int = 1,
+    calibration_factor: float = 1.0,
+) -> dict[str, Any]:
+    """Compute a Quant x KV-Cache matrix for visual heatmaps and CLI tables."""
+    model = get_model(model_id)
+    ctx = min(model.max_ctx, ctx_size or model.recommended_ctx)
+    quants = ("Q8_0", "Q6_K", "Q5_K_M", "Q4_K_M", "IQ4_XS", "Q3_K_L", "Q3_K_M", "IQ3_XXS")
+    kv_types: tuple[KvCacheType, ...] = ("f16", "q8_0", "q4_0")
+    rows: list[FitResult] = []
+    for qname in quants:
+        q = get_quant(qname)
+        for kv in kv_types:
+            fit = estimate_fit(
+                hw=hw,
+                model=model,
+                quant=q,
+                ctx_size=ctx,
+                kv_cache_type=kv,
+                n_parallel=n_parallel,
+                use_total_vram=use_total_vram,
+                vram_reserve_gib=vram_reserve_gib,
+                ram_reserve_gib=ram_reserve_gib,
+                calibration_factor=calibration_factor,
+            )
+            fit.recommendations = build_engine_commands(hw, fit, n_parallel=n_parallel)
+            rows.append(fit)
+    return {
+        "model": model.to_dict(),
+        "ctx_size": ctx,
+        "quants": list(quants),
+        "kv_types": list(kv_types),
+        "cells": [r.to_dict() for r in rows],
+    }
 
 
 def get_engine_commands(

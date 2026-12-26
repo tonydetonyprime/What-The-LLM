@@ -8,7 +8,8 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-22C55E?style=for-the-badge)](https://github.com/tonydetonyprime/localaifit)
 [![Runtimes](https://img.shields.io/badge/Runtimes-llama.cpp%20%7C%20Ollama%20%7C%20LM%20Studio-8B5CF6?style=for-the-badge)](#-commands)
 [![Harnesses](https://img.shields.io/badge/Harnesses-10%20Supported-FF7FA8?style=for-the-badge)](#-ai-harness-picker)
-[![Tests](https://img.shields.io/badge/Tests-13%20passed-10B981?style=for-the-badge)](#-development--tests)
+[![Tests](https://img.shields.io/badge/Tests-15%20passed-10B981?style=for-the-badge)](#-development--tests)
+[![Web UI](https://img.shields.io/badge/Web%20UI-wtl%20web-FF7FA8?style=for-the-badge)](#-interactive-web-dashboard)
 
 **Find out exactly which local LLMs fit your hardware, tune them for maximum speed, and pair them with the right AI harness — in one command.**
 
@@ -93,7 +94,8 @@ $ wtl recommend --total-vram --limit 5
 
 | Command | Description |
 | :--- | :--- |
-| `wtl` | Rank the best local LLMs for your machine |
+| `wtl` | Sakura hardware panel + 4 smart proposals + ranked models with speed bars |
+| `wtl web` | Launch the interactive **Sakura Web Dashboard** (`http://127.0.0.1:8765`) |
 | `wtl scan` | Inspect GPU, free/total VRAM, RAM bandwidth, CPU/AVX, disk, and runtimes |
 | `wtl doctor` | Full health check (`PATH`, GPU, disk space, **RAM XMP hint**, calibration) |
 | `wtl recommend --use-case coding` | Filter by use case (`coding`, `reasoning`, `general`, `vision`, `fast`) |
@@ -107,6 +109,25 @@ $ wtl recommend --total-vram --limit 5
 | `wtl bench --gguf .\model.gguf --calibrate` | Benchmark via `llama-bench` and update calibration |
 | `wtl models` | List all 25 built-in models plus your custom models |
 | `wtl recommend --json` | Clean JSON output ready for scripts or the upcoming Web UI |
+
+---
+
+## Interactive Web Dashboard
+
+Zero extra dependencies — runs directly on Python's stdlib HTTP server:
+
+```powershell
+wtl web                     # Opens http://127.0.0.1:8765 automatically
+wtl web --port 9000         # Custom port
+```
+
+Includes:
+- Live GPU/VRAM/RAM/CPU/disk cards with bandwidth & XMP/storage warnings
+- Hardware simulator presets (`RTX 3060`, `RTX 4060 Ti`, `RTX 3090`, `RTX 4090`, `RTX 5090`, `M4 Pro`, `CPU Only`) & custom sliders
+- **4 curated proposal cards**: *Best Overall*, *Fastest Response*, *Best for Coding*, *Max Context*
+- Stacked **VRAM allocation bar** (`Weights | KV Cache | Compute | Overhead | Free`)
+- Interactive **Quant × KV Cache heatmap matrix** (click any cell to inspect & copy its exact command)
+- One-click copy tabs for **`llama.cpp`**, **`Ollama`**, **`LM Studio`**, and your chosen **AI Harness** + JSON report export
 
 ---
 
@@ -220,7 +241,7 @@ Total VRAM = GGUF Weights + KV Cache + Activation Buffer + Runtime Overhead
 - [x] Pure-Python `.gguf` binary header reader (`inspect-gguf`)
 - [x] Persistent config, custom models, hardware simulation & real benchmark calibration
 - [x] Sakura SVG logo & banner branding
-- [ ] **Local Web UI** (JSON service layer already ready in `src/local_ai_fit/service.py`)
+- [x] **Local Sakura Web UI (`wtl web`)** — zero extra dependencies, heatmap, VRAM stack bar & REST API
 
 ---
 
@@ -233,7 +254,7 @@ uv run --with pytest pytest -v
 ```
 
 ```text
-13 passed
+15 passed
 ```
 
 <div align="center">

@@ -227,3 +227,40 @@ def test_harness_recommend_and_select() -> None:
     assert len(chosen) == 1
     assert chosen[0].harness.id == "aider"
     assert "http://127.0.0.1:8080/v1" in chosen[0].setup_cmd
+
+
+def test_proposals_and_compare_matrix() -> None:
+    from local_ai_fit.service import analyze_catalog, build_proposals, compare_matrix
+
+    hw = _make_hw(vram_total=12.0, vram_free=11.0, bw_gbps=360.0, ram_total=32.0, ram_avail=24.0, has_tc=True)
+    _, results = analyze_catalog(hw=hw, use_total_vram=True)
+    props = build_proposals(hw=hw, results=results, use_total_vram=True)
+    assert len(props) >= 2
+    assert props[0]["key"] == "overall"
+
+    matrix = compare_matrix("qwen3-4b", hw=hw, ctx_size=8192, use_total_vram=True)
+    assert len(matrix["cells"]) == len(matrix["quants"]) * len(matrix["kv_types"])
+
+
+def test_web_server_endpoints() -> None:
+    import json
+    import threading
+    import urllib.request
+    from local_ai_fit.web import create_server
+
+    server = create_server(host="127.0.0.1", port=0)
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        html = urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=5).read().decode("utf-8")
+        assert "What The" in html
+        rec = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{port}/api/recommend?gpu_name=RTX+3090&gpu_vram=24&ram=64", timeout=5).read())
+        assert "proposals" in rec and len(rec["recommendations"]) > 0
+        cmp_data = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{port}/api/compare?model=qwen3-4b&gpu_vram=12", timeout=5).read())
+        assert len(cmp_data["cells"]) > 0
+        har = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{port}/api/harnesses?use_case=coding", timeout=5).read())
+        assert len(har["harnesses"]) > 0
+    finally:
+        server.shutdown()
+        server.server_close()

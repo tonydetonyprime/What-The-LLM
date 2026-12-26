@@ -94,10 +94,10 @@ def coerce_config_value(key: str, raw_value: str) -> Any:
     """Validate and cast a CLI string value into the right UserConfig field type."""
     if key not in UserConfig.__dataclass_fields__:
         raise KeyError(
-            f"Cle inconnue: {key!r}. Cles valides: {', '.join(k for k in UserConfig.__dataclass_fields__ if k != 'calibration_samples')}"
+            f"Unknown config key: {key!r}. Valid keys: {', '.join(k for k in UserConfig.__dataclass_fields__ if k != 'calibration_samples')}"
         )
     if key == "calibration_samples":
-        raise ValueError("calibration_samples est gere automatiquement par `laf bench --calibrate`.")
+        raise ValueError("calibration_samples is managed automatically by `wtl bench --calibrate`.")
 
     val_s = raw_value.strip()
     if key in ("default_ctx", "disk_path") and val_s.lower() in ("none", "null", "auto", ""):
@@ -105,34 +105,34 @@ def coerce_config_value(key: str, raw_value: str) -> Any:
     if key == "default_ctx":
         v = int(val_s)
         if v < 256:
-            raise ValueError("default_ctx doit etre >= 256")
+            raise ValueError("default_ctx must be >= 256")
         return v
     if key == "n_parallel":
         v = int(val_s)
         if v < 1 or v > 32:
-            raise ValueError("n_parallel doit etre entre 1 et 32")
+            raise ValueError("n_parallel must be between 1 and 32")
         return v
     if key in ("vram_reserve_gib", "ram_reserve_gib"):
         v = float(val_s)
         if v < 0:
-            raise ValueError(f"{key} doit etre >= 0")
+            raise ValueError(f"{key} must be >= 0")
         return round(v, 3)
     if key == "calibration_factor":
         v = float(val_s)
         if not (0.2 <= v <= 5.0):
-            raise ValueError("calibration_factor doit etre entre 0.2 et 5.0")
+            raise ValueError("calibration_factor must be between 0.2 and 5.0")
         return round(v, 4)
     if key in ("use_total_vram", "use_total_ram"):
         low = val_s.lower()
-        if low in ("1", "true", "yes", "oui", "on"):
+        if low in ("1", "true", "yes", "on"):
             return True
-        if low in ("0", "false", "no", "non", "off"):
+        if low in ("0", "false", "no", "off"):
             return False
-        raise ValueError(f"Valeur booleenne attendue pour {key} (true/false)")
+        raise ValueError(f"Expected boolean for {key} (true/false)")
     if key in _VALID_CHOICES:
         low = val_s.lower()
         if low not in _VALID_CHOICES[key]:
-            raise ValueError(f"Valeur invalide pour {key}: {val_s!r}. Choix: {sorted(_VALID_CHOICES[key])}")
+            raise ValueError(f"Invalid value for {key}: {val_s!r}. Choices: {sorted(_VALID_CHOICES[key])}")
         return low
     return val_s
 
@@ -150,7 +150,7 @@ def update_calibration(
 ) -> tuple[UserConfig, float]:
     """Blend a real benchmark measurement into the rolling calibration factor."""
     if estimated_tps <= 0 or measured_tps <= 0:
-        raise ValueError("Les debits mesures et estimes doivent etre > 0.")
+        raise ValueError("Measured and estimated TPS must be > 0.")
     ratio = max(0.3, min(3.0, measured_tps / estimated_tps))
     cfg = load_config()
     samples = list(cfg.calibration_samples)[-9:]  # keep last 10

@@ -60,11 +60,11 @@
 
   <!-- Floating sakura petals -->
   <g stroke="#111111" stroke-width="3" stroke-linejoin="round" opacity="0.88">
-    <use href="#miniPetal" transform="translate(1070 120) rotate(32) scale(1.05)" fill="#FFAEC9"/>
-    <use href="#miniPetal" transform="translate(1165 215) rotate(-42) scale(0.85)" fill="#FF92B8"/>
-    <use href="#miniPetal" transform="translate(960 325) rotate(68) scale(0.95)" fill="#FFD1E1"/>
-    <use href="#miniPetal" transform="translate(1205 92) rotate(12) scale(0.65)" fill="#FF7FA8"/>
-    <use href="#miniPetal" transform="translate(465 92) rotate(-28) scale(0.6)" fill="#FFE4EC"/>
+    <use href="#miniPetal" transform="translate(1070 116) rotate(32) scale(1.05)" fill="#FFAEC9"/>
+    <use href="#miniPetal" transform="translate(1165 210) rotate(-42) scale(0.85)" fill="#FF92B8"/>
+    <use href="#miniPetal" transform="translate(1218 320) rotate(58) scale(0.92)" fill="#FFD1E1"/>
+    <use href="#miniPetal" transform="translate(1205 86) rotate(12) scale(0.65)" fill="#FF7FA8"/>
+    <use href="#miniPetal" transform="translate(425 76) rotate(-28) scale(0.62)" fill="#FFE4EC"/>
   </g>
 
   <!-- Main Sakura Emblem (left) -->
@@ -138,11 +138,11 @@
     <text x="2" y="66" font-family="'Segoe UI', 'Inter', system-ui, -apple-system, sans-serif" font-size="25" font-weight="500" fill="#E6EDF3" opacity="0.92">Physics-based local LLM sizing, tuning &amp; AI harness CLI</text>
     <text x="2" y="102" font-family="'Consolas', 'JetBrains Mono', ui-monospace, monospace" font-size="18" fill="#FFAEC9">llama.cpp  •  Ollama  •  LM Studio  •  OpenCode  •  Aider  •  Open WebUI</text>
 
-    <!-- Command pill -->
+    <!-- Command pill (sized generously with balanced padding) -->
     <g transform="translate(0 128)">
-      <rect x="0" y="0" width="600" height="46" rx="12" fill="#090C10" stroke="#FF8EB4" stroke-opacity="0.45" stroke-width="1.5"/>
-      <text x="20" y="29" font-family="'Consolas', 'JetBrains Mono', ui-monospace, monospace" font-size="17" fill="#7EE787">$</text>
-      <text x="40" y="29" font-family="'Consolas', 'JetBrains Mono', ui-monospace, monospace" font-size="16" fill="#E6EDF3">uv tool install git+https://github.com/tonydetonyprime/localaifit.git</text>
+      <rect x="0" y="0" width="748" height="48" rx="12" fill="#090C10" stroke="#FF8EB4" stroke-opacity="0.48" stroke-width="1.5"/>
+      <text x="20" y="30" font-family="'Consolas', 'JetBrains Mono', ui-monospace, monospace" font-size="16" fill="#7EE787">$</text>
+      <text x="40" y="30" font-family="'Consolas', 'JetBrains Mono', ui-monospace, monospace" font-size="15.5" fill="#E6EDF3">uv tool install git+https://github.com/tonydetonyprime/localaifit.git</text>
     </g>
   </g>
 </svg>

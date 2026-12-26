@@ -10,4 +10,4 @@ else
   python3 -m pip install --upgrade --editable "$REPO_DIR"
 fi
 
-echo "Installation terminee ! Lancez: laf"
+echo "Done! Run: wtl  (or launch dashboard: wtl web)"
