@@ -35,6 +35,7 @@ from .custom_models import add_custom_model, load_custom_models, remove_custom_m
 from .exporter import export_configs
 from .gguf_reader import model_spec_from_gguf
 from .harness import HARNESSES, recommend_harnesses
+from .hardware import detect_hardware_steps
 from .hf_sync import (
     get_hf_cache_status,
     maybe_auto_sync,
@@ -95,8 +96,36 @@ def _add_hw_override_args(p: argparse.ArgumentParser) -> None:
     g.add_argument("--parallel", type=int, default=None, help="Concurrent request slots (scales KV cache)")
 
 
-def _resolve_hw(args: argparse.Namespace) -> HardwareInfo:
-    hw = detect_hardware(disk_path=getattr(args, "disk", None))
+def _resolve_hw(args: argparse.Namespace, progressive: bool = False) -> HardwareInfo:
+    import platform
+
+    disk_arg = getattr(args, "disk", None) or load_config().disk_path
+    if progressive and not getattr(args, "json", False):
+        console.print(f"[bold #ffaec9]What The LLM v{__version__}[/bold #ffaec9] [dim]• Scanning live hardware & model data...[/dim]")
+        labels = {
+            "cpu": "CPU & SIMD",
+            "ram": "RAM & Channels",
+            "gpu": "GPU & Live VRAM",
+            "disk": "Storage",
+            "runtimes": "Local AI Apps",
+        }
+        collected: dict[str, Any] = {}
+        with console.status("[#ff7fa8]Probing system sensors...[/#ff7fa8]", spinner="dots") as st:
+            for idx, (key, detail, ms, val) in enumerate(detect_hardware_steps(disk_path=disk_arg), start=1):
+                st.update(f"[#ff7fa8]Probing {labels.get(key, key)}...[/#ff7fa8]")
+                collected[key] = val
+                console.print(f"  [bold green]✓[/bold green] [dim][{idx}/6][/dim] [bold]{labels.get(key, key):15s}[/bold] {detail} [dim]({ms} ms)[/dim]")
+        hw = HardwareInfo(
+            os_name=platform.system(),
+            os_version=platform.release(),
+            cpu=collected["cpu"],
+            ram=collected["ram"],
+            gpus=collected["gpu"],
+            disk=collected["disk"],
+            runtimes=collected["runtimes"],
+        )
+    else:
+        hw = detect_hardware(disk_path=disk_arg)
     has_override = any(
         getattr(args, attr, None)
         for attr in ("gpu_name", "gpu_vram", "gpu_bw", "ram", "ram_bw", "cpu_cores", "cpu_only")
@@ -135,6 +164,8 @@ def _render_hardware(hw: HardwareInfo) -> None:
         f" ({hw.ram.ddr_generation or 'RAM'}, {hw.ram.speed_mt_s or '?'} MT/s, ~{hw.ram.bandwidth_gbps:.1f} GB/s)"
     )
     tbl.add_row("RAM", ram_line)
+    if hw.ram.layout_note:
+        tbl.add_row("", f"[yellow]• {hw.ram.layout_note}[/yellow]")
 
     if hw.gpus:
         for g in hw.gpus:
@@ -145,7 +176,13 @@ def _render_hardware(hw: HardwareInfo) -> None:
                 extra.append(f"CUDA {g.compute_capability}")
             if g.pcie_gen and g.pcie_width:
                 extra.append(f"PCIe {g.pcie_gen}.0 x{g.pcie_width}")
+            if g.temp_c is not None:
+                extra.append(f"{g.temp_c}°C")
+            if g.utilization_pct is not None:
+                extra.append(f"{g.utilization_pct}% util")
             extra.append("FA ON" if g.supports_flash_attn else "FA OFF")
+            if g.source_tool:
+                extra.append(g.source_tool)
             gpu_line = Text()
             gpu_line.append_text(_bar(gpu_pct, 10, "#ff7fa8"))
             gpu_line.append(
@@ -345,7 +382,7 @@ def _render_harnesses_table(recs: list[Any], title: str) -> None:
 
 
 def _cmd_scan(args: argparse.Namespace) -> int:
-    hw = _resolve_hw(args)
+    hw = _resolve_hw(args, progressive=True)
     if args.json:
         _print_json(hw.to_dict())
         return 0
@@ -354,9 +391,19 @@ def _cmd_scan(args: argparse.Namespace) -> int:
 
 
 def _cmd_recommend(args: argparse.Namespace) -> int:
+    import time
+
     cfg = load_config()
-    maybe_auto_sync(cfg.auto_sync_hf, cfg.hf_cache_ttl_hours, cfg.registry_url)
-    hw = _resolve_hw(args)
+    hw = _resolve_hw(args, progressive=True)
+    if not args.json:
+        t0 = time.perf_counter()
+        refreshed = maybe_auto_sync(cfg.auto_sync_hf, cfg.hf_cache_ttl_hours, cfg.registry_url)
+        hf_stat = get_hf_cache_status(cfg.hf_cache_ttl_hours)
+        n_total = len(get_all_models())
+        tag = "updated live!" if refreshed else (f"{hf_stat.get('source') or 'cache'}, {hf_stat.get('age_hours')}h old" if hf_stat["exists"] else "built-in")
+        console.print(f"  [bold green]✓[/bold green] [dim][6/6][/dim] [bold]{'Model Registry':15s}[/bold] {n_total} models ready ({tag}) [dim]({int((time.perf_counter() - t0) * 1000)} ms)[/dim]\n")
+    else:
+        maybe_auto_sync(cfg.auto_sync_hf, cfg.hf_cache_ttl_hours, cfg.registry_url)
     use_total_vram = True if args.total_vram else (cfg.use_total_vram if not args.free_vram else False)
     use_total_ram = True if args.total_ram else None
     vram_res = cfg.vram_reserve_gib if args.vram_reserve is None else args.vram_reserve

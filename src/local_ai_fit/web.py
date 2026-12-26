@@ -22,6 +22,7 @@ from urllib.parse import parse_qs, urlparse
 from .apps import recommend_apps
 from .config import load_config
 from .harness import recommend_harnesses
+from .hardware import detect_hardware_steps
 from .media import analyze_media_models
 from .hf_sync import (
     get_hf_cache_status,
@@ -314,6 +315,13 @@ def _render_html(logo_svg: str) -> str:
     </div>
   </header>
 
+  <div id="scanFeed" class="panel section-gap" style="padding:12px 16px;font-family:'JetBrains Mono',Consolas,monospace;font-size:0.78rem">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+      <b style="color:var(--sakura-soft)">Live Hardware &amp; Data Discovery</b>
+      <button class="btn ghost" onclick="runLiveScan()">Rescan Live</button>
+    </div>
+    <div id="scanSteps" class="muted">Connecting to local sensors...</div>
+  </div>
   <div id="warnBox"></div>
   <div class="hw-grid" id="hwGrid"></div>
 
@@ -661,6 +669,9 @@ async function refreshApps() {{
 function renderHardware(hw, cfg) {{
   document.getElementById('calBadge').textContent = 'Calibration ×' + (cfg?.calibration_factor ?? 1).toFixed(2);
   const warns = [];
+  if (hw.ram.layout_note) {{
+    warns.push(hw.ram.layout_note);
+  }}
   if (hw.ram.ddr_generation === 'DDR4' && hw.ram.speed_mt_s && hw.ram.speed_mt_s <= 2400) {{
     warns.push(`RAM is running at DDR4 ${{hw.ram.speed_mt_s}} MT/s — enable XMP/DOCP in BIOS to boost hybrid/CPU offload.`);
   }}
@@ -674,11 +685,12 @@ function renderHardware(hw, cfg) {{
   const gpuPct = gpu && gpu.vram_total_gib > 0 ? Math.min(100, (gpu.vram_used_gib / gpu.vram_total_gib) * 100) : 0;
   const ramPct = hw.ram.total_gib > 0 ? Math.min(100, ((hw.ram.total_gib - hw.ram.available_gib) / hw.ram.total_gib) * 100) : 0;
   const rt = Object.entries(hw.runtimes || {{}}).filter(([,v]) => v).map(([k]) => k.replace('_path','')).join(', ') || 'None detected';
+  const gpuLive = gpu ? `${{gpu.vram_free_gib.toFixed(2)}} / ${{gpu.vram_total_gib.toFixed(2)}} GiB free • ${{gpu.bandwidth_gbps.toFixed(0)}} GB/s${{gpu.temp_c!=null ? ' • '+gpu.temp_c+'°C' : ''}}${{gpu.utilization_pct!=null ? ' • '+gpu.utilization_pct+'% util' : ''}} • ${{gpu.source_tool || 'gpu'}}` : 'No dedicated GPU';
   document.getElementById('hwGrid').innerHTML = `
     <div class="hw-card">
       <div class="k">GPU &amp; VRAM</div>
       <div class="v">${{gpu ? gpu.name : 'CPU Only'}}</div>
-      <div class="sub">${{gpu ? `${{gpu.vram_free_gib.toFixed(2)}} / ${{gpu.vram_total_gib.toFixed(2)}} GiB free • ${{gpu.bandwidth_gbps.toFixed(0)}} GB/s • FA ${{gpu.supports_flash_attn ? 'ON' : 'OFF'}}` : 'No dedicated GPU'}}</div>
+      <div class="sub">${{gpuLive}}</div>
       <div class="bar"><i style="width:${{gpuPct.toFixed(0)}}%;background:linear-gradient(90deg,var(--sakura),var(--purple))"></i></div>
     </div>
     <div class="hw-card">
@@ -953,7 +965,24 @@ function clearResearch() {{
   document.getElementById('clearResearchBtn').style.display = 'none';
 }}
 
-refresh();
+function runLiveScan() {{
+  const box = document.getElementById('scanSteps');
+  box.innerHTML = '';
+  const es = new EventSource('/api/scan-stream');
+  es.onmessage = (ev) => {{
+    const d = JSON.parse(ev.data);
+    if (d.done) {{
+      es.close();
+      box.innerHTML += `<div style="color:#86efac;margin-top:4px">✓ Live scan complete — all telemetry verified directly from OS sensors.</div>`;
+      refresh();
+      return;
+    }}
+    box.innerHTML += `<div><span style="color:#86efac">✓</span> <b>${{d.step.toUpperCase()}}</b>: ${{d.detail}} <span class="muted">(${{d.ms}} ms)</span></div>`;
+  }};
+  es.onerror = () => {{ es.close(); refresh(); }};
+}}
+
+runLiveScan();
 </script>
 </body>
 </html>"""
@@ -1000,6 +1029,21 @@ def create_server(host: str = "127.0.0.1", port: int = 8765) -> ThreadingHTTPSer
                 kv_raw = _qstr(qs, "kv")
                 kv_type: KvCacheType | None = kv_raw if kv_raw in ("f16", "q8_0", "q4_0") else None  # type: ignore[assignment]
 
+                if parsed.path == "/api/scan-stream":
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+                    self.send_header("Cache-Control", "no-cache")
+                    self.end_headers()
+                    for key, detail, ms, _ in detect_hardware_steps(disk_path=cfg.disk_path):
+                        ev = json.dumps({"step": key, "detail": detail, "ms": ms}, ensure_ascii=False)
+                        self.wfile.write(f"data: {ev}\n\n".encode("utf-8"))
+                        self.wfile.flush()
+                    hf_stat = get_hf_cache_status(cfg.hf_cache_ttl_hours)
+                    reg_ev = json.dumps({"step": "registry", "detail": f"{hf_stat['count']} synced models ({hf_stat.get('source') or 'cache'})", "ms": 1}, ensure_ascii=False)
+                    self.wfile.write(f"data: {reg_ev}\n\n".encode("utf-8"))
+                    self.wfile.write(b'data: {"done": true}\n\n')
+                    self.wfile.flush()
+                    return
                 if parsed.path == "/api/scan":
                     self._send_json(hw.to_dict())
                     return

@@ -54,8 +54,11 @@ _NOISE_TOKENS: tuple[str, ...] = (
     "lora",
     "adapter",
     "imatrix",
-    "test",
+    "lilicorr",
+    "projector",
     "draft",
+    "quant-test",
+    "test",
 )
 
 
@@ -202,6 +205,12 @@ def _repo_to_model_spec(item: dict[str, Any], fetch_config: bool = True) -> Mode
     # Filter bogus/partial shards (e.g. mmproj or adapter repos showing 0.03B)
     if params_b < 0.45:
         return None
+    # Sanity-check gguf.total against parameter size advertised in repo name (catches 1.1B draft heads named "74B-A9B"!)
+    name_size_match = re.search(r"(?:^|[-_/])(\d+(?:\.\d+)?)b(?:[-_/]|$)", repo_id.lower())
+    if name_size_match:
+        claimed_b = float(name_size_match.group(1))
+        if claimed_b >= 2.0 and (params_b < claimed_b * 0.45 or params_b > claimed_b * 2.5):
+            return None
 
     arch = str(gguf.get("architecture") or "llama")
     max_ctx = int(gguf.get("context_length") or 32768)

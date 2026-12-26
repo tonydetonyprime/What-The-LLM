@@ -61,7 +61,8 @@ def _detect_nvidia_gpus() -> list[GpuInfo]:
         return []
     query = (
         "index,name,memory.total,memory.free,memory.used,"
-        "driver_version,compute_cap,power.limit,pcie.link.gen.current,pcie.link.width.current"
+        "driver_version,compute_cap,power.limit,pcie.link.gen.current,pcie.link.width.current,"
+        "temperature.gpu,utilization.gpu"
     )
     out = _run_cmd(["nvidia-smi", f"--query-gpu={query}", "--format=csv,noheader,nounits"])
     if not out:
@@ -85,6 +86,8 @@ def _detect_nvidia_gpus() -> list[GpuInfo]:
         power_w = _parse_float(parts[7]) if len(parts) > 7 else None
         pcie_gen = _parse_int(parts[8]) if len(parts) > 8 else None
         pcie_width = _parse_int(parts[9]) if len(parts) > 9 else None
+        temp_c = _parse_int(parts[10]) if len(parts) > 10 else None
+        util_pct = _parse_int(parts[11]) if len(parts) > 11 else None
 
         specs, is_est = lookup_gpu_specs(name, mem_total_gib)
         notes: list[str] = []
@@ -122,6 +125,9 @@ def _detect_nvidia_gpus() -> list[GpuInfo]:
                 pcie_gen=pcie_gen,
                 pcie_width=pcie_width,
                 power_limit_w=power_w,
+                temp_c=temp_c,
+                utilization_pct=util_pct,
+                source_tool="nvidia-smi",
                 unified_memory=False,
                 has_tensor_cores=specs.has_tensor_cores,
                 supports_flash_attn=supports_fa,
@@ -218,6 +224,7 @@ def _detect_ram() -> RamInfo:
     speed_mt_s: int | None = None
     channels = 2
     ddr_gen: str | None = None
+    layout_note: str | None = None
 
     if sys.platform == "win32":
         class MEMORYSTATUSEX(ctypes.Structure):
@@ -241,9 +248,10 @@ def _detect_ram() -> RamInfo:
 
         ps_cmd = (
             "Get-CimInstance Win32_PhysicalMemory | "
-            "Select-Object Speed,ConfiguredClockSpeed,SMBIOSMemoryType | ConvertTo-Json -Compress"
+            "Select-Object BankLabel,Capacity,Speed,ConfiguredClockSpeed,SMBIOSMemoryType | ConvertTo-Json -Compress"
         )
         out = _run_cmd(["powershell", "-NoProfile", "-Command", ps_cmd], timeout=8.0)
+        layout_note: str | None = None
         if out:
             try:
                 parsed = json.loads(out)
@@ -255,13 +263,23 @@ def _detect_ram() -> RamInfo:
                 ]
                 if speeds:
                     speed_mt_s = max(speeds)
-                # Consumer boards are typically dual-channel; 4+ sticks still 2ch on desktop
+                # Detect asymmetric channel capacity (flex dual-channel, e.g. 8G ChA + 24G ChB)
+                ch_caps: dict[str, float] = {}
+                for s in sticks:
+                    bank = str(s.get("BankLabel") or "CH0").strip().upper()
+                    cap_g = float(s.get("Capacity") or 0) * _BYTES_TO_GIB
+                    ch_caps[bank] = ch_caps.get(bank, 0.0) + cap_g
                 if len(sticks) == 1:
                     channels = 1
                 elif len(sticks) >= 8:
                     channels = 4
                 else:
                     channels = 2
+                if len(ch_caps) == 2:
+                    vals = sorted(ch_caps.values())
+                    if vals[0] > 0 and vals[1] > vals[0] * 1.15:
+                        summary = " / ".join(f"{k}:{v:.0f}G" for k, v in sorted(ch_caps.items()))
+                        layout_note = f"Asymmetric flex-mode ({summary}) — upper half runs single-channel speed"
                 mem_types = {int(s.get("SMBIOSMemoryType") or 0) for s in sticks}
                 if 34 in mem_types:
                     ddr_gen = "DDR5"
@@ -305,6 +323,9 @@ def _detect_ram() -> RamInfo:
             avail_gib = (free_pages * page_size) * _BYTES_TO_GIB
 
     bw_gbps, bw_est = estimate_ram_bandwidth_gbps(speed_mt_s, channels)
+    if layout_note:
+        # Flex dual-channel lowers effective sustained bandwidth vs balanced dual-channel
+        bw_gbps = round(bw_gbps * 0.72, 1)
     return RamInfo(
         total_gib=round(total_gib, 2),
         available_gib=round(avail_gib, 2),
@@ -313,6 +334,7 @@ def _detect_ram() -> RamInfo:
         ddr_generation=ddr_gen,
         bandwidth_gbps=bw_gbps,
         bandwidth_estimated=bw_est,
+        layout_note=layout_note,
     )
 
 
@@ -582,10 +604,20 @@ def _detect_vulkan_gpus() -> list[GpuInfo]:
     return gpus
 
 
-def detect_hardware(disk_path: str | None = None) -> HardwareInfo:
-    """Scan local CPU, RAM, GPUs (CUDA/ROCm/XPU/Metal/Vulkan/WMI), disk, and runtimes."""
-    ram = _detect_ram()
+def detect_hardware_steps(disk_path: str | None = None):
+    """Yield ``(step_key, detail_dict, elapsed_ms, hardware_partial)`` live as each probe completes."""
+    import time
+
+    t0 = time.perf_counter()
     cpu = _detect_cpu()
+    yield ("cpu", f"{cpu.name} ({cpu.physical_cores}c/{cpu.logical_cores}t, {'AVX-512' if cpu.avx512 else ('AVX2' if cpu.avx2 else 'std')})", int((time.perf_counter() - t0) * 1000), cpu)
+
+    t0 = time.perf_counter()
+    ram = _detect_ram()
+    flex = f" • {ram.layout_note}" if ram.layout_note else ""
+    yield ("ram", f"{ram.available_gib:.1f} / {ram.total_gib:.1f} GiB free ({ram.ddr_generation or 'RAM'} {ram.speed_mt_s or '?'} MT/s, ~{ram.bandwidth_gbps:.1f} GB/s){flex}", int((time.perf_counter() - t0) * 1000), ram)
+
+    t0 = time.perf_counter()
     gpus = _detect_nvidia_gpus()
     if not gpus:
         gpus = _detect_apple_gpu(ram.total_gib, ram.available_gib)
@@ -597,13 +629,47 @@ def detect_hardware(disk_path: str | None = None) -> HardwareInfo:
         gpus = _detect_windows_fallback_gpus()
     if not gpus:
         gpus = _detect_vulkan_gpus()
+    if gpus:
+        g0 = gpus[0]
+        live = f", {g0.temp_c}°C, {g0.utilization_pct}% util" if g0.temp_c is not None else ""
+        src = f" ({g0.source_tool})" if g0.source_tool else ""
+        gpu_msg = f"{g0.name} — {g0.vram_free_gib:.2f} / {g0.vram_total_gib:.2f} GiB free ({g0.bandwidth_gbps:.0f} GB/s{live}){src}"
+    else:
+        gpu_msg = "No dedicated GPU detected (CPU-only mode)"
+    yield ("gpu", gpu_msg, int((time.perf_counter() - t0) * 1000), gpus)
 
+    t0 = time.perf_counter()
+    disk = _detect_disk(disk_path)
+    yield ("disk", f"{disk.free_gib:.1f} / {disk.total_gib:.1f} GiB free on {disk.path}", int((time.perf_counter() - t0) * 1000), disk)
+
+    t0 = time.perf_counter()
+    runtimes = _detect_runtimes()
+    found = [
+        n for n, p in (
+            ("ollama", runtimes.ollama_path),
+            ("llama.cpp", runtimes.llama_server_path or runtimes.llama_cli_path),
+            ("lmstudio", runtimes.lmstudio_path),
+            ("atomic-chat", runtimes.atomic_chat_path),
+            ("unsloth", runtimes.unsloth_path),
+            ("herdr", runtimes.herdr_path),
+            ("jan", runtimes.jan_path),
+            ("koboldcpp", runtimes.koboldcpp_path),
+        ) if p
+    ]
+    yield ("runtimes", ", ".join(found) if found else "None found in PATH", int((time.perf_counter() - t0) * 1000), runtimes)
+
+
+def detect_hardware(disk_path: str | None = None) -> HardwareInfo:
+    """Scan local CPU, RAM, GPUs (CUDA/ROCm/XPU/Metal/Vulkan/WMI), disk, and runtimes."""
+    results: dict[str, object] = {}
+    for key, _, _, val in detect_hardware_steps(disk_path=disk_path):
+        results[key] = val
     return HardwareInfo(
         os_name=platform.system(),
         os_version=platform.release(),
-        cpu=cpu,
-        ram=ram,
-        gpus=gpus,
-        disk=_detect_disk(disk_path),
-        runtimes=_detect_runtimes(),
+        cpu=results["cpu"],  # type: ignore[arg-type]
+        ram=results["ram"],  # type: ignore[arg-type]
+        gpus=results["gpu"],  # type: ignore[arg-type]
+        disk=results["disk"],  # type: ignore[arg-type]
+        runtimes=results["runtimes"],  # type: ignore[arg-type]
     )

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "what-the-llm"
-version = "1.0.0"
+version = "1.1.0"
 description = "What The LLM — physics-based local LLM & media AI hardware analyzer, interactive Web UI, AI harness/app recommender, daily multi-source registry, and optimizer CLI."
 readme = "README.md"
 requires-python = ">=3.10"

@@ -31,6 +31,9 @@ class GpuInfo:
     pcie_gen: int | None = None
     pcie_width: int | None = None
     power_limit_w: float | None = None
+    temp_c: int | None = None
+    utilization_pct: int | None = None
+    source_tool: str | None = None  # nvidia-smi | amd-smi | rocm-smi | xpu-smi | sysctl | wmi | vulkaninfo
     unified_memory: bool = False
     has_tensor_cores: bool = False
     supports_flash_attn: bool = True
@@ -62,6 +65,7 @@ class RamInfo:
     ddr_generation: str | None = None
     bandwidth_gbps: float = 35.0
     bandwidth_estimated: bool = True
+    layout_note: str | None = None  # e.g. "Asymmetric flex-mode: ChA 8G / ChB 24G"
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

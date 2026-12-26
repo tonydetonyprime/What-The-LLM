@@ -395,3 +395,23 @@ def test_launcher_media_and_benchmarks_db() -> None:
     fit = optimize_for_model(hw, get_model("qwen3.5-4b"), ctx_size=8192, use_total_vram=True)
     plan = build_launch_plan(hw, fit, preferred_engine="ollama")
     assert "ollama run" in plan.command
+
+
+def test_bogus_hf_shard_rejected_and_mmproj_verified() -> None:
+    from local_ai_fit.hf_sync import _repo_to_model_spec
+
+    # A 1.11B draft/corrupted shard claiming to be 74B must be rejected!
+    bad = _repo_to_model_spec(
+        {
+            "id": "someone/Nemotron-3.5-Bolt-74B-A9B-24GB-GGUF",
+            "pipeline_tag": "text-generation",
+            "downloads": 5000,
+            "gguf": {"total": 1_110_000_000, "architecture": "llama", "context_length": 65536},
+        },
+        fetch_config=False,
+    )
+    assert bad is None
+
+    # Verified HF mmproj sizes
+    assert get_model("gemma4-e2b").mmproj_gib == 0.92
+    assert get_model("qwen3.5-4b").mmproj_gib == 0.63

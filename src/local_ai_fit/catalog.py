@@ -49,9 +49,10 @@ MODELS: list[ModelSpec] = [
         hf_gguf_repo="unsloth/Qwen3.5-4B-GGUF",
         lmstudio_search="qwen3.5-4b",
         quality_rank=82,
+        mmproj_gib=0.63,
         recommended_ctx=16384,
         release_date="2026-03",
-        notes="Only 8/32 layers keep growing KV cache (24 linear DeltaNet layers) — king of 6 GB GPUs!",
+        notes="Only 8/32 layers keep growing KV cache (24 linear DeltaNet layers); Q4_K_M=2.55 GiB, mmproj=0.63 GiB verified on HF",
     ),
     ModelSpec(
         id="gemma4-e2b",
@@ -72,9 +73,10 @@ MODELS: list[ModelSpec] = [
         hf_gguf_repo="unsloth/gemma-4-E2B-it-GGUF",
         lmstudio_search="gemma-4-e2b",
         quality_rank=79,
+        mmproj_gib=0.92,
         recommended_ctx=16384,
         release_date="2026-07",
-        notes="Native multimodal (text/image/audio) with MQA + sliding window (7 global layers)",
+        notes="Native multimodal (text/image/audio) with MQA + sliding window; Q4_K_M=2.89 GiB, mmproj=0.92 GiB verified on HF",
     ),
     ModelSpec(
         id="gemma4-e4b",
