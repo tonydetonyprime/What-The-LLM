@@ -1,0 +1,267 @@
+"""High-level service facade designed for both the CLI and the future Web UI.
+
+Every function returns typed dataclasses with `.to_dict()` helpers so exposing
+this over FastAPI / HTTP / JSON requires only thin route wrappers.
+"""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from pathlib import Path
+from typing import Any
+
+from .catalog import get_all_models, get_model
+from .config import UserConfig, load_config
+from .gguf_reader import model_spec_from_gguf
+from .gpu_db import lookup_gpu_specs
+from .hardware import detect_hardware as _detect_hardware
+from .models import FitResult, GpuInfo, HardwareInfo, KvCacheType
+from .recommender import PriorityMode, build_engine_commands, optimize_for_model
+
+
+def apply_hardware_overrides(
+    hw: HardwareInfo,
+    gpu_vram_gib: float | None = None,
+    gpu_bw_gbps: float | None = None,
+    gpu_name: str | None = None,
+    ram_gib: float | None = None,
+    ram_bw_gbps: float | None = None,
+    cpu_cores: int | None = None,
+    cpu_only: bool = False,
+) -> HardwareInfo:
+    """Return a copy of HardwareInfo with simulated/overridden specs.
+
+    Useful to test a friend's PC configuration or preview a GPU upgrade
+    without running on that hardware.
+    """
+    new_cpu = hw.cpu
+    if cpu_cores is not None and cpu_cores >= 1:
+        new_cpu = replace(new_cpu, physical_cores=cpu_cores, logical_cores=max(cpu_cores, new_cpu.logical_cores))
+
+    new_ram = hw.ram
+    if ram_gib is not None and ram_gib > 0:
+        new_ram = replace(new_ram, total_gib=round(ram_gib, 2), available_gib=round(ram_gib * 0.85, 2))
+    if ram_bw_gbps is not None and ram_bw_gbps > 0:
+        new_ram = replace(new_ram, bandwidth_gbps=round(ram_bw_gbps, 1), bandwidth_estimated=False)
+
+    new_gpus = list(hw.gpus)
+    if cpu_only:
+        new_gpus = []
+    elif gpu_vram_gib is not None or gpu_bw_gbps is not None or gpu_name is not None:
+        if new_gpus:
+            base_gpu = new_gpus[0]
+            target_name = gpu_name or base_gpu.name
+            target_vram = round(gpu_vram_gib if gpu_vram_gib is not None else base_gpu.vram_total_gib, 2)
+            specs, is_est = lookup_gpu_specs(target_name, target_vram)
+            target_bw = round(
+                gpu_bw_gbps if gpu_bw_gbps is not None else (specs.bandwidth_gbps if gpu_name else base_gpu.bandwidth_gbps),
+                1,
+            )
+            new_gpus = [
+                replace(
+                    base_gpu,
+                    name=target_name,
+                    vram_total_gib=target_vram,
+                    vram_free_gib=target_vram,
+                    vram_used_gib=0.0,
+                    bandwidth_gbps=target_bw,
+                    bandwidth_estimated=is_est if (gpu_bw_gbps is None and gpu_name is not None) else False,
+                    has_tensor_cores=specs.has_tensor_cores if gpu_name else base_gpu.has_tensor_cores,
+                    supports_flash_attn=specs.supports_flash_attn if gpu_name else base_gpu.supports_flash_attn,
+                    notes=["Simulated/overridden hardware profile"],
+                )
+            ]
+        else:
+            target_name = gpu_name or "Simulated GPU"
+            target_vram = round(gpu_vram_gib or 8.0, 2)
+            specs, is_est = lookup_gpu_specs(target_name, target_vram)
+            target_bw = round(gpu_bw_gbps if gpu_bw_gbps is not None else specs.bandwidth_gbps, 1)
+            new_gpus = [
+                GpuInfo(
+                    index=0,
+                    name=target_name,
+                    vendor="simulated",
+                    vram_total_gib=target_vram,
+                    vram_free_gib=target_vram,
+                    vram_used_gib=0.0,
+                    bandwidth_gbps=target_bw,
+                    bandwidth_estimated=is_est if gpu_bw_gbps is None else False,
+                    has_tensor_cores=specs.has_tensor_cores,
+                    supports_flash_attn=specs.supports_flash_attn,
+                    notes=["Simulated/overridden hardware profile"],
+                )
+            ]
+
+    return replace(hw, cpu=new_cpu, ram=new_ram, gpus=new_gpus)
+
+
+def detect_hardware(disk_path: str | None = None) -> HardwareInfo:
+    cfg = load_config()
+    return _detect_hardware(disk_path=disk_path or cfg.disk_path)
+
+
+def _resolve_kv(cfg: UserConfig, kv_cache_type: KvCacheType | None) -> KvCacheType | None:
+    if kv_cache_type is not None:
+        return kv_cache_type
+    if cfg.default_kv_cache in ("f16", "q8_0", "q4_0"):
+        return cfg.default_kv_cache  # type: ignore[return-value]
+    return None
+
+
+def analyze_catalog(
+    hw: HardwareInfo | None = None,
+    use_case: str | None = None,
+    ctx_size: int | None = None,
+    quant_name: str | None = None,
+    kv_cache_type: KvCacheType | None = None,
+    priority: PriorityMode | None = None,
+    use_total_vram: bool | None = None,
+    use_total_ram: bool | None = None,
+    vram_reserve_gib: float | None = None,
+    ram_reserve_gib: float | None = None,
+    n_parallel: int | None = None,
+    include_too_large: bool = False,
+    limit: int | None = None,
+    config: UserConfig | None = None,
+) -> tuple[HardwareInfo, list[FitResult]]:
+    """Evaluate all built-in + custom models against hardware and rank them."""
+    cfg = config or load_config()
+    hardware = hw or _detect_hardware(disk_path=cfg.disk_path)
+    results: list[FitResult] = []
+    uc = (use_case or cfg.default_use_case).lower()
+    eff_prio: PriorityMode = (priority or cfg.default_priority)  # type: ignore[assignment]
+    eff_ctx = ctx_size if ctx_size is not None else cfg.default_ctx
+    eff_kv = _resolve_kv(cfg, kv_cache_type)
+    eff_total_vram = cfg.use_total_vram if use_total_vram is None else use_total_vram
+    eff_total_ram = cfg.use_total_ram if use_total_ram is None else use_total_ram
+    eff_vram_res = cfg.vram_reserve_gib if vram_reserve_gib is None else vram_reserve_gib
+    eff_ram_res = cfg.ram_reserve_gib if ram_reserve_gib is None else ram_reserve_gib
+    eff_parallel = cfg.n_parallel if n_parallel is None else n_parallel
+
+    for model in get_all_models():
+        if uc != "all" and uc not in model.use_cases:
+            continue
+        fit = optimize_for_model(
+            hw=hardware,
+            model=model,
+            ctx_size=eff_ctx,
+            quant_name=quant_name,
+            kv_cache_type=eff_kv,
+            priority=eff_prio,
+            use_total_vram=eff_total_vram,
+            use_total_ram=eff_total_ram,
+            vram_reserve_gib=eff_vram_res,
+            ram_reserve_gib=eff_ram_res,
+            n_parallel=eff_parallel,
+            calibration_factor=cfg.calibration_factor,
+        )
+        if not include_too_large and fit.fit_tier == "too_large":
+            continue
+        results.append(fit)
+
+    tier_order = {
+        "optimal_gpu": 0,
+        "tight_gpu": 1,
+        "hybrid": 2,
+        "cpu_only": 3,
+        "too_large": 4,
+    }
+    results.sort(key=lambda r: (tier_order[r.fit_tier] >= 4, -r.score))
+    if limit is not None:
+        results = results[:limit]
+    return hardware, results
+
+
+def analyze_model(
+    model_id: str,
+    hw: HardwareInfo | None = None,
+    ctx_size: int | None = None,
+    quant_name: str | None = None,
+    kv_cache_type: KvCacheType | None = None,
+    priority: PriorityMode | None = None,
+    use_total_vram: bool | None = None,
+    use_total_ram: bool | None = None,
+    vram_reserve_gib: float | None = None,
+    ram_reserve_gib: float | None = None,
+    n_parallel: int | None = None,
+    config: UserConfig | None = None,
+) -> tuple[HardwareInfo, FitResult]:
+    """Optimize a single built-in or custom model for the machine."""
+    cfg = config or load_config()
+    hardware = hw or _detect_hardware(disk_path=cfg.disk_path)
+    model = get_model(model_id)
+    fit = optimize_for_model(
+        hw=hardware,
+        model=model,
+        ctx_size=ctx_size if ctx_size is not None else cfg.default_ctx,
+        quant_name=quant_name,
+        kv_cache_type=_resolve_kv(cfg, kv_cache_type),
+        priority=(priority or cfg.default_priority),  # type: ignore[arg-type]
+        use_total_vram=cfg.use_total_vram if use_total_vram is None else use_total_vram,
+        use_total_ram=cfg.use_total_ram if use_total_ram is None else use_total_ram,
+        vram_reserve_gib=cfg.vram_reserve_gib if vram_reserve_gib is None else vram_reserve_gib,
+        ram_reserve_gib=cfg.ram_reserve_gib if ram_reserve_gib is None else ram_reserve_gib,
+        n_parallel=cfg.n_parallel if n_parallel is None else n_parallel,
+        calibration_factor=cfg.calibration_factor,
+    )
+    return hardware, fit
+
+
+def analyze_gguf(
+    gguf_path: str | Path,
+    hw: HardwareInfo | None = None,
+    ctx_size: int | None = None,
+    kv_cache_type: KvCacheType | None = None,
+    use_total_vram: bool | None = None,
+    use_total_ram: bool | None = None,
+    vram_reserve_gib: float | None = None,
+    ram_reserve_gib: float | None = None,
+    n_parallel: int | None = None,
+    config: UserConfig | None = None,
+) -> tuple[HardwareInfo, FitResult]:
+    """Parse any local .gguf file header and compute exact fit & optimal flags."""
+    cfg = config or load_config()
+    hardware = hw or _detect_hardware(disk_path=cfg.disk_path)
+    model = model_spec_from_gguf(gguf_path)
+    fit = optimize_for_model(
+        hw=hardware,
+        model=model,
+        ctx_size=ctx_size if ctx_size is not None else cfg.default_ctx,
+        quant_name=model.exact_quant,
+        kv_cache_type=_resolve_kv(cfg, kv_cache_type),
+        use_total_vram=cfg.use_total_vram if use_total_vram is None else use_total_vram,
+        use_total_ram=cfg.use_total_ram if use_total_ram is None else use_total_ram,
+        vram_reserve_gib=cfg.vram_reserve_gib if vram_reserve_gib is None else vram_reserve_gib,
+        ram_reserve_gib=cfg.ram_reserve_gib if ram_reserve_gib is None else ram_reserve_gib,
+        n_parallel=cfg.n_parallel if n_parallel is None else n_parallel,
+        calibration_factor=cfg.calibration_factor,
+    )
+    return hardware, fit
+
+
+def get_engine_commands(
+    model_id: str,
+    hw: HardwareInfo | None = None,
+    ctx_size: int | None = None,
+    quant_name: str | None = None,
+    kv_cache_type: KvCacheType | None = None,
+    use_total_vram: bool | None = None,
+    config: UserConfig | None = None,
+) -> dict[str, Any]:
+    """Return JSON-ready commands for llama.cpp, Ollama, and LM Studio."""
+    cfg = config or load_config()
+    hardware, fit = analyze_model(
+        model_id=model_id,
+        hw=hw,
+        ctx_size=ctx_size,
+        quant_name=quant_name,
+        kv_cache_type=kv_cache_type,
+        use_total_vram=use_total_vram,
+        config=cfg,
+    )
+    cmds = build_engine_commands(hardware, fit, n_parallel=cfg.n_parallel)
+    return {
+        "hardware": hardware.to_dict(),
+        "fit": fit.to_dict(),
+        "engines": {k: v.to_dict() for k, v in cmds.items()},
+    }

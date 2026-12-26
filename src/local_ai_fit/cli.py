@@ -1,0 +1,776 @@
+"""Rich terminal CLI for local-ai-fit (invoked as `local-ai-fit` or `laf`)."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import shutil
+import sys
+from pathlib import Path
+from typing import Any
+
+from rich import box
+from rich.console import Console
+from rich.panel import Panel
+from rich.table import Table
+from rich.text import Text
+
+from . import __version__
+from .benchmark import run_llama_bench, run_ollama_bench
+from .calculator import estimate_fit
+from .catalog import get_all_models, get_model
+from .config import (
+    coerce_config_value,
+    get_config_path,
+    get_custom_models_path,
+    load_config,
+    reset_config,
+    save_config,
+    update_calibration,
+)
+from .custom_models import add_custom_model, load_custom_models, remove_custom_model
+from .exporter import export_configs
+from .gguf_reader import model_spec_from_gguf
+from .models import FitResult, HardwareInfo, KvCacheType, ModelSpec
+from .quant import QUANTS, get_quant
+from .service import (
+    analyze_catalog,
+    analyze_gguf,
+    analyze_model,
+    apply_hardware_overrides,
+    detect_hardware,
+)
+
+console = Console()
+
+_TIER_STYLE: dict[str, tuple[str, str]] = {
+    "optimal_gpu": ("100% GPU", "bold green"),
+    "tight_gpu": ("GPU (serre)", "yellow"),
+    "hybrid": ("Hybride GPU+CPU", "cyan"),
+    "cpu_only": ("CPU only", "magenta"),
+    "too_large": ("Trop lourd", "bold red"),
+}
+
+
+def _print_json(data: Any) -> None:
+    print(json.dumps(data, indent=2, ensure_ascii=False))
+
+
+def _add_hw_override_args(p: argparse.ArgumentParser) -> None:
+    g = p.add_argument_group("Simulation / surcharge materielle (tester un autre PC)")
+    g.add_argument("--gpu-name", default=None, help="Simuler un GPU (ex: 'RTX 3090', 'RTX 4060 Ti')")
+    g.add_argument("--gpu-vram", type=float, default=None, help="Simuler la VRAM totale en GiB")
+    g.add_argument("--gpu-bw", type=float, default=None, help="Simuler la bande passante GPU en GB/s")
+    g.add_argument("--ram", type=float, default=None, help="Simuler la RAM totale en GiB")
+    g.add_argument("--ram-bw", type=float, default=None, help="Simuler la bande passante RAM en GB/s")
+    g.add_argument("--cpu-cores", type=int, default=None, help="Simuler le nombre de coeurs physiques")
+    g.add_argument("--cpu-only", action="store_true", help="Simuler sans GPU")
+    g.add_argument("--disk", default=None, help="Disque/dossier ou stocker les modeles (ex: D:\\)")
+    g.add_argument("--vram-reserve", type=float, default=None, help="Marge VRAM gardee libre (GiB)")
+    g.add_argument("--ram-reserve", type=float, default=None, help="Marge RAM gardee libre pour l'OS (GiB)")
+    g.add_argument("--parallel", type=int, default=None, help="Slots paralleles (multiplie le KV cache)")
+
+
+def _resolve_hw(args: argparse.Namespace) -> HardwareInfo:
+    hw = detect_hardware(disk_path=getattr(args, "disk", None))
+    has_override = any(
+        getattr(args, attr, None)
+        for attr in ("gpu_name", "gpu_vram", "gpu_bw", "ram", "ram_bw", "cpu_cores", "cpu_only")
+    )
+    if has_override:
+        hw = apply_hardware_overrides(
+            hw,
+            gpu_vram_gib=args.gpu_vram,
+            gpu_bw_gbps=args.gpu_bw,
+            gpu_name=args.gpu_name,
+            ram_gib=args.ram,
+            ram_bw_gbps=args.ram_bw,
+            cpu_cores=args.cpu_cores,
+            cpu_only=args.cpu_only,
+        )
+    return hw
+
+
+def _render_hardware(hw: HardwareInfo) -> None:
+    cfg = load_config()
+    tbl = Table(box=box.ROUNDED, show_header=False, expand=True, title="[bold cyan]Materiel detecte[/bold cyan]")
+    tbl.add_column("Composant", style="bold", width=22)
+    tbl.add_column("Details")
+
+    tbl.add_row("OS", f"{hw.os_name} {hw.os_version}")
+    flags = ", ".join([f for f, ok in (("AVX2", hw.cpu.avx2), ("AVX-512", hw.cpu.avx512)) if ok]) or "standard"
+    tbl.add_row(
+        "CPU",
+        f"{hw.cpu.name} ({hw.cpu.physical_cores} coeurs phys. / {hw.cpu.logical_cores} threads, {flags})",
+    )
+    ram_meta = []
+    if hw.ram.ddr_generation:
+        ram_meta.append(hw.ram.ddr_generation)
+    if hw.ram.speed_mt_s:
+        ram_meta.append(f"{hw.ram.speed_mt_s} MT/s")
+    bw_mark = "~" if hw.ram.bandwidth_estimated else ""
+    ram_meta.append(f"{bw_mark}{hw.ram.bandwidth_gbps:.1f} GB/s")
+    tbl.add_row(
+        "RAM",
+        f"{hw.ram.available_gib:.1f} GiB libre / {hw.ram.total_gib:.1f} GiB total ({', '.join(ram_meta)})",
+    )
+
+    if hw.gpus:
+        for g in hw.gpus:
+            bw_s = f"{'~' if g.bandwidth_estimated else ''}{g.bandwidth_gbps:.0f} GB/s"
+            extra = [bw_s]
+            if g.compute_capability:
+                extra.append(f"CUDA cc {g.compute_capability}")
+            if g.pcie_gen and g.pcie_width:
+                extra.append(f"PCIe {g.pcie_gen}.0 x{g.pcie_width}")
+            extra.append("FA OK" if g.supports_flash_attn else "FA OFF")
+            tbl.add_row(
+                f"GPU {g.index}",
+                f"[bold]{g.name}[/bold] — {g.vram_free_gib:.2f} GiB libre / {g.vram_total_gib:.2f} GiB total "
+                f"({', '.join(extra)})",
+            )
+            for note in g.notes:
+                tbl.add_row("", f"[dim]• {note}[/dim]")
+    else:
+        tbl.add_row("GPU", "[yellow]Aucun GPU dedie detecte (mode CPU uniquement)[/yellow]")
+
+    tbl.add_row("Disque", f"{hw.disk.path} — {hw.disk.free_gib:.1f} GiB libre / {hw.disk.total_gib:.1f} GiB total")
+
+    found_rt = [
+        name
+        for name, path in (
+            ("ollama", hw.runtimes.ollama_path),
+            ("llama-cli", hw.runtimes.llama_cli_path),
+            ("llama-server", hw.runtimes.llama_server_path),
+            ("llama-bench", hw.runtimes.llama_bench_path),
+            ("lmstudio (lms)", hw.runtimes.lmstudio_path),
+        )
+        if path
+    ]
+    tbl.add_row(
+        "Moteurs installes",
+        ", ".join(found_rt) if found_rt else "[dim]Aucun detecte dans le PATH (commandes quand meme generees)[/dim]",
+    )
+    if abs(cfg.calibration_factor - 1.0) >= 0.01:
+        tbl.add_row(
+            "Calibration",
+            f"[green]Active: x{cfg.calibration_factor:.2f}[/green] ({len(cfg.calibration_samples)} benchmark(s))",
+        )
+    console.print(tbl)
+
+
+def _render_recommendations_table(results: list[FitResult], use_total_vram: bool) -> None:
+    budget_note = "VRAM totale" if use_total_vram else "VRAM libre actuelle"
+    table = Table(
+        title=f"[bold green]Meilleurs modeles LLM locaux[/bold green] [dim](budget: {budget_note})[/dim]",
+        box=box.ROUNDED,
+        expand=True,
+    )
+    table.add_column("Modele", style="bold")
+    table.add_column("Quant", justify="center")
+    table.add_column("Ctx/KV", justify="center")
+    table.add_column("GPU", justify="center")
+    table.add_column("VRAM", justify="right")
+    table.add_column("RAM", justify="right")
+    table.add_column("t/s", justify="right")
+    table.add_column("Mode", justify="center")
+    table.add_column("Score", justify="right", style="bold")
+
+    for r in results:
+        tier_label, tier_style = _TIER_STYLE[r.fit_tier]
+        tps_txt = f"{r.speed.decode_tps:.1f}"
+        if r.fit_tier == "too_large":
+            tps_txt = "[red]<1[/red]"
+        ctx_k = f"{r.ctx_size // 1024}k" if r.ctx_size >= 1024 else str(r.ctx_size)
+        vram_txt = f"{r.memory.gpu_total_gib:.1f}G" if r.n_gpu_layers > 0 else "—"
+        ram_txt = f"{r.memory.ram_total_gib:.1f}G" if r.memory.ram_total_gib > 0.05 else "—"
+        tag = " [dim](MoE)[/dim]" if (r.model.is_moe and "moe" not in r.model.name.lower()) else ""
+        table.add_row(
+            f"{r.model.name}{tag}\n[dim]{r.model.id}[/dim]",
+            r.quant.name,
+            f"{ctx_k}/{r.kv_cache_type}",
+            f"{r.n_gpu_layers}/{r.total_layers}",
+            vram_txt,
+            ram_txt,
+            tps_txt,
+            Text(tier_label, style=tier_style),
+            f"{r.score:.0f}",
+        )
+    console.print(table)
+
+
+def _render_fit_detail(fit: FitResult, engine_filter: str = "all") -> None:
+    tier_label, tier_style = _TIER_STYLE[fit.fit_tier]
+    mem = fit.memory
+    sp = fit.speed
+
+    summary = Table(box=box.SIMPLE, show_header=False, expand=True)
+    summary.add_column("K", style="bold", width=24)
+    summary.add_column("V")
+    summary.add_row("Modele", f"[bold]{fit.model.name}[/bold] ({fit.model.params_b:.2f}B params, {fit.model.attention_type.upper()})")
+    if fit.model.is_moe:
+        summary.add_row("Architecture MoE", f"{fit.model.eff_active_params_b:.1f}B actifs/token ({fit.model.n_active_experts}/{fit.model.n_experts} experts)")
+    summary.add_row("Statut", Text(tier_label, style=tier_style))
+    summary.add_row("Quantification", f"{fit.quant.name} ({fit.quant.bpw:.2f} bpw reel) — {fit.quant.description}")
+    summary.add_row(
+        "Contexte & KV cache",
+        f"{fit.ctx_size} tokens | KV: {fit.kv_cache_type} ({mem.bytes_per_token_kv / 1024:.1f} KiB/token) | Flash Attn: {'ON' if fit.flash_attn else 'OFF'}",
+    )
+    summary.add_row(
+        "Memoire totale",
+        f"Poids: {mem.weights_gib:.2f} GiB + KV: {mem.kv_cache_gib:.2f} GiB + Compute: {mem.compute_buffer_gib:.2f} GiB + Overhead: {mem.runtime_overhead_gib:.2f} GiB = [bold]{mem.total_gib:.2f} GiB[/bold]",
+    )
+    summary.add_row(
+        "Repartition",
+        f"GPU: {mem.gpu_total_gib:.2f} / {fit.vram_budget_gib:.2f} GiB ({fit.vram_utilization_pct:.0f}%) | RAM: {mem.ram_total_gib:.2f} / {fit.ram_budget_gib:.2f} GiB | Couches GPU: {fit.n_gpu_layers}/{fit.total_layers}",
+    )
+    summary.add_row(
+        "Vitesse estimee",
+        f"Generation: [bold]{sp.decode_tps:.1f} tokens/s[/bold] (plage {sp.decode_tps_low:.1f}–{sp.decode_tps_high:.1f}) | Prefill: ~{sp.prefill_tps:.0f} tokens/s | Goulot: {sp.bottleneck}",
+    )
+    console.print(Panel(summary, title=f"[bold cyan]Analyse detaillee : {fit.model.id}[/bold cyan]", border_style="cyan"))
+
+    if fit.warnings:
+        warn_text = "\n".join(f"• {w}" for w in fit.warnings)
+        console.print(Panel(warn_text, title="[bold yellow]Avertissements / Conseils[/bold yellow]", border_style="yellow"))
+
+    for key, rec in fit.recommendations.items():
+        if engine_filter != "all" and engine_filter != key:
+            continue
+        body = f"[bold green]{rec.command}[/bold green]"
+        if rec.extra_config:
+            body += f"\n\n[dim]{rec.extra_config}[/dim]"
+        if rec.notes:
+            body += "\n\n" + "\n".join(f"[italic]• {n}[/italic]" for n in rec.notes)
+        console.print(Panel(body, title=f"[bold]Config {rec.engine}[/bold]", border_style="green"))
+
+
+def _cmd_scan(args: argparse.Namespace) -> int:
+    hw = _resolve_hw(args)
+    if args.json:
+        _print_json(hw.to_dict())
+        return 0
+    _render_hardware(hw)
+    return 0
+
+
+def _cmd_recommend(args: argparse.Namespace) -> int:
+    cfg = load_config()
+    hw = _resolve_hw(args)
+    use_total_vram = True if args.total_vram else (cfg.use_total_vram if not args.free_vram else False)
+    use_total_ram = True if args.total_ram else None
+    hw, results = analyze_catalog(
+        hw=hw,
+        use_case=args.use_case,
+        ctx_size=args.ctx,
+        quant_name=args.quant,
+        kv_cache_type=args.kv,
+        priority=args.priority,
+        use_total_vram=use_total_vram,
+        use_total_ram=use_total_ram,
+        vram_reserve_gib=args.vram_reserve,
+        ram_reserve_gib=args.ram_reserve,
+        n_parallel=args.parallel,
+        include_too_large=args.all,
+        limit=args.limit,
+        config=cfg,
+    )
+    if args.json:
+        _print_json({"hardware": hw.to_dict(), "recommendations": [r.to_dict() for r in results]})
+        return 0
+    _render_hardware(hw)
+    if not results:
+        console.print("[yellow]Aucun modele ne rentre dans la memoire disponible avec ces filtres.[/yellow]")
+        return 0
+    _render_recommendations_table(results, bool(use_total_vram))
+    top = results[0]
+    console.print(
+        f"\n[dim]Astuce: [bold]laf check {top.model.id}"
+        f"{' --total-vram' if use_total_vram else ''}[/bold] "
+        "| [bold]laf export "
+        f"{top.model.id}[/bold] pour generer les scripts prets a lancer.[/dim]"
+    )
+    return 0
+
+
+def _cmd_check(args: argparse.Namespace) -> int:
+    cfg = load_config()
+    hw = _resolve_hw(args)
+    engine = args.engine or cfg.default_engine
+    use_total_vram = True if args.total_vram else (cfg.use_total_vram if not args.free_vram else False)
+    hw, fit = analyze_model(
+        model_id=args.model,
+        hw=hw,
+        ctx_size=args.ctx,
+        quant_name=args.quant,
+        kv_cache_type=args.kv,
+        priority=args.priority,
+        use_total_vram=use_total_vram,
+        use_total_ram=True if args.total_ram else None,
+        vram_reserve_gib=args.vram_reserve,
+        ram_reserve_gib=args.ram_reserve,
+        n_parallel=args.parallel,
+        config=cfg,
+    )
+    if args.json:
+        _print_json({"hardware": hw.to_dict(), "fit": fit.to_dict()})
+        return 0
+    _render_hardware(hw)
+    _render_fit_detail(fit, engine_filter=engine)
+    return 0
+
+
+def _cmd_inspect_gguf(args: argparse.Namespace) -> int:
+    cfg = load_config()
+    hw = _resolve_hw(args)
+    engine = args.engine or cfg.default_engine
+    use_total_vram = True if args.total_vram else None
+    hw, fit = analyze_gguf(
+        gguf_path=args.path,
+        hw=hw,
+        ctx_size=args.ctx,
+        kv_cache_type=args.kv,
+        use_total_vram=use_total_vram,
+        use_total_ram=True if args.total_ram else None,
+        vram_reserve_gib=args.vram_reserve,
+        ram_reserve_gib=args.ram_reserve,
+        n_parallel=args.parallel,
+        config=cfg,
+    )
+    if args.json:
+        _print_json({"hardware": hw.to_dict(), "fit": fit.to_dict()})
+        return 0
+    _render_hardware(hw)
+    _render_fit_detail(fit, engine_filter=engine)
+    return 0
+
+
+def _cmd_compare(args: argparse.Namespace) -> int:
+    cfg = load_config()
+    hw = _resolve_hw(args)
+    model = get_model(args.model)
+    ctx = args.ctx or cfg.default_ctx or model.recommended_ctx
+    use_total_vram = True if args.total_vram else cfg.use_total_vram
+    vram_res = cfg.vram_reserve_gib if args.vram_reserve is None else args.vram_reserve
+    ram_res = cfg.ram_reserve_gib if args.ram_reserve is None else args.ram_reserve
+    slots = cfg.n_parallel if args.parallel is None else args.parallel
+
+    rows: list[FitResult] = []
+    for qname in ("Q8_0", "Q6_K", "Q5_K_M", "Q4_K_M", "IQ4_XS", "Q3_K_M", "IQ3_XXS"):
+        q = get_quant(qname)
+        for kv in ("f16", "q8_0", "q4_0"):
+            kv_t: KvCacheType = kv  # type: ignore[assignment]
+            rows.append(
+                estimate_fit(
+                    hw=hw,
+                    model=model,
+                    quant=q,
+                    ctx_size=ctx,
+                    kv_cache_type=kv_t,
+                    n_parallel=slots,
+                    use_total_vram=use_total_vram,
+                    vram_reserve_gib=vram_res,
+                    ram_reserve_gib=ram_res,
+                    calibration_factor=cfg.calibration_factor,
+                )
+            )
+    if args.json:
+        _print_json({"hardware": hw.to_dict(), "model": model.to_dict(), "matrix": [r.to_dict() for r in rows]})
+        return 0
+
+    _render_hardware(hw)
+    table = Table(
+        title=f"[bold cyan]Comparatif quantifications & KV cache — {model.name} (ctx={ctx})[/bold cyan]",
+        box=box.ROUNDED,
+        expand=True,
+    )
+    table.add_column("Quant")
+    table.add_column("KV", justify="center")
+    table.add_column("Poids", justify="right")
+    table.add_column("KV GiB", justify="right")
+    table.add_column("GPU", justify="center")
+    table.add_column("VRAM", justify="right")
+    table.add_column("t/s", justify="right")
+    table.add_column("Statut", justify="center")
+    for r in rows:
+        label, style = _TIER_STYLE[r.fit_tier]
+        table.add_row(
+            r.quant.name,
+            r.kv_cache_type,
+            f"{r.memory.weights_gib:.2f}",
+            f"{r.memory.kv_cache_gib:.2f}",
+            f"{r.n_gpu_layers}/{r.total_layers}",
+            f"{r.memory.gpu_total_gib:.2f}" if r.n_gpu_layers > 0 else "—",
+            f"{r.speed.decode_tps:.1f}",
+            Text(label, style=style),
+        )
+    console.print(table)
+    return 0
+
+
+def _cmd_export(args: argparse.Namespace) -> int:
+    cfg = load_config()
+    hw = _resolve_hw(args)
+    engine = args.engine or cfg.default_engine
+    slots = cfg.n_parallel if args.parallel is None else args.parallel
+    _, fit = analyze_model(
+        model_id=args.model,
+        hw=hw,
+        ctx_size=args.ctx,
+        quant_name=args.quant,
+        kv_cache_type=args.kv,
+        priority=args.priority,
+        use_total_vram=True if args.total_vram else None,
+        vram_reserve_gib=args.vram_reserve,
+        ram_reserve_gib=args.ram_reserve,
+        n_parallel=slots,
+        config=cfg,
+    )
+    out_dir = Path(args.out)
+    files = export_configs(fit, out_dir=out_dir, engine=engine, n_parallel=slots)
+    console.print(Panel(
+        "\n".join(f"• [bold green]{f}[/bold green]" for f in files),
+        title=f"[bold cyan]Scripts exportes pour {fit.model.name} ({fit.quant.name})[/bold cyan]",
+        border_style="green",
+    ))
+    return 0
+
+
+def _cmd_config(args: argparse.Namespace) -> int:
+    action = args.action
+    if action == "path":
+        print(get_config_path())
+        return 0
+    if action == "reset":
+        p = reset_config()
+        console.print(f"[green]Configuration reinitialisee:[/green] {p}")
+        return 0
+    if action == "set":
+        if not args.key or args.value is None:
+            console.print("[red]Usage: laf config set <cle> <valeur>[/red]")
+            return 2
+        cfg = load_config()
+        val = coerce_config_value(args.key, args.value)
+        setattr(cfg, args.key, val)
+        p = save_config(cfg)
+        console.print(f"[green]OK:[/green] {args.key} = {val!r}  [dim]({p})[/dim]")
+        return 0
+    # show
+    cfg = load_config()
+    if args.json:
+        _print_json({"path": str(get_config_path()), "config": cfg.to_dict()})
+        return 0
+    tbl = Table(title=f"[bold cyan]Configuration ({get_config_path()})[/bold cyan]", box=box.ROUNDED, show_header=True)
+    tbl.add_column("Cle", style="bold")
+    tbl.add_column("Valeur")
+    for k, v in cfg.to_dict().items():
+        if k == "calibration_samples":
+            tbl.add_row(k, f"{len(v)} mesure(s)")
+        else:
+            tbl.add_row(k, str(v))
+    console.print(tbl)
+    console.print("[dim]Modifier: laf config set default_engine ollama | laf config set vram_reserve_gib 0.5 | laf config reset[/dim]")
+    return 0
+
+
+def _cmd_add_model(args: argparse.Namespace) -> int:
+    if args.from_gguf:
+        spec = model_spec_from_gguf(args.from_gguf)
+        if args.id:
+            spec.id = args.id.strip().lower()
+        if args.name:
+            spec.name = args.name
+        if args.ollama_tag:
+            spec.ollama_tag = args.ollama_tag
+        if args.hf_repo:
+            spec.hf_gguf_repo = args.hf_repo
+        if args.use_case:
+            spec.use_cases = [u.strip() for u in args.use_case.split(",") if u.strip()]
+    else:
+        if not args.id or not args.params:
+            console.print("[red]Indique --from-gguf <fichier> OU au minimum <id> --params <milliards>.[/red]")
+            return 2
+        spec = ModelSpec(
+            id=args.id.strip().lower(),
+            name=args.name or args.id,
+            family=args.family or "custom",
+            params_b=float(args.params),
+            active_params_b=float(args.active_params) if args.active_params else None,
+            is_moe=bool(args.active_params and args.active_params < args.params),
+            n_layers=int(args.layers),
+            n_kv_heads=int(args.kv_heads),
+            head_dim=int(args.head_dim),
+            n_embd=int(args.embd),
+            max_ctx=int(args.max_ctx),
+            recommended_ctx=min(int(args.max_ctx), 8192),
+            use_cases=[u.strip() for u in (args.use_case or "general").split(",") if u.strip()],
+            ollama_tag=args.ollama_tag,
+            hf_gguf_repo=args.hf_repo,
+            lmstudio_search=args.id.strip().lower(),
+            quality_rank=float(args.quality_rank),
+            notes="Custom user model",
+        )
+    path = add_custom_model(spec)
+    console.print(f"[green]Modele ajoute:[/green] [bold]{spec.id}[/bold] ({spec.name}, {spec.params_b:.2f}B) -> {path}")
+    return 0
+
+
+def _cmd_remove_model(args: argparse.Namespace) -> int:
+    ok = remove_custom_model(args.id)
+    if ok:
+        console.print(f"[green]Modele personnalise supprime:[/green] {args.id}")
+        return 0
+    console.print(f"[yellow]Aucun modele personnalise trouve avec l'ID {args.id!r}.[/yellow]")
+    return 1
+
+
+def _cmd_models(args: argparse.Namespace) -> int:
+    all_models = get_all_models()
+    custom_ids = {m.id.lower() for m in load_custom_models()}
+    if args.json:
+        _print_json([m.to_dict() for m in all_models])
+        return 0
+    table = Table(title=f"[bold cyan]Catalogue ({len(all_models)} modeles, {len(custom_ids)} perso)[/bold cyan]", box=box.ROUNDED, expand=True)
+    table.add_column("ID", style="bold")
+    table.add_column("Nom")
+    table.add_column("Params", justify="right")
+    table.add_column("Attn", justify="center")
+    table.add_column("Max Ctx", justify="right")
+    table.add_column("Usages")
+    for m in all_models:
+        p = f"{m.params_b:.1f}B ({m.eff_active_params_b:.1f}B)" if m.is_moe else f"{m.params_b:.1f}B"
+        tag = " [cyan]*[/cyan]" if m.id.lower() in custom_ids else ""
+        table.add_row(f"{m.id}{tag}", m.name, p, m.attention_type.upper(), f"{m.max_ctx // 1024}k", ", ".join(m.use_cases))
+    console.print(table)
+    if custom_ids:
+        console.print(f"[dim]* Modeles personnalises stockes dans {get_custom_models_path()}[/dim]")
+    return 0
+
+
+def _cmd_bench(args: argparse.Namespace) -> int:
+    cfg = load_config()
+    hw = detect_hardware(disk_path=cfg.disk_path)
+    host = args.host or cfg.ollama_host
+    if args.gguf:
+        res = run_llama_bench(hw, args.gguf, ctx_tokens=args.prompt_tokens, gen_tokens=args.gen_tokens)
+        est_tps: float | None = None
+        if args.calibrate and res.decode_tps:
+            _, fit = analyze_gguf(args.gguf, hw=hw, config=cfg)
+            est_tps = fit.speed.decode_tps / max(0.2, cfg.calibration_factor)
+            cfg, ratio = update_calibration(fit.model.id, res.decode_tps, est_tps, "llama.cpp")
+    elif args.ollama:
+        res = run_ollama_bench(args.ollama, host=host)
+        ratio = None
+        if args.calibrate and res.decode_tps:
+            try:
+                _, fit = analyze_model(args.ollama, hw=hw, config=cfg)
+                est_tps = fit.speed.decode_tps / max(0.2, cfg.calibration_factor)
+                cfg, ratio = update_calibration(fit.model.id, res.decode_tps, est_tps, "ollama")
+            except KeyError:
+                console.print(f"[yellow]Modele {args.ollama!r} absent du catalogue: calibration ignoree (ajoute-le avec `laf add-model`).[/yellow]")
+    else:
+        console.print("[red]Indique --gguf <fichier.gguf> ou --ollama <tag> pour lancer un benchmark reel.[/red]")
+        return 2
+
+    if args.json:
+        _print_json(res.to_dict())
+        return 0
+    extra = ""
+    if args.calibrate and res.decode_tps:
+        extra = f"\nCalibration maj: [bold green]x{cfg.calibration_factor:.3f}[/bold green] ({len(cfg.calibration_samples)} mesure(s))"
+    console.print(
+        Panel(
+            f"Moteur: [bold]{res.engine}[/bold]\n"
+            f"Modele: {res.model}\n"
+            f"Prefill (pp): [bold]{res.prefill_tps} t/s[/bold]\n"
+            f"Decode (tg): [bold green]{res.decode_tps} t/s[/bold green]\n"
+            f"Duree: {res.duration_s} s ({res.raw_note}){extra}",
+            title="[bold cyan]Resultat Benchmark Reel[/bold cyan]",
+            border_style="cyan",
+        )
+    )
+    return 0
+
+
+def _cmd_doctor(args: argparse.Namespace) -> int:
+    cfg = load_config()
+    hw = detect_hardware(disk_path=cfg.disk_path)
+    checks: list[tuple[str, str, str]] = []
+
+    laf_on_path = shutil.which("laf")
+    checks.append(("CLI `laf` dans PATH", "OK" if laf_on_path else "WARN", laf_on_path or "Lance `uv tool update-shell` puis rouvre le terminal"))
+    checks.append(("GPU detecte", "OK" if hw.gpus else "WARN", hw.primary_gpu.name if hw.primary_gpu else "Mode CPU uniquement"))
+    checks.append(("nvidia-smi", "OK" if shutil.which("nvidia-smi") else "INFO", shutil.which("nvidia-smi") or "Non present (normal si AMD/Intel/Apple)"))
+    checks.append(("Espace disque", "OK" if hw.disk.free_gib >= 25 else "WARN", f"{hw.disk.free_gib:.1f} GiB libre sur {hw.disk.path}" + (" (change via `laf config set disk_path D:\\` si besoin)" if hw.disk.free_gib < 25 else "")))
+    if hw.ram.ddr_generation == "DDR4" and hw.ram.speed_mt_s and hw.ram.speed_mt_s <= 2400:
+        checks.append(("Vitesse RAM", "WARN", f"DDR4 {hw.ram.speed_mt_s} MT/s — verifie XMP/DOCP dans le BIOS pour booster le mode hybride/CPU !"))
+    else:
+        checks.append(("Vitesse RAM", "OK", f"{hw.ram.ddr_generation or 'RAM'} {hw.ram.speed_mt_s or '?'} MT/s ({hw.ram.bandwidth_gbps:.1f} GB/s)"))
+    for label, p in (("Ollama", hw.runtimes.ollama_path), ("llama-server", hw.runtimes.llama_server_path), ("llama-bench", hw.runtimes.llama_bench_path), ("LM Studio (lms)", hw.runtimes.lmstudio_path)):
+        checks.append((label, "OK" if p else "INFO", p or "Non installe"))
+    checks.append(("Config", "OK", str(get_config_path())))
+    checks.append(("Calibration", "OK" if cfg.calibration_samples else "INFO", f"x{cfg.calibration_factor:.3f} ({len(cfg.calibration_samples)} bench)" if cfg.calibration_samples else "Pas encore calibree (`laf bench --ollama <tag> --calibrate`)"))
+
+    if args.json:
+        _print_json({"checks": [{"name": n, "status": s, "detail": d} for n, s, d in checks]})
+        return 0
+
+    tbl = Table(title="[bold cyan]Diagnostic local-ai-fit[/bold cyan]", box=box.ROUNDED, expand=True)
+    tbl.add_column("Verification", style="bold", width=22)
+    tbl.add_column("Statut", justify="center", width=8)
+    tbl.add_column("Details")
+    style_map = {"OK": "bold green", "WARN": "bold yellow", "INFO": "dim"}
+    for name, status, detail in checks:
+        tbl.add_row(name, Text(status, style=style_map[status]), detail)
+    console.print(tbl)
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="laf",
+        description="Analyse materielle et optimisation IA locale (llama.cpp, Ollama, LM Studio).",
+    )
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    sub = parser.add_subparsers(dest="command")
+
+    # scan
+    p_scan = sub.add_parser("scan", help="Afficher les specs materielles et moteurs detectes")
+    _add_hw_override_args(p_scan)
+    p_scan.add_argument("--json", action="store_true", help="Sortie JSON")
+    p_scan.set_defaults(func=_cmd_scan)
+
+    # recommend (default)
+    p_rec = sub.add_parser("recommend", help="Classer les meilleurs modeles pour cette machine")
+    p_rec.add_argument("--use-case", choices=["all", "general", "coding", "reasoning", "vision", "fast"], default=None)
+    p_rec.add_argument("--priority", choices=["balanced", "quality", "speed", "context"], default=None)
+    p_rec.add_argument("--ctx", type=int, default=None, help="Taille de contexte cible (ex: 8192, 16384)")
+    p_rec.add_argument("--quant", choices=list(QUANTS.keys()), default=None, help="Forcer une quantification")
+    p_rec.add_argument("--kv", choices=["f16", "q8_0", "q4_0"], default=None, help="Forcer le type de KV cache")
+    p_rec.add_argument("--total-vram", action="store_true", help="Calculer avec la VRAM totale (apps fermees)")
+    p_rec.add_argument("--free-vram", action="store_true", help="Forcer l'usage de la VRAM libre actuelle")
+    p_rec.add_argument("--total-ram", action="store_true", help="Calculer avec la RAM totale moins reserve OS")
+    p_rec.add_argument("--all", action="store_true", help="Inclure les modeles trop lourds")
+    p_rec.add_argument("--limit", type=int, default=15, help="Nombre max de modeles a afficher")
+    _add_hw_override_args(p_rec)
+    p_rec.add_argument("--json", action="store_true", help="Sortie JSON")
+    p_rec.set_defaults(func=_cmd_recommend)
+
+    # check
+    p_chk = sub.add_parser("check", help="Optimiser un modele precis et generer les commandes")
+    p_chk.add_argument("model", help="ID ou tag du modele (ex: qwen3-4b, llama3.1-8b)")
+    p_chk.add_argument("--ctx", type=int, default=None)
+    p_chk.add_argument("--quant", choices=list(QUANTS.keys()), default=None)
+    p_chk.add_argument("--kv", choices=["f16", "q8_0", "q4_0"], default=None)
+    p_chk.add_argument("--priority", choices=["balanced", "quality", "speed", "context"], default=None)
+    p_chk.add_argument("--engine", choices=["all", "llama.cpp", "ollama", "lmstudio"], default=None)
+    p_chk.add_argument("--total-vram", action="store_true")
+    p_chk.add_argument("--free-vram", action="store_true")
+    p_chk.add_argument("--total-ram", action="store_true")
+    _add_hw_override_args(p_chk)
+    p_chk.add_argument("--json", action="store_true")
+    p_chk.set_defaults(func=_cmd_check)
+
+    # export
+    p_exp = sub.add_parser("export", help="Exporter les scripts prets a lancer (.ps1, .sh, Modelfile, LM Studio)")
+    p_exp.add_argument("model", help="ID ou tag du modele")
+    p_exp.add_argument("--out", default="./laf-export", help="Dossier de sortie (defaut: ./laf-export)")
+    p_exp.add_argument("--engine", choices=["all", "llama.cpp", "ollama", "lmstudio"], default=None)
+    p_exp.add_argument("--ctx", type=int, default=None)
+    p_exp.add_argument("--quant", choices=list(QUANTS.keys()), default=None)
+    p_exp.add_argument("--kv", choices=["f16", "q8_0", "q4_0"], default=None)
+    p_exp.add_argument("--priority", choices=["balanced", "quality", "speed", "context"], default=None)
+    p_exp.add_argument("--total-vram", action="store_true")
+    _add_hw_override_args(p_exp)
+    p_exp.set_defaults(func=_cmd_export)
+
+    # inspect-gguf
+    p_gguf = sub.add_parser("inspect-gguf", help="Lire le header d'un vrai fichier .gguf et l'optimiser")
+    p_gguf.add_argument("path", help="Chemin vers le fichier .gguf")
+    p_gguf.add_argument("--ctx", type=int, default=None)
+    p_gguf.add_argument("--kv", choices=["f16", "q8_0", "q4_0"], default=None)
+    p_gguf.add_argument("--engine", choices=["all", "llama.cpp", "ollama", "lmstudio"], default=None)
+    p_gguf.add_argument("--total-vram", action="store_true")
+    p_gguf.add_argument("--total-ram", action="store_true")
+    _add_hw_override_args(p_gguf)
+    p_gguf.add_argument("--json", action="store_true")
+    p_gguf.set_defaults(func=_cmd_inspect_gguf)
+
+    # compare
+    p_cmp = sub.add_parser("compare", help="Comparer toutes les quantifications/KV d'un modele")
+    p_cmp.add_argument("model", help="ID ou tag du modele")
+    p_cmp.add_argument("--ctx", type=int, default=None)
+    p_cmp.add_argument("--total-vram", action="store_true")
+    _add_hw_override_args(p_cmp)
+    p_cmp.add_argument("--json", action="store_true")
+    p_cmp.set_defaults(func=_cmd_compare)
+
+    # config
+    p_cfg = sub.add_parser("config", help="Afficher ou personnaliser la config par defaut")
+    p_cfg.add_argument("action", nargs="?", choices=["show", "set", "reset", "path"], default="show")
+    p_cfg.add_argument("key", nargs="?", default=None)
+    p_cfg.add_argument("value", nargs="?", default=None)
+    p_cfg.add_argument("--json", action="store_true")
+    p_cfg.set_defaults(func=_cmd_config)
+
+    # add-model / remove-model / models
+    p_add = sub.add_parser("add-model", help="Ajouter un modele personnalise au catalogue")
+    p_add.add_argument("id", nargs="?", default=None, help="ID court (ex: mistral-small-3)")
+    p_add.add_argument("--from-gguf", default=None, help="Importer les specs exactes depuis un .gguf")
+    p_add.add_argument("--name", default=None)
+    p_add.add_argument("--family", default="custom")
+    p_add.add_argument("--params", type=float, default=None, help="Parametres totaux en milliards (B)")
+    p_add.add_argument("--active-params", type=float, default=None, help="Parametres actifs (MoE)")
+    p_add.add_argument("--layers", type=int, default=32)
+    p_add.add_argument("--kv-heads", type=int, default=8)
+    p_add.add_argument("--head-dim", type=int, default=128)
+    p_add.add_argument("--embd", type=int, default=4096)
+    p_add.add_argument("--max-ctx", type=int, default=32768)
+    p_add.add_argument("--quality-rank", type=float, default=75.0)
+    p_add.add_argument("--use-case", default="general", help="Liste separee par virgules (coding,reasoning,general)")
+    p_add.add_argument("--ollama-tag", default=None)
+    p_add.add_argument("--hf-repo", default=None)
+    p_add.set_defaults(func=_cmd_add_model)
+
+    p_rm = sub.add_parser("remove-model", help="Supprimer un modele personnalise")
+    p_rm.add_argument("id")
+    p_rm.set_defaults(func=_cmd_remove_model)
+
+    p_mod = sub.add_parser("models", help="Lister les modeles du catalogue (+ modeles perso)")
+    p_mod.add_argument("--json", action="store_true")
+    p_mod.set_defaults(func=_cmd_models)
+
+    # bench
+    p_b = sub.add_parser("bench", help="Mesurer les performances reelles (llama-bench ou Ollama)")
+    p_b.add_argument("--gguf", default=None, help="Fichier GGUF local pour llama-bench")
+    p_b.add_argument("--ollama", default=None, help="Tag Ollama deja telecharge")
+    p_b.add_argument("--host", default=None, help="URL du serveur Ollama")
+    p_b.add_argument("--prompt-tokens", type=int, default=512)
+    p_b.add_argument("--gen-tokens", type=int, default=128)
+    p_b.add_argument("--calibrate", action="store_true", help="Sauvegarder la calibration pour affiner les futures estimations")
+    p_b.add_argument("--json", action="store_true")
+    p_b.set_defaults(func=_cmd_bench)
+
+    # doctor
+    p_doc = sub.add_parser("doctor", help="Diagnostic complet (PATH, GPU, RAM, disque, moteurs, config)")
+    p_doc.add_argument("--json", action="store_true")
+    p_doc.set_defaults(func=_cmd_doctor)
+
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args_list = list(sys.argv[1:] if argv is None else argv)
+    if not args_list:
+        args_list = ["recommend"]
+    args = parser.parse_args(args_list)
+    try:
+        return int(args.func(args))
+    except (KeyError, FileNotFoundError, ValueError, RuntimeError) as exc:
+        console.print(f"[bold red]Erreur:[/bold red] {exc}")
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

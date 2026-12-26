@@ -1,0 +1,261 @@
+"""Core data models for hardware, LLMs, memory sizing, and engine configs.
+
+All memory quantities use binary GiB (1 GiB = 1024^3 bytes) internally unless
+explicitly suffixed with ``_gb`` (decimal GB = 10^9 bytes) or ``_bytes``.
+"""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass, field
+from typing import Any, Literal
+
+AttentionType = Literal["mha", "gqa", "mqa", "mla"]
+FitTier = Literal["optimal_gpu", "tight_gpu", "hybrid", "cpu_only", "too_large"]
+EngineName = Literal["llama.cpp", "ollama", "lmstudio"]
+KvCacheType = Literal["f16", "q8_0", "q4_0"]
+UseCase = Literal["general", "coding", "reasoning", "vision", "fast", "all"]
+
+
+@dataclass(slots=True)
+class GpuInfo:
+    index: int
+    name: str
+    vendor: str  # nvidia, amd, intel, apple, unknown
+    vram_total_gib: float
+    vram_free_gib: float
+    vram_used_gib: float
+    bandwidth_gbps: float
+    bandwidth_estimated: bool = False
+    compute_capability: str | None = None
+    driver_version: str | None = None
+    pcie_gen: int | None = None
+    pcie_width: int | None = None
+    power_limit_w: float | None = None
+    unified_memory: bool = False
+    has_tensor_cores: bool = False
+    supports_flash_attn: bool = True
+    notes: list[str] = field(default_factory=list)
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(slots=True)
+class CpuInfo:
+    name: str
+    physical_cores: int
+    logical_cores: int
+    avx2: bool = False
+    avx512: bool = False
+    arch: str = "x86_64"
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(slots=True)
+class RamInfo:
+    total_gib: float
+    available_gib: float
+    speed_mt_s: int | None = None
+    channels_estimated: int = 2
+    ddr_generation: str | None = None
+    bandwidth_gbps: float = 35.0
+    bandwidth_estimated: bool = True
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(slots=True)
+class DiskInfo:
+    path: str
+    total_gib: float
+    free_gib: float
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(slots=True)
+class DetectedRuntimes:
+    ollama_path: str | None = None
+    llama_cli_path: str | None = None
+    llama_server_path: str | None = None
+    llama_bench_path: str | None = None
+    lmstudio_path: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(slots=True)
+class HardwareInfo:
+    os_name: str
+    os_version: str
+    cpu: CpuInfo
+    ram: RamInfo
+    gpus: list[GpuInfo]
+    disk: DiskInfo
+    runtimes: DetectedRuntimes = field(default_factory=DetectedRuntimes)
+
+    @property
+    def primary_gpu(self) -> GpuInfo | None:
+        if not self.gpus:
+            return None
+        return max(self.gpus, key=lambda g: g.vram_total_gib)
+
+    @property
+    def total_vram_gib(self) -> float:
+        return sum(g.vram_total_gib for g in self.gpus)
+
+    @property
+    def total_free_vram_gib(self) -> float:
+        return sum(g.vram_free_gib for g in self.gpus)
+
+    def to_dict(self) -> dict[str, Any]:
+        data = asdict(self)
+        data["total_vram_gib"] = round(self.total_vram_gib, 2)
+        data["total_free_vram_gib"] = round(self.total_free_vram_gib, 2)
+        return data
+
+
+@dataclass(slots=True)
+class QuantSpec:
+    name: str
+    bpw: float  # Real average bits per weight (e.g. Q4_K_M ~ 4.89, Q8_0 ~ 8.50)
+    quality_score: float  # 0..1 relative retention vs BF16
+    decode_efficiency: float  # Relative throughput multiplier (IQ quants pay dequant cost)
+    needs_imatrix: bool = False
+    description: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(slots=True)
+class ModelSpec:
+    id: str
+    name: str
+    family: str
+    params_b: float  # Total parameters in billions
+    n_layers: int
+    n_kv_heads: int
+    head_dim: int
+    n_embd: int
+    max_ctx: int
+    use_cases: list[str] = field(default_factory=list)
+    active_params_b: float | None = None  # For MoE; defaults to params_b
+    is_moe: bool = False
+    n_experts: int | None = None
+    n_active_experts: int | None = None
+    attention_type: AttentionType = "gqa"
+    # Multi-Latent Attention (DeepSeek-V3 / R1)
+    kv_lora_rank: int | None = None
+    qk_rope_head_dim: int | None = None
+    # Hybrid sliding-window attention (e.g. Gemma 3: 5 local : 1 global)
+    sliding_window: int | None = None
+    n_global_layers: int | None = None
+    # Metadata for exact engine commands
+    vocab_size: int = 128256
+    ollama_tag: str | None = None
+    hf_gguf_repo: str | None = None
+    lmstudio_search: str | None = None
+    quality_rank: float = 70.0  # 0..100 rough capability benchmark tier
+    recommended_ctx: int = 8192
+    notes: str = ""
+    exact_file_size_gib: float | None = None  # Set when inspecting a real .gguf
+    exact_quant: str | None = None
+
+    @property
+    def eff_active_params_b(self) -> float:
+        return self.active_params_b if self.active_params_b is not None else self.params_b
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(slots=True)
+class MemoryBreakdown:
+    weights_gib: float
+    kv_cache_gib: float
+    compute_buffer_gib: float
+    runtime_overhead_gib: float
+    total_gib: float
+    bytes_per_layer_weights: float
+    bytes_per_layer_kv: float
+    bytes_per_token_kv: float
+    gpu_weights_gib: float
+    gpu_kv_gib: float
+    gpu_total_gib: float
+    ram_weights_gib: float
+    ram_kv_gib: float
+    ram_total_gib: float
+
+    def to_dict(self) -> dict[str, Any]:
+        return {k: round(v, 4) if isinstance(v, float) else v for k, v in asdict(self).items()}
+
+
+@dataclass(slots=True)
+class SpeedEstimate:
+    decode_tps: float
+    decode_tps_low: float
+    decode_tps_high: float
+    prefill_tps: float
+    bottleneck: str  # gpu_bandwidth, ram_bandwidth, pcie_hybrid, compute, disk_swap
+    effective_gpu_bw_gbps: float
+    effective_ram_bw_gbps: float
+
+    def to_dict(self) -> dict[str, Any]:
+        return {k: round(v, 2) if isinstance(v, float) else v for k, v in asdict(self).items()}
+
+
+@dataclass(slots=True)
+class EngineCommand:
+    engine: EngineName
+    command: str
+    extra_config: str | None = None
+    notes: list[str] = field(default_factory=list)
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(slots=True)
+class FitResult:
+    model: ModelSpec
+    quant: QuantSpec
+    ctx_size: int
+    kv_cache_type: KvCacheType
+    flash_attn: bool
+    n_gpu_layers: int
+    total_layers: int
+    fit_tier: FitTier
+    memory: MemoryBreakdown
+    speed: SpeedEstimate
+    vram_budget_gib: float
+    ram_budget_gib: float
+    vram_utilization_pct: float
+    score: float  # 0..100 composite score (fit + quality + speed + context)
+    warnings: list[str] = field(default_factory=list)
+    recommendations: dict[str, EngineCommand] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "model": self.model.to_dict(),
+            "quant": self.quant.to_dict(),
+            "ctx_size": self.ctx_size,
+            "kv_cache_type": self.kv_cache_type,
+            "flash_attn": self.flash_attn,
+            "n_gpu_layers": self.n_gpu_layers,
+            "total_layers": self.total_layers,
+            "fit_tier": self.fit_tier,
+            "memory": self.memory.to_dict(),
+            "speed": self.speed.to_dict(),
+            "vram_budget_gib": round(self.vram_budget_gib, 3),
+            "ram_budget_gib": round(self.ram_budget_gib, 3),
+            "vram_utilization_pct": round(self.vram_utilization_pct, 1),
+            "score": round(self.score, 1),
+            "warnings": self.warnings,
+            "recommendations": {k: v.to_dict() for k, v in self.recommendations.items()},
+        }

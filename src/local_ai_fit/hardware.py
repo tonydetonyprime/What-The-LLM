@@ -1,0 +1,436 @@
+"""Cross-platform hardware scanner (GPU, VRAM, RAM, CPU/AVX, disk, runtimes).
+
+Uses standard-library calls + native CLI tools (nvidia-smi, sysctl, ctypes)
+so there are zero heavy runtime dependencies.
+"""
+
+from __future__ import annotations
+
+import ctypes
+import json
+import os
+import platform
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+from .gpu_db import estimate_ram_bandwidth_gbps, lookup_gpu_specs
+from .models import CpuInfo, DetectedRuntimes, DiskInfo, GpuInfo, HardwareInfo, RamInfo
+
+_MIB_TO_GIB = 1.0 / 1024.0
+_BYTES_TO_GIB = 1.0 / (1024.0 ** 3)
+
+
+def _run_cmd(args: list[str], timeout: float = 6.0) -> str | None:
+    try:
+        res = subprocess.run(
+            args,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        if res.returncode == 0 and res.stdout.strip():
+            return res.stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return None
+
+
+def _parse_float(value: str | None) -> float | None:
+    if not value:
+        return None
+    cleaned = value.strip()
+    if cleaned in {"N/A", "[N/A]", "[Not Supported]", "None", ""}:
+        return None
+    try:
+        return float(cleaned)
+    except ValueError:
+        return None
+
+
+def _parse_int(value: str | None) -> int | None:
+    f = _parse_float(value)
+    return int(f) if f is not None else None
+
+
+def _detect_nvidia_gpus() -> list[GpuInfo]:
+    if not shutil.which("nvidia-smi"):
+        return []
+    query = (
+        "index,name,memory.total,memory.free,memory.used,"
+        "driver_version,compute_cap,power.limit,pcie.link.gen.current,pcie.link.width.current"
+    )
+    out = _run_cmd(["nvidia-smi", f"--query-gpu={query}", "--format=csv,noheader,nounits"])
+    if not out:
+        return []
+
+    gpus: list[GpuInfo] = []
+    for line in out.splitlines():
+        parts = [p.strip() for p in line.split(",")]
+        if len(parts) < 5:
+            continue
+        idx = _parse_int(parts[0]) or 0
+        name = parts[1]
+        mem_total_gib = (_parse_float(parts[2]) or 0.0) * _MIB_TO_GIB
+        mem_free_gib = (_parse_float(parts[3]) or 0.0) * _MIB_TO_GIB
+        mem_used_gib = (_parse_float(parts[4]) or max(0.0, mem_total_gib - mem_free_gib))
+        if len(parts) >= 5 and _parse_float(parts[4]) is not None:
+            mem_used_gib = (_parse_float(parts[4]) or 0.0) * _MIB_TO_GIB
+
+        driver = parts[5] if len(parts) > 5 else None
+        cc = parts[6] if len(parts) > 6 and parts[6] not in {"N/A", "[N/A]"} else None
+        power_w = _parse_float(parts[7]) if len(parts) > 7 else None
+        pcie_gen = _parse_int(parts[8]) if len(parts) > 8 else None
+        pcie_width = _parse_int(parts[9]) if len(parts) > 9 else None
+
+        specs, is_est = lookup_gpu_specs(name, mem_total_gib)
+        notes: list[str] = []
+        if specs.note:
+            notes.append(specs.note)
+
+        # Verify Flash Attention support by compute capability on CUDA
+        supports_fa = specs.supports_flash_attn
+        if cc:
+            try:
+                major, minor = (int(x) for x in cc.split(".")[:2])
+                if major < 7:
+                    supports_fa = False
+                    notes.append(f"Compute cap {cc}: Flash Attention unavailable/slow on Pascal or older")
+                elif (major, minor) == (7, 5) and not specs.has_tensor_cores:
+                    notes.append("GTX 16xx (no Tensor Cores): FP16/KV q8_0 supported; slightly slower prefill")
+            except ValueError:
+                pass
+
+        if pcie_gen is not None and pcie_width is not None and pcie_gen <= 3 and pcie_width <= 8:
+            notes.append(f"Narrow PCIe {pcie_gen}.0 x{pcie_width} link: hybrid offload will incur extra latency")
+
+        gpus.append(
+            GpuInfo(
+                index=idx,
+                name=name,
+                vendor="nvidia",
+                vram_total_gib=round(mem_total_gib, 2),
+                vram_free_gib=round(mem_free_gib, 2),
+                vram_used_gib=round(mem_used_gib, 2),
+                bandwidth_gbps=specs.bandwidth_gbps,
+                bandwidth_estimated=is_est,
+                compute_capability=cc,
+                driver_version=driver,
+                pcie_gen=pcie_gen,
+                pcie_width=pcie_width,
+                power_limit_w=power_w,
+                unified_memory=False,
+                has_tensor_cores=specs.has_tensor_cores,
+                supports_flash_attn=supports_fa,
+                notes=notes,
+            )
+        )
+    return gpus
+
+
+def _detect_apple_gpu(ram_total_gib: float, ram_avail_gib: float) -> list[GpuInfo]:
+    if sys.platform != "darwin":
+        return []
+    chip = _run_cmd(["sysctl", "-n", "machdep.cpu.brand_string"]) or ""
+    if "apple" not in chip.lower():
+        return []
+    # macOS typically allows ~75% of unified memory to be wired by Metal by default.
+    usable_total = round(ram_total_gib * 0.75, 2)
+    usable_free = round(min(usable_total, ram_avail_gib * 0.85), 2)
+    specs, is_est = lookup_gpu_specs(chip, ram_total_gib)
+    return [
+        GpuInfo(
+            index=0,
+            name=chip,
+            vendor="apple",
+            vram_total_gib=usable_total,
+            vram_free_gib=usable_free,
+            vram_used_gib=round(max(0.0, usable_total - usable_free), 2),
+            bandwidth_gbps=specs.bandwidth_gbps,
+            bandwidth_estimated=is_est,
+            unified_memory=True,
+            has_tensor_cores=True,
+            supports_flash_attn=True,
+            notes=["Unified memory: ~75% of total RAM available to Metal GPU by default"],
+        )
+    ]
+
+
+def _detect_windows_fallback_gpus() -> list[GpuInfo]:
+    if sys.platform != "win32":
+        return []
+    ps_cmd = (
+        "Get-CimInstance Win32_VideoController | "
+        "Select-Object Name,AdapterRAM,DriverVersion | ConvertTo-Json -Compress"
+    )
+    out = _run_cmd(["powershell", "-NoProfile", "-Command", ps_cmd], timeout=8.0)
+    if not out:
+        return []
+    try:
+        parsed = json.loads(out)
+        items = parsed if isinstance(parsed, list) else [parsed]
+    except json.JSONDecodeError:
+        return []
+
+    gpus: list[GpuInfo] = []
+    idx = 0
+    for item in items:
+        name = str(item.get("Name") or "").strip()
+        if not name or any(skip in name.lower() for skip in ("virtual", "basic display", "rdp", "parsec")):
+            continue
+        raw_ram = item.get("AdapterRAM") or 0
+        vram_gib = (float(raw_ram) * _BYTES_TO_GIB) if raw_ram else 0.0
+        vendor = (
+            "amd" if any(k in name.lower() for k in ("amd", "radeon")) else
+            "intel" if "intel" in name.lower() else
+            "nvidia" if "nvidia" in name.lower() else "unknown"
+        )
+        specs, is_est = lookup_gpu_specs(name, vram_gib)
+        notes = [specs.note] if specs.note else []
+        if vram_gib >= 3.9 and vendor in ("amd", "intel"):
+            notes.append("Note: Windows WMI caps AdapterRAM at 4 GiB for some GPUs; verify actual VRAM")
+        gpus.append(
+            GpuInfo(
+                index=idx,
+                name=name,
+                vendor=vendor,
+                vram_total_gib=round(vram_gib, 2),
+                vram_free_gib=round(max(0.0, vram_gib * 0.85), 2),
+                vram_used_gib=round(vram_gib * 0.15, 2),
+                bandwidth_gbps=specs.bandwidth_gbps,
+                bandwidth_estimated=is_est,
+                driver_version=item.get("DriverVersion"),
+                has_tensor_cores=specs.has_tensor_cores,
+                supports_flash_attn=specs.supports_flash_attn,
+                notes=notes,
+            )
+        )
+        idx += 1
+    return gpus
+
+
+def _detect_ram() -> RamInfo:
+    total_gib = 16.0
+    avail_gib = 8.0
+    speed_mt_s: int | None = None
+    channels = 2
+    ddr_gen: str | None = None
+
+    if sys.platform == "win32":
+        class MEMORYSTATUSEX(ctypes.Structure):
+            _fields_ = [
+                ("dwLength", ctypes.c_ulong),
+                ("dwMemoryLoad", ctypes.c_ulong),
+                ("ullTotalPhys", ctypes.c_ulonglong),
+                ("ullAvailPhys", ctypes.c_ulonglong),
+                ("ullTotalPageFile", ctypes.c_ulonglong),
+                ("ullAvailPageFile", ctypes.c_ulonglong),
+                ("ullTotalVirtual", ctypes.c_ulonglong),
+                ("ullAvailVirtual", ctypes.c_ulonglong),
+                ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+            ]
+
+        mem = MEMORYSTATUSEX()
+        mem.dwLength = ctypes.sizeof(MEMORYSTATUSEX)
+        if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(mem)):
+            total_gib = mem.ullTotalPhys * _BYTES_TO_GIB
+            avail_gib = mem.ullAvailPhys * _BYTES_TO_GIB
+
+        ps_cmd = (
+            "Get-CimInstance Win32_PhysicalMemory | "
+            "Select-Object Speed,ConfiguredClockSpeed,SMBIOSMemoryType | ConvertTo-Json -Compress"
+        )
+        out = _run_cmd(["powershell", "-NoProfile", "-Command", ps_cmd], timeout=8.0)
+        if out:
+            try:
+                parsed = json.loads(out)
+                sticks = parsed if isinstance(parsed, list) else [parsed]
+                speeds = [
+                    int(s.get("ConfiguredClockSpeed") or s.get("Speed") or 0)
+                    for s in sticks
+                    if (s.get("ConfiguredClockSpeed") or s.get("Speed"))
+                ]
+                if speeds:
+                    speed_mt_s = max(speeds)
+                # Consumer boards are typically dual-channel; 4+ sticks still 2ch on desktop
+                if len(sticks) == 1:
+                    channels = 1
+                elif len(sticks) >= 8:
+                    channels = 4
+                else:
+                    channels = 2
+                mem_types = {int(s.get("SMBIOSMemoryType") or 0) for s in sticks}
+                if 34 in mem_types:
+                    ddr_gen = "DDR5"
+                elif 26 in mem_types:
+                    ddr_gen = "DDR4"
+                elif 24 in mem_types:
+                    ddr_gen = "DDR3"
+            except (json.JSONDecodeError, ValueError, TypeError):
+                pass
+    elif Path("/proc/meminfo").exists():
+        info: dict[str, int] = {}
+        for line in Path("/proc/meminfo").read_text(encoding="utf-8", errors="ignore").splitlines():
+            if ":" in line:
+                key, rest = line.split(":", 1)
+                tok = rest.strip().split()
+                if tok and tok[0].isdigit():
+                    info[key.strip()] = int(tok[0])
+        if "MemTotal" in info:
+            total_gib = info["MemTotal"] / (1024.0 ** 2)
+        if "MemAvailable" in info:
+            avail_gib = info["MemAvailable"] / (1024.0 ** 2)
+        elif "MemFree" in info:
+            avail_gib = info["MemFree"] / (1024.0 ** 2)
+    elif sys.platform == "darwin":
+        raw_total = _run_cmd(["sysctl", "-n", "hw.memsize"])
+        if raw_total and raw_total.isdigit():
+            total_gib = int(raw_total) * _BYTES_TO_GIB
+        vm_stat = _run_cmd(["vm_stat"])
+        if vm_stat:
+            page_size = 16384
+            free_pages = 0
+            for line in vm_stat.splitlines():
+                if "page size of" in line:
+                    digits = "".join(ch for ch in line if ch.isdigit())
+                    if digits:
+                        page_size = int(digits)
+                if line.startswith(("Pages free:", "Pages inactive:", "Pages speculative:")):
+                    val = line.split(":")[1].strip().rstrip(".")
+                    if val.isdigit():
+                        free_pages += int(val)
+            avail_gib = (free_pages * page_size) * _BYTES_TO_GIB
+
+    bw_gbps, bw_est = estimate_ram_bandwidth_gbps(speed_mt_s, channels)
+    return RamInfo(
+        total_gib=round(total_gib, 2),
+        available_gib=round(avail_gib, 2),
+        speed_mt_s=speed_mt_s,
+        channels_estimated=channels,
+        ddr_generation=ddr_gen,
+        bandwidth_gbps=bw_gbps,
+        bandwidth_estimated=bw_est,
+    )
+
+
+def _detect_cpu() -> CpuInfo:
+    logical = os.cpu_count() or 1
+    physical = max(1, logical // 2)
+    name = platform.processor() or "Unknown CPU"
+    arch = platform.machine() or "x86_64"
+    avx2 = False
+    avx512 = False
+
+    if sys.platform == "win32":
+        ps_cmd = (
+            "Get-CimInstance Win32_Processor | "
+            "Select-Object -First 1 Name,NumberOfCores,NumberOfLogicalProcessors | ConvertTo-Json -Compress"
+        )
+        out = _run_cmd(["powershell", "-NoProfile", "-Command", ps_cmd], timeout=8.0)
+        if out:
+            try:
+                data = json.loads(out)
+                if data.get("Name"):
+                    name = str(data["Name"]).strip()
+                if data.get("NumberOfCores"):
+                    physical = int(data["NumberOfCores"])
+                if data.get("NumberOfLogicalProcessors"):
+                    logical = int(data["NumberOfLogicalProcessors"])
+            except (json.JSONDecodeError, ValueError, TypeError):
+                pass
+        # Probe AVX2/AVX-512 via kernel32 IsProcessorFeaturePresent
+        try:
+            k32 = ctypes.windll.kernel32
+            # PF_AVX2_INSTRUCTIONS_AVAILABLE = 40, PF_AVX512F_INSTRUCTIONS_AVAILABLE = 41
+            avx2 = bool(k32.IsProcessorFeaturePresent(40))
+            avx512 = bool(k32.IsProcessorFeaturePresent(41))
+        except Exception:
+            avx2 = "x86" in arch.lower() or "amd64" in arch.lower()
+    elif Path("/proc/cpuinfo").exists():
+        text = Path("/proc/cpuinfo").read_text(encoding="utf-8", errors="ignore")
+        core_ids: set[tuple[str, str]] = set()
+        phys_id = "0"
+        for line in text.splitlines():
+            if line.startswith("model name") and ":" in line:
+                name = line.split(":", 1)[1].strip()
+            elif line.startswith("physical id") and ":" in line:
+                phys_id = line.split(":", 1)[1].strip()
+            elif line.startswith("core id") and ":" in line:
+                core_ids.add((phys_id, line.split(":", 1)[1].strip()))
+            elif line.startswith("flags") and ":" in line:
+                flags = line.split(":", 1)[1].split()
+                avx2 = "avx2" in flags
+                avx512 = any(f.startswith("avx512") for f in flags)
+        if core_ids:
+            physical = len(core_ids)
+    elif sys.platform == "darwin":
+        brand = _run_cmd(["sysctl", "-n", "machdep.cpu.brand_string"])
+        if brand:
+            name = brand
+        phys = _run_cmd(["sysctl", "-n", "hw.physicalcpu"])
+        if phys and phys.isdigit():
+            physical = int(phys)
+        feats = (_run_cmd(["sysctl", "-n", "machdep.cpu.leaf7_features"]) or "").lower()
+        avx2 = "avx2" in feats
+        avx512 = "avx512" in feats
+
+    return CpuInfo(
+        name=name,
+        physical_cores=physical,
+        logical_cores=logical,
+        avx2=avx2,
+        avx512=avx512,
+        arch=arch,
+    )
+
+
+def _detect_disk(path: str | None = None) -> DiskInfo:
+    target = path or (str(Path.home().anchor) if sys.platform == "win32" else str(Path.home()))
+    try:
+        usage = shutil.disk_usage(target)
+        return DiskInfo(
+            path=target,
+            total_gib=round(usage.total * _BYTES_TO_GIB, 2),
+            free_gib=round(usage.free * _BYTES_TO_GIB, 2),
+        )
+    except OSError:
+        return DiskInfo(path=target, total_gib=0.0, free_gib=0.0)
+
+
+def _detect_runtimes() -> DetectedRuntimes:
+    lmstudio = shutil.which("lms")
+    if not lmstudio and sys.platform == "win32":
+        candidate = Path.home() / ".lmstudio" / "bin" / "lms.exe"
+        if candidate.exists():
+            lmstudio = str(candidate)
+    return DetectedRuntimes(
+        ollama_path=shutil.which("ollama"),
+        llama_cli_path=shutil.which("llama-cli"),
+        llama_server_path=shutil.which("llama-server"),
+        llama_bench_path=shutil.which("llama-bench"),
+        lmstudio_path=lmstudio,
+    )
+
+
+def detect_hardware(disk_path: str | None = None) -> HardwareInfo:
+    """Scan local CPU, RAM, GPUs, disk space, and installed LLM runtimes."""
+    ram = _detect_ram()
+    cpu = _detect_cpu()
+    gpus = _detect_nvidia_gpus()
+    if not gpus:
+        gpus = _detect_apple_gpu(ram.total_gib, ram.available_gib)
+    if not gpus:
+        gpus = _detect_windows_fallback_gpus()
+
+    return HardwareInfo(
+        os_name=platform.system(),
+        os_version=platform.release(),
+        cpu=cpu,
+        ram=ram,
+        gpus=gpus,
+        disk=_detect_disk(disk_path),
+        runtimes=_detect_runtimes(),
+    )
