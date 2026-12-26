@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 540" width="1200" height="540" role="img" aria-label="What The LLM Web Dashboard Preview">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0D1117"/>
+      <stop offset="100%" stop-color="#151322"/>
+    </linearGradient>
+    <linearGradient id="pinkBar" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#FF7FA8"/>
+      <stop offset="100%" stop-color="#A78BFA"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="540" rx="18" fill="url(#bg)" stroke="#2A3245" stroke-width="2"/>
+  <!-- Window dots -->
+  <circle cx="28" cy="26" r="6" fill="#FF5F56"/><circle cx="48" cy="26" r="6" fill="#FFBD2E"/><circle cx="68" cy="26" r="6" fill="#27C93F"/>
+  <rect x="380" y="14" width="440" height="24" rx="8" fill="#090C10" stroke="#2A3245"/>
+  <text x="600" y="30" text-anchor="middle" font-family="Consolas, monospace" font-size="12" fill="#93A0B8">http://127.0.0.1:8765 — What The LLM v1.0</text>
+  <line x1="0" y1="50" x2="1200" y2="50" stroke="#2A3245"/>
+
+  <!-- Header -->
+  <text x="32" y="88" font-family="Segoe UI, sans-serif" font-size="24" font-weight="800" fill="#FFFFFF">What The <tspan fill="#FFAEC9">LLM</tspan></text>
+  <rect x="920" y="66" width="145" height="28" rx="14" fill="#FF7FA8" fill-opacity="0.14" stroke="#FF7FA8" stroke-opacity="0.5"/>
+  <text x="992" y="84" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" font-weight="700" fill="#FFAEC9">Sync Hugging Face</text>
+  <rect x="1078" y="66" width="90" height="28" rx="14" fill="#161B26" stroke="#2A3245"/>
+  <text x="1123" y="84" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" fill="#93A0B8">Export JSON</text>
+
+  <!-- 4 HW cards -->
+  <g transform="translate(32 108)">
+    <rect width="270" height="72" rx="12" fill="#161B26" stroke="#2A3245"/>
+    <text x="16" y="22" font-family="Segoe UI, sans-serif" font-size="10" fill="#93A0B8">GPU &amp; VRAM</text>
+    <text x="16" y="42" font-family="Segoe UI, sans-serif" font-size="14" font-weight="700" fill="#FFF">NVIDIA GeForce GTX 1660</text>
+    <rect x="16" y="54" width="238" height="6" rx="3" fill="#090C10"/><rect x="16" y="54" width="100" height="6" rx="3" fill="url(#pinkBar)"/>
+  </g>
+  <g transform="translate(318 108)">
+    <rect width="270" height="72" rx="12" fill="#161B26" stroke="#2A3245"/>
+    <text x="16" y="22" font-family="Segoe UI, sans-serif" font-size="10" fill="#93A0B8">SYSTEM RAM</text>
+    <text x="16" y="42" font-family="Segoe UI, sans-serif" font-size="14" font-weight="700" fill="#FFF">31.9 GiB DDR4</text>
+    <rect x="16" y="54" width="238" height="6" rx="3" fill="#090C10"/><rect x="16" y="54" width="128" height="6" rx="3" fill="#38BDF8"/>
+  </g>
+  <g transform="translate(604 108)">
+    <rect width="270" height="72" rx="12" fill="#161B26" stroke="#2A3245"/>
+    <text x="16" y="22" font-family="Segoe UI, sans-serif" font-size="10" fill="#93A0B8">CPU &amp; SIMD</text>
+    <text x="16" y="42" font-family="Segoe UI, sans-serif" font-size="14" font-weight="700" fill="#FFF">Ryzen 7 5700X • AVX2</text>
+    <text x="16" y="60" font-family="Segoe UI, sans-serif" font-size="11" fill="#93A0B8">8 phys. cores / 16 threads</text>
+  </g>
+  <g transform="translate(890 108)">
+    <rect width="278" height="72" rx="12" fill="#161B26" stroke="#2A3245"/>
+    <text x="16" y="22" font-family="Segoe UI, sans-serif" font-size="10" fill="#93A0B8">DETECTED APPS</text>
+    <text x="16" y="42" font-family="Segoe UI, sans-serif" font-size="14" font-weight="700" fill="#86EFAC">LM Studio • Atomic Chat</text>
+    <text x="16" y="60" font-family="Segoe UI, sans-serif" font-size="11" fill="#93A0B8">Unsloth Studio • Herdr</text>
+  </g>
+
+  <!-- Sidebar -->
+  <rect x="32" y="198" width="248" height="314" rx="14" fill="#161B26" stroke="#2A3245"/>
+  <text x="50" y="226" font-family="Segoe UI, sans-serif" font-size="12" font-weight="700" fill="#FFAEC9">PARAMETERS &amp; SIMULATOR</text>
+  <rect x="50" y="242" width="212" height="30" rx="8" fill="#090C10" stroke="#2A3245"/><text x="62" y="261" font-family="Segoe UI, sans-serif" font-size="12" fill="#E6EDF3">Real PC / RTX 3090 / M4 Pro</text>
+  <rect x="50" y="284" width="212" height="30" rx="8" fill="#090C10" stroke="#2A3245"/><text x="62" y="303" font-family="Segoe UI, sans-serif" font-size="12" fill="#E6EDF3">Use Case: Coding • Balanced</text>
+  <rect x="50" y="326" width="212" height="30" rx="8" fill="#090C10" stroke="#2A3245"/><text x="62" y="345" font-family="Segoe UI, sans-serif" font-size="12" fill="#E6EDF3">Context: Auto • KV: q8_0</text>
+  <rect x="50" y="368" width="212" height="30" rx="8" fill="#090C10" stroke="#2A3245"/><text x="62" y="387" font-family="Segoe UI, sans-serif" font-size="12" fill="#E6EDF3">Engine: llama.cpp / Ollama / LMS</text>
+  <rect x="50" y="410" width="212" height="30" rx="8" fill="#090C10" stroke="#2A3245"/><text x="62" y="429" font-family="Segoe UI, sans-serif" font-size="12" fill="#E6EDF3">Harness: OpenCode / Aider / Cline</text>
+  <rect x="50" y="458" width="212" height="36" rx="10" fill="url(#pinkBar)"/>
+  <text x="156" y="481" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13" font-weight="800" fill="#0D1117">Recalculate</text>
+
+  <!-- Main: Research bar -->
+  <rect x="300" y="198" width="868" height="44" rx="12" fill="#161B26" stroke="#FF7FA8" stroke-opacity="0.45"/>
+  <text x="318" y="225" font-family="Segoe UI, sans-serif" font-size="13" fill="#93A0B8">Research any model (e.g. gemma 4 12b, qwen4, gpt-oss-20b, deepseek r1)...</text>
+  <rect x="1024" y="206" width="134" height="28" rx="8" fill="#FF7FA8" fill-opacity="0.22" stroke="#FF7FA8" stroke-opacity="0.55"/>
+  <text x="1091" y="224" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" font-weight="700" fill="#FFF">Check Fit</text>
+
+  <!-- 3 Proposal Cards -->
+  <g transform="translate(300 256)">
+    <rect width="278" height="106" rx="14" fill="#1D1B29" stroke="#FF7FA8"/>
+    <text x="16" y="24" font-family="Segoe UI, sans-serif" font-size="10" font-weight="700" fill="#FFAEC9">BEST OVERALL • 100% GPU</text>
+    <text x="16" y="50" font-family="Segoe UI, sans-serif" font-size="18" font-weight="800" fill="#FFF">Qwen3.5 4B</text>
+    <text x="16" y="70" font-family="Segoe UI, sans-serif" font-size="12" fill="#93A0B8">Q4_K_M • 16k ctx • KV q8_0</text>
+    <text x="16" y="92" font-family="Consolas, monospace" font-size="13" font-weight="700" fill="#86EFAC">40.6 tok/s   •   4.4G VRAM</text>
+  </g>
+  <g transform="translate(595 256)">
+    <rect width="278" height="106" rx="14" fill="#161B26" stroke="#2A3245"/>
+    <text x="16" y="24" font-family="Segoe UI, sans-serif" font-size="10" font-weight="700" fill="#7DD3FC">FASTEST • 100% GPU</text>
+    <text x="16" y="50" font-family="Segoe UI, sans-serif" font-size="18" font-weight="800" fill="#FFF">Nemotron Dory 2.0 4B</text>
+    <text x="16" y="70" font-family="Segoe UI, sans-serif" font-size="12" fill="#93A0B8">Q4_K_M • 16k ctx • KV q8_0</text>
+    <text x="16" y="92" font-family="Consolas, monospace" font-size="13" font-weight="700" fill="#86EFAC">41.7 tok/s   •   3.7G VRAM</text>
+  </g>
+  <g transform="translate(890 256)">
+    <rect width="278" height="106" rx="14" fill="#161B26" stroke="#2A3245"/>
+    <text x="16" y="24" font-family="Segoe UI, sans-serif" font-size="10" font-weight="700" fill="#FDE68A">MULTIMODAL • 100% GPU</text>
+    <text x="16" y="50" font-family="Segoe UI, sans-serif" font-size="18" font-weight="800" fill="#FFF">Gemma 4 E2B</text>
+    <text x="16" y="70" font-family="Segoe UI, sans-serif" font-size="12" fill="#93A0B8">Q4_K_M • 16k ctx • +MMProj</text>
+    <text x="16" y="92" font-family="Consolas, monospace" font-size="13" font-weight="700" fill="#86EFAC">39.8 tok/s   •   4.3G VRAM</text>
+  </g>
+
+  <!-- Detail panel with stacked VRAM bar -->
+  <rect x="300" y="378" width="868" height="134" rx="14" fill="#161B26" stroke="#2A3245"/>
+  <text x="318" y="404" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#FFAEC9">VRAM ALLOCATION  (Weights • KV Cache • MMProj • Compute • Overhead • Free)</text>
+  <rect x="318" y="416" width="832" height="22" rx="8" fill="#0A0E14"/>
+  <rect x="318" y="416" width="380" height="22" rx="8" fill="#FF7FA8"/>
+  <rect x="698" y="416" width="90" height="22" fill="#38BDF8"/>
+  <rect x="788" y="416" width="70" height="22" fill="#F472B6"/>
+  <rect x="858" y="416" width="44" height="22" fill="#A78BFA"/>
+  <rect x="902" y="416" width="60" height="22" fill="#F59E0B"/>
+  <rect x="962" y="416" width="188" height="22" rx="8" fill="#22C55E" fill-opacity="0.28"/>
+  <rect x="318" y="454" width="832" height="44" rx="10" fill="#090C10" stroke="#2A3245"/>
+  <text x="334" y="481" font-family="Consolas, monospace" font-size="13" fill="#7EE787">llama-server -hf unsloth/Qwen3.5-4B-GGUF:Q4_K_M -ngl 99 -c 16384 -t 8 -fa on --cache-type-k q8_0 --temp 0.7</text>
+</svg>

@@ -169,6 +169,8 @@ class ModelSpec:
     hf_gguf_repo: str | None = None
     lmstudio_search: str | None = None
     quality_rank: float = 70.0  # 0..100 rough capability benchmark tier
+    score_source: str = "benchmark"  # benchmark | estimated
+    mmproj_gib: float = 0.0  # Extra VRAM for vision/audio encoder projector when active
     recommended_ctx: int = 8192
     release_date: str | None = None  # YYYY-MM
     source: str = "builtin"  # builtin | hf_live | custom
@@ -201,6 +203,7 @@ class MemoryBreakdown:
     ram_weights_gib: float
     ram_kv_gib: float
     ram_total_gib: float
+    mmproj_gib: float = 0.0
 
     def to_dict(self) -> dict[str, Any]:
         return {k: round(v, 4) if isinstance(v, float) else v for k, v in asdict(self).items()}

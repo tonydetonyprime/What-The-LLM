@@ -359,3 +359,39 @@ def test_registry_auto_sync_offline_safe(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.setattr(hf_sync, "get_hf_cache_path", lambda: tmp_path / "hf_cache.json")
     assert hf_sync.maybe_auto_sync(True, 24, "http://127.0.0.1:9/nonexistent.json") is False
     assert config.UserConfig().auto_sync_hf is True
+
+
+def test_mmproj_vision_and_multigpu_split() -> None:
+    # Multimodal vision model accounts for mmproj encoder VRAM when include_vision=True
+    gemma = get_model("gemma4-e2b")
+    hw = _make_hw(vram_total=8.0, vram_free=7.5)
+    f_vis = estimate_fit(hw, gemma, get_quant("Q4_K_M"), ctx_size=8192, include_vision=True)
+    f_txt = estimate_fit(hw, gemma, get_quant("Q4_K_M"), ctx_size=8192, include_vision=False)
+    assert f_vis.memory.mmproj_gib > 0.4
+    assert f_txt.memory.mmproj_gib == 0.0
+    assert f_vis.memory.total_gib > f_txt.memory.total_gib
+
+    # Asymmetric multi-GPU emits --tensor-split and harmonic-weighted BW warning
+    hw2 = _make_hw(vram_total=12.0, vram_free=11.0, bw_gbps=360.0)
+    hw2.gpus.append(GpuInfo(1, "RTX 3090", "nvidia", 24.0, 23.0, 1.0, 936.0, has_tensor_cores=True))
+    fit2 = optimize_for_model(hw2, get_model("qwen3.5-27b"), ctx_size=8192, use_total_vram=True)
+    assert "--tensor-split" in fit2.recommendations["llama.cpp"].command
+    assert any("Multi-GPU" in w for w in fit2.warnings)
+
+
+def test_launcher_media_and_benchmarks_db() -> None:
+    from local_ai_fit.benchmarks_db import lookup_benchmark_score
+    from local_ai_fit.launcher import build_launch_plan
+    from local_ai_fit.media import analyze_media_models
+
+    score, src = lookup_benchmark_score("unsloth/Qwen4-35B-A3B-GGUF")
+    assert score is not None and src == "benchmark"
+    _, est_src = lookup_benchmark_score("unknown/brand-new-xyz-7b")
+    assert est_src == "estimated"
+
+    hw = _make_hw(vram_total=6.0, vram_free=5.5)
+    media = analyze_media_models(hw, category="image", use_total_vram=True)
+    assert len(media) >= 4
+    fit = optimize_for_model(hw, get_model("qwen3.5-4b"), ctx_size=8192, use_total_vram=True)
+    plan = build_launch_plan(hw, fit, preferred_engine="ollama")
+    assert "ollama run" in plan.command

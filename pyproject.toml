@@ -3,14 +3,26 @@ requires = ["hatchling>=1.25.0"]
 build-backend = "hatchling.build"
 
 [project]
-name = "local-ai-fit"
-version = "0.7.0"
-description = "What The LLM — physics-based local LLM hardware analyzer, interactive Web UI, VRAM/KV-cache calculator, AI harness recommender, and optimizer CLI."
+name = "what-the-llm"
+version = "1.0.0"
+description = "What The LLM — physics-based local LLM & media AI hardware analyzer, interactive Web UI, AI harness/app recommender, daily multi-source registry, and optimizer CLI."
 readme = "README.md"
 requires-python = ">=3.10"
-license = { text = "MIT" }
-authors = [{ name = "local-ai-fit contributors" }]
-keywords = ["llm", "local-ai", "ollama", "llama-cpp", "lm-studio", "gguf", "vram", "quantization"]
+license = { file = "LICENSE" }
+authors = [{ name = "tonydetonyprime" }]
+keywords = ["llm", "local-ai", "ollama", "llama-cpp", "lm-studio", "atomic-chat", "gguf", "vram", "quantization", "ai-harness"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
 dependencies = [
     "rich>=13.7.0",
 ]

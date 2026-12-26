@@ -182,6 +182,7 @@ def estimate_fit(
     vram_reserve_gib: float = 0.0,
     ram_reserve_gib: float = _RAM_OS_RESERVE_GIB,
     calibration_factor: float = 1.0,
+    include_vision: bool = True,
 ) -> FitResult:
     """Compute exact VRAM/RAM split, max GPU layers, fit tier, and speed estimate."""
     gpu = hw.primary_gpu
@@ -199,6 +200,11 @@ def estimate_fit(
         kv_cache_type = "f16"
 
     weights_bytes = compute_weights_bytes(model, quant)
+    mmproj_gib = model.mmproj_gib if (include_vision and model.mmproj_gib > 0) else 0.0
+    if include_vision and mmproj_gib == 0.0 and "vision" in model.use_cases:
+        # Sensible conservative estimate for multimodal vision projector (mmproj)
+        mmproj_gib = 0.65 if model.params_b < 10 else 0.95
+    mmproj_bytes = mmproj_gib * _BYTES_PER_GIB
     kv_bytes, bytes_per_token_kv = compute_kv_bytes(model, target_ctx, kv_cache_type, n_parallel)
     compute_bytes = compute_activation_buffer_bytes(model, target_ctx, use_fa, n_ubatch)
 
@@ -221,7 +227,7 @@ def estimate_fit(
     gpu_budget_bytes = vram_budget_gib * _BYTES_PER_GIB
     usable_for_model_bytes = max(
         0.0,
-        (gpu_budget_bytes - gpu_base_overhead_bytes - compute_bytes) / (1.0 + _GPU_FRAGMENTATION_RATIO),
+        (gpu_budget_bytes - gpu_base_overhead_bytes - compute_bytes - mmproj_bytes) / (1.0 + _GPU_FRAGMENTATION_RATIO),
     )
 
     # Layer-by-layer placement: reserve output/embed layer on GPU when doing full offload
@@ -256,9 +262,9 @@ def estimate_fit(
         ram_kv_bytes = kv_bytes
         gpu_overhead_bytes = 0.0
 
-    gpu_total_bytes = (gpu_w_bytes + gpu_kv_bytes + compute_bytes + gpu_overhead_bytes) if n_gpu_layers > 0 else 0.0
-    ram_total_bytes = ram_w_bytes + ram_kv_bytes + (compute_bytes if n_gpu_layers == 0 else 0.0)
-    total_bytes = weights_bytes + kv_bytes + compute_bytes + gpu_overhead_bytes
+    gpu_total_bytes = (gpu_w_bytes + gpu_kv_bytes + compute_bytes + gpu_overhead_bytes + mmproj_bytes) if n_gpu_layers > 0 else 0.0
+    ram_total_bytes = ram_w_bytes + ram_kv_bytes + ((compute_bytes + mmproj_bytes) if n_gpu_layers == 0 else 0.0)
+    total_bytes = weights_bytes + kv_bytes + compute_bytes + gpu_overhead_bytes + mmproj_bytes
 
     memory = MemoryBreakdown(
         weights_gib=weights_bytes / _BYTES_PER_GIB,
@@ -275,6 +281,7 @@ def estimate_fit(
         ram_weights_gib=ram_w_bytes / _BYTES_PER_GIB,
         ram_kv_gib=ram_kv_bytes / _BYTES_PER_GIB,
         ram_total_gib=ram_total_bytes / _BYTES_PER_GIB,
+        mmproj_gib=mmproj_gib,
     )
 
     vram_util_pct = (memory.gpu_total_gib / vram_budget_gib * 100.0) if vram_budget_gib > 0 else 0.0
@@ -328,7 +335,18 @@ def estimate_fit(
     # Assume average context fill during a real chat session is ~50% of max ctx (capped for realism).
     avg_kv_read_bytes = min(kv_bytes, kv_bytes * 0.5)
 
-    eff_gpu_bw_gbps = (gpu.bandwidth_gbps * _estimate_gpu_efficiency(gpu, quant, kv_cache_type)) if gpu else 0.0
+    # Asymmetric multi-GPU: harmonic-weighted effective bandwidth across GPUs proportional to VRAM share
+    if len(hw.gpus) > 1:
+        total_v = sum(max(0.1, g.vram_total_gib) for g in hw.gpus)
+        inv_sum = sum((max(0.1, g.vram_total_gib) / total_v) / max(1.0, g.bandwidth_gbps) for g in hw.gpus)
+        combined_bw = 1.0 / max(1e-6, inv_sum)
+        # Small inter-GPU PCIe/NVLink sync factor
+        eff_gpu_bw_gbps = combined_bw * _estimate_gpu_efficiency(gpu, quant, kv_cache_type) * 0.90
+        warnings.append(
+            f"Multi-GPU ({len(hw.gpus)} GPUs): asymmetric VRAM-weighted BW ~{combined_bw:.0f} GB/s"
+        )
+    else:
+        eff_gpu_bw_gbps = (gpu.bandwidth_gbps * _estimate_gpu_efficiency(gpu, quant, kv_cache_type)) if gpu else 0.0
     eff_ram_bw_gbps = hw.ram.bandwidth_gbps * _estimate_ram_efficiency(hw, quant)
 
     active_gpu_gb = ((gpu_w_bytes * active_ratio) + (avg_kv_read_bytes * gpu_frac)) / _BYTES_PER_GB

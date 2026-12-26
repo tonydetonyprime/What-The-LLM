@@ -22,6 +22,7 @@ from urllib.parse import parse_qs, urlparse
 from .apps import recommend_apps
 from .config import load_config
 from .harness import recommend_harnesses
+from .media import analyze_media_models
 from .hf_sync import (
     get_hf_cache_status,
     maybe_auto_sync,
@@ -502,6 +503,27 @@ def _render_html(logo_svg: str) -> str:
         <h2>Recommended Launcher Apps &amp; Orchestrators <span class="muted">matched to your hardware</span></h2>
         <div class="proposals" id="appsBox" style="margin-bottom:0"></div>
       </div>
+
+      <div class="panel section-gap">
+        <h2>Side-by-Side Compare &amp; Media AI (Image / Video / Audio / Embeddings)</h2>
+        <div class="two-col">
+          <div>
+            <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap">
+              <input id="vsA" type="text" value="qwen3.5-4b" style="flex:1;min-width:110px;background:#0c1018;color:var(--text);border:1px solid var(--border);border-radius:8px;padding:7px 9px"/>
+              <span class="muted" style="align-self:center">vs</span>
+              <input id="vsB" type="text" value="gemma4-e2b" style="flex:1;min-width:110px;background:#0c1018;color:var(--text);border:1px solid var(--border);border-radius:8px;padding:7px 9px"/>
+              <button class="btn ghost" onclick="runVs()">Compare</button>
+            </div>
+            <div id="vsBox" class="muted">Click Compare to pit any two models side by side.</div>
+          </div>
+          <div style="overflow-x:auto;max-height:260px">
+            <table>
+              <thead><tr><th>Media Model</th><th>Type</th><th class="num">VRAM</th><th>Status</th><th>Speed</th></tr></thead>
+              <tbody id="mediaRows"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
     </main>
   </div>
 </div>
@@ -583,6 +605,38 @@ async function refresh() {{
     : (state.data.proposals[0]?.fit || state.data.recommendations[0]);
   if (next) selectFit(next);
   refreshApps();
+  refreshMedia();
+}}
+
+async function refreshMedia() {{
+  const p = buildParams();
+  const res = await fetch('/api/media?' + p.toString());
+  const d = await res.json();
+  const el = document.getElementById('mediaRows');
+  if (!el) return;
+  el.innerHTML = (d.media || []).map(r => {{
+    const [lbl, cls] = TIER_LABEL[r.fit_tier] || [r.fit_tier, ''];
+    return `<tr><td><b>${{r.model.name}}</b><br><span class="muted">${{r.model.recommended_tool}}</span></td><td>${{r.model.category}}</td><td class="num">${{r.model.vram_required_gib.toFixed(1)}}G</td><td><span class="pill ${{cls}}">${{lbl}}</span></td><td class="muted">${{r.estimated_speed}}</td></tr>`;
+  }}).join('');
+}}
+
+async function runVs() {{
+  const p = buildParams();
+  p.set('a', document.getElementById('vsA').value.trim());
+  p.set('b', document.getElementById('vsB').value.trim());
+  const box = document.getElementById('vsBox');
+  box.textContent = 'Comparing...';
+  const res = await fetch('/api/vs?' + p.toString());
+  const d = await res.json();
+  if (d.error) {{ box.textContent = 'Error: ' + d.error; return; }}
+  const a = d.model_a, b = d.model_b;
+  box.innerHTML = `<table><thead><tr><th>Metric</th><th class="num">${{a.model.name}}</th><th class="num">${{b.model.name}}</th></tr></thead><tbody>
+    <tr><td>Quant</td><td class="num">${{a.quant.name}}</td><td class="num">${{b.quant.name}}</td></tr>
+    <tr><td>GPU / VRAM</td><td class="num">${{a.n_gpu_layers}}/${{a.total_layers}} • ${{a.memory.gpu_total_gib.toFixed(1)}}G</td><td class="num">${{b.n_gpu_layers}}/${{b.total_layers}} • ${{b.memory.gpu_total_gib.toFixed(1)}}G</td></tr>
+    <tr><td>Decode Speed</td><td class="num"><b>${{a.speed.decode_tps.toFixed(1)}} t/s</b></td><td class="num"><b>${{b.speed.decode_tps.toFixed(1)}} t/s</b></td></tr>
+    <tr><td>Temp / MaxGPU Ctx</td><td class="num">${{a.sampling?.temperature ?? '—'}} / ${{Math.round((a.max_gpu_ctx||0)/1024)}}k</td><td class="num">${{b.sampling?.temperature ?? '—'}} / ${{Math.round((b.max_gpu_ctx||0)/1024)}}k</td></tr>
+    <tr><td>Score</td><td class="num"><b>${{a.score.toFixed(0)}}</b></td><td class="num"><b>${{b.score.toFixed(0)}}</b></td></tr>
+  </tbody></table>`;
 }}
 
 async function refreshApps() {{
@@ -709,9 +763,11 @@ function renderDetail() {{
   const budget = Math.max(f.vram_budget_gib, m.gpu_total_gib, 0.1);
   const seg = (val, color) => val > 0 ? `<div class="mem-seg" style="width:${{(val/budget*100).toFixed(2)}}%;background:${{color}}"></div>` : '';
   const free = Math.max(0, f.vram_budget_gib - m.gpu_total_gib);
+  const mm = m.mmproj_gib || 0;
   document.getElementById('memStack').innerHTML =
     seg(m.gpu_weights_gib, '#ff7fa8') +
     seg(m.gpu_kv_gib, '#38bdf8') +
+    seg(f.n_gpu_layers > 0 ? mm : 0, '#f472b6') +
     seg(f.n_gpu_layers > 0 ? m.compute_buffer_gib : 0, '#a78bfa') +
     seg(m.runtime_overhead_gib, '#f59e0b') +
     seg(free, 'rgba(34,197,94,.22)');
@@ -719,6 +775,7 @@ function renderDetail() {{
   document.getElementById('memLegend').innerHTML = `
     <span><i style="background:#ff7fa8"></i>Weights ${{m.weights_gib.toFixed(2)}} GiB</span>
     <span><i style="background:#38bdf8"></i>KV Cache ${{m.kv_cache_gib.toFixed(2)}} GiB</span>
+    ${{mm > 0 ? `<span><i style="background:#f472b6"></i>MMProj ${{mm.toFixed(2)}} GiB</span>` : ''}}
     <span><i style="background:#a78bfa"></i>Compute ${{m.compute_buffer_gib.toFixed(2)}} GiB</span>
     <span><i style="background:#f59e0b"></i>Overhead ${{m.runtime_overhead_gib.toFixed(2)}} GiB</span>
     <span><i style="background:rgba(34,197,94,.5)"></i>Free VRAM ${{free.toFixed(2)}} GiB</span>`;
@@ -1047,6 +1104,25 @@ def create_server(host: str = "127.0.0.1", port: int = 8765) -> ThreadingHTTPSer
                     selected_app = _qstr(qs, "app", cfg.default_app)
                     recs = recommend_apps(hw=hw, use_case=use_case, selected_app=selected_app)
                     self._send_json({"apps": [r.to_dict() for r in recs]})
+                    return
+                if parsed.path == "/api/media":
+                    cat = _qstr(qs, "category", "all") or "all"
+                    recs = analyze_media_models(
+                        hw=hw,
+                        category=cat,
+                        use_total_vram=use_total_vram,
+                        vram_reserve_gib=vram_reserve if vram_reserve is not None else 0.25,
+                        ram_reserve_gib=cfg.ram_reserve_gib,
+                    )
+                    self._send_json({"media": [r.to_dict() for r in recs]})
+                    return
+                if parsed.path == "/api/vs":
+                    from .service import analyze_model
+                    ma = _qstr(qs, "a", "qwen3.5-4b") or "qwen3.5-4b"
+                    mb = _qstr(qs, "b", "gemma4-e2b") or "gemma4-e2b"
+                    _, fa = analyze_model(ma, hw=hw, ctx_size=ctx_size, use_total_vram=use_total_vram, vram_reserve_gib=vram_reserve, n_parallel=n_parallel, config=cfg)
+                    _, fb = analyze_model(mb, hw=hw, ctx_size=ctx_size, use_total_vram=use_total_vram, vram_reserve_gib=vram_reserve, n_parallel=n_parallel, config=cfg)
+                    self._send_json({"model_a": fa.to_dict(), "model_b": fb.to_dict()})
                     return
                 if parsed.path == "/api/harnesses":
                     engine = _qstr(qs, "engine", cfg.default_engine) or "all"

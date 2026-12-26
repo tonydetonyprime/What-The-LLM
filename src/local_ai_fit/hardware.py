@@ -433,15 +433,170 @@ def _detect_runtimes() -> DetectedRuntimes:
     )
 
 
+def _detect_amd_rocm_gpus() -> list[GpuInfo]:
+    """Detect AMD GPUs via amd-smi or rocm-smi (avoids Windows WMI 4 GiB cap)."""
+    if shutil.which("amd-smi"):
+        out = _run_cmd(["amd-smi", "static", "--json"], timeout=8.0)
+        if out:
+            try:
+                raw = json.loads(out)
+                items = raw if isinstance(raw, list) else raw.get("gpu_data", [])
+                gpus: list[GpuInfo] = []
+                for idx, entry in enumerate(items):
+                    asic = entry.get("asic") or {}
+                    vram = entry.get("vram") or {}
+                    name = str(asic.get("market_name") or f"AMD GPU {idx}").strip()
+                    size_mb = float((vram.get("size") or {}).get("value") or 0.0)
+                    total_gib = size_mb * _MIB_TO_GIB
+                    if total_gib <= 0.1:
+                        continue
+                    specs, is_est = lookup_gpu_specs(name, total_gib)
+                    gpus.append(GpuInfo(
+                        index=idx,
+                        name=name,
+                        vendor="amd",
+                        vram_total_gib=round(total_gib, 2),
+                        vram_free_gib=round(total_gib * 0.90, 2),
+                        vram_used_gib=round(total_gib * 0.10, 2),
+                        bandwidth_gbps=specs.bandwidth_gbps,
+                        bandwidth_estimated=is_est,
+                        has_tensor_cores=specs.has_tensor_cores,
+                        supports_flash_attn=specs.supports_flash_attn,
+                        notes=[specs.note] if specs.note else ["Detected via amd-smi"],
+                    ))
+                if gpus:
+                    return gpus
+            except (json.JSONDecodeError, ValueError, TypeError):
+                pass
+    if shutil.which("rocm-smi"):
+        out = _run_cmd(["rocm-smi", "--showmeminfo", "vram", "--showproductname", "--json"], timeout=8.0)
+        if out:
+            try:
+                raw = json.loads(out)
+                gpus = []
+                for idx, (k, entry) in enumerate(sorted(raw.items())):
+                    if not isinstance(entry, dict):
+                        continue
+                    total_b = _parse_float(str(entry.get("VRAM Total Memory (B)", ""))) or 0.0
+                    used_b = _parse_float(str(entry.get("VRAM Total Used Memory (B)", ""))) or 0.0
+                    if total_b <= 0:
+                        continue
+                    total_gib = total_b * _BYTES_TO_GIB
+                    used_gib = used_b * _BYTES_TO_GIB
+                    name = str(entry.get("Card series") or entry.get("Card Series") or f"AMD ROCm GPU {idx}").strip()
+                    specs, is_est = lookup_gpu_specs(name, total_gib)
+                    gpus.append(GpuInfo(
+                        index=idx,
+                        name=name,
+                        vendor="amd",
+                        vram_total_gib=round(total_gib, 2),
+                        vram_free_gib=round(max(0.0, total_gib - used_gib), 2),
+                        vram_used_gib=round(used_gib, 2),
+                        bandwidth_gbps=specs.bandwidth_gbps,
+                        bandwidth_estimated=is_est,
+                        has_tensor_cores=specs.has_tensor_cores,
+                        supports_flash_attn=specs.supports_flash_attn,
+                        notes=[specs.note] if specs.note else ["Detected via rocm-smi"],
+                    ))
+                if gpus:
+                    return gpus
+            except (json.JSONDecodeError, ValueError, TypeError):
+                pass
+    return []
+
+
+def _detect_intel_xpu_gpus() -> list[GpuInfo]:
+    """Detect Intel Arc / Data Center GPUs via xpu-smi."""
+    if not shutil.which("xpu-smi"):
+        return []
+    out = _run_cmd(["xpu-smi", "discovery", "--json"], timeout=8.0)
+    if not out:
+        return []
+    try:
+        raw = json.loads(out)
+        devices = raw.get("device_list") if isinstance(raw, dict) else []
+        gpus: list[GpuInfo] = []
+        for idx, d in enumerate(devices or []):
+            name = str(d.get("device_name") or f"Intel GPU {idx}").strip()
+            mem_mib = _parse_float(str(d.get("memory_physical_size_byte", "")))
+            total_gib = (mem_mib * _BYTES_TO_GIB) if mem_mib else 8.0
+            specs, is_est = lookup_gpu_specs(name, total_gib)
+            gpus.append(GpuInfo(
+                index=idx,
+                name=name,
+                vendor="intel",
+                vram_total_gib=round(total_gib, 2),
+                vram_free_gib=round(total_gib * 0.90, 2),
+                vram_used_gib=round(total_gib * 0.10, 2),
+                bandwidth_gbps=specs.bandwidth_gbps,
+                bandwidth_estimated=is_est,
+                has_tensor_cores=specs.has_tensor_cores,
+                supports_flash_attn=specs.supports_flash_attn,
+                notes=[specs.note] if specs.note else ["Detected via xpu-smi"],
+            ))
+        return gpus
+    except (json.JSONDecodeError, ValueError, TypeError):
+        return []
+
+
+def _detect_vulkan_gpus() -> list[GpuInfo]:
+    """Universal Vulkan fallback via `vulkaninfo --summary` (accurate VRAM on AMD/Intel)."""
+    if not shutil.which("vulkaninfo"):
+        return []
+    out = _run_cmd(["vulkaninfo", "--summary"], timeout=8.0)
+    if not out:
+        return []
+    gpus: list[GpuInfo] = []
+    cur_name: str | None = None
+    cur_type: str = ""
+    for line in out.splitlines():
+        s = line.strip()
+        if s.startswith("deviceName"):
+            cur_name = s.split("=", 1)[-1].strip()
+        elif s.startswith("deviceType"):
+            cur_type = s.split("=", 1)[-1].strip()
+            if cur_name and "CPU" not in cur_type.upper() and "VIRTUAL" not in cur_type.upper():
+                lowered = cur_name.lower()
+                vendor = (
+                    "amd" if any(k in lowered for k in ("amd", "radeon")) else
+                    "intel" if "intel" in lowered else
+                    "nvidia" if "nvidia" in lowered else "unknown"
+                )
+                # Default heuristic VRAM when --summary omits heap size
+                vram_gib = 8.0 if "DISCRETE" in cur_type.upper() else 4.0
+                specs, is_est = lookup_gpu_specs(cur_name, vram_gib)
+                gpus.append(GpuInfo(
+                    index=len(gpus),
+                    name=cur_name,
+                    vendor=vendor,
+                    vram_total_gib=vram_gib,
+                    vram_free_gib=round(vram_gib * 0.88, 2),
+                    vram_used_gib=round(vram_gib * 0.12, 2),
+                    bandwidth_gbps=specs.bandwidth_gbps,
+                    bandwidth_estimated=is_est,
+                    has_tensor_cores=specs.has_tensor_cores,
+                    supports_flash_attn=specs.supports_flash_attn,
+                    notes=["Detected via vulkaninfo (verify exact VRAM if non-NVIDIA)"],
+                ))
+            cur_name = None
+    return gpus
+
+
 def detect_hardware(disk_path: str | None = None) -> HardwareInfo:
-    """Scan local CPU, RAM, GPUs, disk space, and installed LLM runtimes."""
+    """Scan local CPU, RAM, GPUs (CUDA/ROCm/XPU/Metal/Vulkan/WMI), disk, and runtimes."""
     ram = _detect_ram()
     cpu = _detect_cpu()
     gpus = _detect_nvidia_gpus()
     if not gpus:
         gpus = _detect_apple_gpu(ram.total_gib, ram.available_gib)
     if not gpus:
+        gpus = _detect_amd_rocm_gpus()
+    if not gpus:
+        gpus = _detect_intel_xpu_gpus()
+    if not gpus:
         gpus = _detect_windows_fallback_gpus()
+    if not gpus:
+        gpus = _detect_vulkan_gpus()
 
     return HardwareInfo(
         os_name=platform.system(),

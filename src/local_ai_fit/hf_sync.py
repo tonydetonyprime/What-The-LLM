@@ -238,6 +238,12 @@ def _repo_to_model_spec(item: dict[str, Any], fetch_config: bool = True) -> Mode
     pretty = re.sub(r"[-_](?:UD[-_])?GGUF$", "", repo_id.split("/", 1)[-1], flags=re.IGNORECASE).replace("-", " ")
     eff_active = active_b if active_b is not None else params_b
     attn_type = details.get("attention_type") or ("mqa" if n_kv_heads == 1 else "gqa")
+    from .benchmarks_db import lookup_benchmark_score
+
+    bench_score, score_src = lookup_benchmark_score(repo_id)
+    quality_rank = bench_score if bench_score is not None else _estimate_quality_rank(params_b, eff_active, release_date, downloads)
+    use_cases = _guess_use_cases(repo_id, pipeline)
+    mmproj_gib = (0.65 if params_b < 10 else 0.95) if "vision" in use_cases else 0.0
 
     return ModelSpec(
         id=f"hf-{slug}" if not slug.startswith(("gemma", "qwen", "llama", "deepseek", "gpt-oss", "muse", "nemotron")) else slug,
@@ -260,11 +266,13 @@ def _repo_to_model_spec(item: dict[str, Any], fetch_config: bool = True) -> Mode
         sliding_window=details.get("sliding_window"),
         n_global_layers=details.get("n_global_layers"),
         n_kv_layers=details.get("n_kv_layers"),
-        use_cases=_guess_use_cases(repo_id, pipeline),
+        use_cases=use_cases,
         hf_gguf_repo=repo_id,
         ollama_tag=slug.replace("-it", ""),
         lmstudio_search=slug,
-        quality_rank=_estimate_quality_rank(params_b, eff_active, release_date, downloads),
+        quality_rank=quality_rank,
+        score_source=score_src,
+        mmproj_gib=mmproj_gib,
         recommended_ctx=min(max_ctx, 16384 if params_b >= 10 else 8192),
         release_date=release_date,
         source="hf_live",

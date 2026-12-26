@@ -74,6 +74,9 @@ def build_engine_commands(
     ])
     if samp.presence_penalty > 0:
         llama_parts.append(f"--presence-penalty {samp.presence_penalty}")
+    if len(hw.gpus) > 1:
+        splits = ",".join(f"{max(1, round(g.vram_total_gib))}" for g in hw.gpus)
+        llama_parts.extend(["--tensor-split", splits])
     llama_parts.append(f"-np {slots}")
     llama_cmd = " ".join(llama_parts)
 
@@ -190,6 +193,7 @@ def optimize_for_model(
     ram_reserve_gib: float = 2.0,
     n_parallel: int = 1,
     calibration_factor: float = 1.0,
+    include_vision: bool = True,
 ) -> FitResult:
     """Find the best (quant, kv_cache_type, ctx_size) config for a single model."""
     target_ctx = min(model.max_ctx, ctx_size if ctx_size is not None else model.recommended_ctx)
@@ -236,6 +240,7 @@ def optimize_for_model(
                     vram_reserve_gib=vram_reserve_gib,
                     ram_reserve_gib=ram_reserve_gib,
                     calibration_factor=calibration_factor,
+                    include_vision=include_vision,
                 )
                 # Rank according to user priority
                 fit_weight = {

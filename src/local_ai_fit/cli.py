@@ -20,6 +20,8 @@ from . import __version__
 from .apps import recommend_apps
 from .benchmark import run_llama_bench, run_ollama_bench
 from .catalog import get_all_models, get_model
+from .launcher import build_launch_plan, execute_launch_plan
+from .media import analyze_media_models
 from .config import (
     coerce_config_value,
     get_config_path,
@@ -250,6 +252,7 @@ def _render_memory_bar(fit: FitResult) -> Text:
     segs = [
         (m.gpu_weights_gib, "#ff7fa8", "Weights"),
         (m.gpu_kv_gib, "#38bdf8", "KV"),
+        (m.mmproj_gib if fit.n_gpu_layers > 0 else 0.0, "#f472b6", "MMProj"),
         (m.compute_buffer_gib if fit.n_gpu_layers > 0 else 0.0, "#a78bfa", "Compute"),
         (m.runtime_overhead_gib, "#f59e0b", "Overhead"),
     ]
@@ -293,9 +296,10 @@ def _render_fit_detail(fit: FitResult, engine_filter: str = "all") -> None:
             f"min_p: {sm['min_p']} | rep_pen: {sm['repeat_penalty']}{pres}\n[dim]{sm.get('note', '')}[/dim]",
         )
     summary.add_row("VRAM Map", _render_memory_bar(fit))
+    mm_txt = f" + [#f472b6]MMProj {mem.mmproj_gib:.2f}G[/#f472b6]" if mem.mmproj_gib > 0 else ""
     summary.add_row(
         "Breakdown",
-        f"[#ff7fa8]Weights {mem.weights_gib:.2f}G[/#ff7fa8] + [#38bdf8]KV {mem.kv_cache_gib:.2f}G[/#38bdf8] + "
+        f"[#ff7fa8]Weights {mem.weights_gib:.2f}G[/#ff7fa8] + [#38bdf8]KV {mem.kv_cache_gib:.2f}G[/#38bdf8]{mm_txt} + "
         f"[#a78bfa]Compute {mem.compute_buffer_gib:.2f}G[/#a78bfa] + [#f59e0b]Overhead {mem.runtime_overhead_gib:.2f}G[/#f59e0b] = [bold]{mem.total_gib:.2f} GiB[/bold]",
     )
     summary.add_row(
@@ -662,6 +666,115 @@ def _cmd_compare(args: argparse.Namespace) -> int:
             Text(label, style=style),
         )
     console.print(table)
+    return 0
+
+
+def _cmd_run(args: argparse.Namespace) -> int:
+    cfg = load_config()
+    hw = _resolve_hw(args)
+    use_total_vram = True if args.total_vram else (cfg.use_total_vram if not args.free_vram else False)
+    _, fit = analyze_model(
+        model_id=args.model,
+        hw=hw,
+        ctx_size=args.ctx,
+        quant_name=args.quant,
+        kv_cache_type=args.kv,
+        use_total_vram=use_total_vram,
+        config=cfg,
+    )
+    plan = build_launch_plan(hw, fit, preferred_engine=args.engine or cfg.default_engine)
+    if args.json:
+        _print_json({"plan": plan.to_dict(), "fit": fit.to_dict()})
+        return 0
+    body = (
+        f"Model:   [bold]{fit.model.name}[/bold] ({fit.quant.name}, ctx={fit.ctx_size}, {fit.n_gpu_layers}/{fit.total_layers} GPU)\n"
+        f"Engine:  [bold #ffaec9]{plan.engine}[/bold #ffaec9]\n"
+        f"Command: [bold green]{plan.command}[/bold green]\n\n"
+        + "\n".join(f"[dim]• {n}[/dim]" for n in plan.notes)
+    )
+    console.print(Panel(body, title="[bold #ff7fa8]Direct Launch Plan[/bold #ff7fa8]", border_style="#ff7fa8"))
+    if args.dry_run or not plan.can_execute:
+        return 0
+    return execute_launch_plan(plan)
+
+
+def _cmd_vs(args: argparse.Namespace) -> int:
+    cfg = load_config()
+    hw = _resolve_hw(args)
+    use_total_vram = True if args.total_vram else (cfg.use_total_vram if not args.free_vram else False)
+    _, fa = analyze_model(args.model_a, hw=hw, ctx_size=args.ctx, use_total_vram=use_total_vram, config=cfg)
+    _, fb = analyze_model(args.model_b, hw=hw, ctx_size=args.ctx, use_total_vram=use_total_vram, config=cfg)
+    if args.json:
+        _print_json({"hardware": hw.to_dict(), "model_a": fa.to_dict(), "model_b": fb.to_dict()})
+        return 0
+    _render_hardware(hw)
+    tbl = Table(
+        title=f"[bold #ff7fa8]{fa.model.name}  VS  {fb.model.name}[/bold #ff7fa8]",
+        box=box.ROUNDED,
+        expand=True,
+    )
+    tbl.add_column("Metric", style="bold")
+    tbl.add_column(fa.model.name, justify="right")
+    tbl.add_column(fb.model.name, justify="right")
+    rows = [
+        ("Params (active)", f"{fa.model.params_b:.1f}B ({fa.model.eff_active_params_b:.1f}B)", f"{fb.model.params_b:.1f}B ({fb.model.eff_active_params_b:.1f}B)"),
+        ("Quant / bpw", f"{fa.quant.name} ({fa.quant.bpw:.2f})", f"{fb.quant.name} ({fb.quant.bpw:.2f})"),
+        ("Fit tier", _TIER_STYLE[fa.fit_tier][0], _TIER_STYLE[fb.fit_tier][0]),
+        ("GPU layers", f"{fa.n_gpu_layers}/{fa.total_layers}", f"{fb.n_gpu_layers}/{fb.total_layers}"),
+        ("VRAM used", f"{fa.memory.gpu_total_gib:.2f} GiB", f"{fb.memory.gpu_total_gib:.2f} GiB"),
+        ("MMProj (vision)", f"{fa.memory.mmproj_gib:.2f} GiB", f"{fb.memory.mmproj_gib:.2f} GiB"),
+        ("Context / MaxGPU", f"{fa.ctx_size // 1024}k / {(fa.max_gpu_ctx or 0) // 1024}k", f"{fb.ctx_size // 1024}k / {(fb.max_gpu_ctx or 0) // 1024}k"),
+        ("KV cache", f"{fa.kv_cache_type} ({fa.memory.kv_cache_gib:.2f} GiB)", f"{fb.kv_cache_type} ({fb.memory.kv_cache_gib:.2f} GiB)"),
+        ("Decode speed", f"{fa.speed.decode_tps:.1f} tok/s", f"{fb.speed.decode_tps:.1f} tok/s"),
+        ("Prefill speed", f"~{fa.speed.prefill_tps:.0f} tok/s", f"~{fb.speed.prefill_tps:.0f} tok/s"),
+        ("Temperature", str((fa.sampling or {}).get("temperature", "—")), str((fb.sampling or {}).get("temperature", "—"))),
+        ("Composite score", f"{fa.score:.0f} / 100", f"{fb.score:.0f} / 100"),
+    ]
+    for metric, va, vb in rows:
+        tbl.add_row(metric, va, vb)
+    console.print(tbl)
+    winner = fa if fa.score >= fb.score else fb
+    console.print(f"[bold green]Winner for this PC:[/bold green] [bold]{winner.model.name}[/bold] (score {winner.score:.0f} vs {min(fa.score, fb.score):.0f})")
+    return 0
+
+
+def _cmd_media(args: argparse.Namespace) -> int:
+    cfg = load_config()
+    hw = _resolve_hw(args)
+    use_total_vram = True if args.total_vram else cfg.use_total_vram
+    results = analyze_media_models(
+        hw=hw,
+        category=args.category,
+        use_total_vram=use_total_vram,
+        vram_reserve_gib=cfg.vram_reserve_gib if args.vram_reserve is None else args.vram_reserve,
+        ram_reserve_gib=cfg.ram_reserve_gib if args.ram_reserve is None else args.ram_reserve,
+    )
+    if args.json:
+        _print_json({"hardware": hw.to_dict(), "media": [r.to_dict() for r in results]})
+        return 0
+    _render_hardware(hw)
+    tbl = Table(
+        title=f"[bold #ff7fa8]Local Image, Video, Audio & Embedding Models[/bold #ff7fa8] [dim](category={args.category})[/dim]",
+        box=box.ROUNDED,
+        expand=True,
+    )
+    tbl.add_column("Model", style="bold")
+    tbl.add_column("Type", justify="center")
+    tbl.add_column("Prec", justify="center")
+    tbl.add_column("VRAM req.", justify="right")
+    tbl.add_column("Status", justify="center")
+    tbl.add_column("Tool / Est. speed")
+    for r in results:
+        lbl, style = _TIER_STYLE[r.fit_tier]
+        tbl.add_row(
+            r.model.name,
+            r.model.category,
+            r.model.precision,
+            f"{r.model.vram_required_gib:.1f}G",
+            Text(lbl, style=style),
+            f"{r.model.recommended_tool}\n[dim]{r.estimated_speed}[/dim]",
+        )
+    console.print(tbl)
     return 0
 
 
@@ -1108,6 +1221,37 @@ def build_parser() -> argparse.ArgumentParser:
     _add_hw_override_args(p_chk)
     p_chk.add_argument("--json", action="store_true")
     p_chk.set_defaults(func=_cmd_check)
+
+    # run / vs / media
+    p_run = sub.add_parser("run", help="Launch a model directly using your installed runner")
+    p_run.add_argument("model", help="Model ID or tag")
+    p_run.add_argument("--engine", choices=["auto", "ollama", "llama.cpp", "lmstudio"], default="auto")
+    p_run.add_argument("--ctx", type=int, default=None)
+    p_run.add_argument("--quant", choices=list(QUANTS.keys()), default=None)
+    p_run.add_argument("--kv", choices=["f16", "q8_0", "q4_0"], default=None)
+    p_run.add_argument("--dry-run", action="store_true", help="Print the exact launch command without running")
+    p_run.add_argument("--total-vram", action="store_true")
+    p_run.add_argument("--free-vram", action="store_true")
+    _add_hw_override_args(p_run)
+    p_run.add_argument("--json", action="store_true")
+    p_run.set_defaults(func=_cmd_run)
+
+    p_vs = sub.add_parser("vs", help="Compare two models side-by-side on your hardware")
+    p_vs.add_argument("model_a", help="First model ID")
+    p_vs.add_argument("model_b", help="Second model ID")
+    p_vs.add_argument("--ctx", type=int, default=None)
+    p_vs.add_argument("--total-vram", action="store_true")
+    p_vs.add_argument("--free-vram", action="store_true")
+    _add_hw_override_args(p_vs)
+    p_vs.add_argument("--json", action="store_true")
+    p_vs.set_defaults(func=_cmd_vs)
+
+    p_med = sub.add_parser("media", help="Check local Image (FLUX/SDXL), Video (Wan), Audio (Whisper/TTS) & Embeddings")
+    p_med.add_argument("--category", choices=["all", "image", "video", "audio", "embedding"], default="all")
+    p_med.add_argument("--total-vram", action="store_true")
+    _add_hw_override_args(p_med)
+    p_med.add_argument("--json", action="store_true")
+    p_med.set_defaults(func=_cmd_media)
 
     # export
     p_exp = sub.add_parser("export", help="Export ready-to-run launchers (.ps1, .sh, Modelfile, LM Studio)")
