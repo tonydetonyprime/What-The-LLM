@@ -8,7 +8,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-22C55E?style=for-the-badge)](https://github.com/tonydetonyprime/localaifit)
 [![Runtimes](https://img.shields.io/badge/Runtimes-llama.cpp%20%7C%20Ollama%20%7C%20LM%20Studio-8B5CF6?style=for-the-badge)](#-commands)
 [![Harnesses](https://img.shields.io/badge/Harnesses-10%20Supported-FF7FA8?style=for-the-badge)](#-ai-harness-picker)
-[![Tests](https://img.shields.io/badge/Tests-19%20passed-10B981?style=for-the-badge)](#-development--tests)
+[![Tests](https://img.shields.io/badge/Tests-20%20passed-10B981?style=for-the-badge)](#-development--tests)
 [![Web UI](https://img.shields.io/badge/Web%20UI-wtl%20web-FF7FA8?style=for-the-badge)](#-interactive-web-dashboard)
 [![HF Sync](https://img.shields.io/badge/Hugging%20Face-Live%20Sync-FFD21E?style=for-the-badge)](#-live-hugging-face-sync)
 
@@ -105,6 +105,7 @@ $ wtl recommend --total-vram --limit 5
 | `wtl export qwen3-4b --total-vram` | Export ready-to-run `.ps1`, `.sh`, `Modelfile`, and LM Studio checklist |
 | `wtl compare qwen3-4b --total-vram` | Side-by-side matrix across quants and KV cache formats |
 | `wtl inspect-gguf .\model.gguf` | Pure-Python binary `.gguf` header reader + exact sizing |
+| `wtl apps` | Recommend launcher apps matched to your PC (**LM Studio**, **Atomic Chat**, **Ollama**, **Unsloth Studio**, **Jan**, **Herdr**...) |
 | `wtl harness` | Recommend the best AI harness for your PC and engine |
 | `wtl bench --ollama qwen3:4b --calibrate` | Run a real benchmark and calibrate future TPS estimates |
 | `wtl bench --gguf .\model.gguf --calibrate` | Benchmark via `llama-bench` and update calibration |
@@ -156,7 +157,15 @@ wtl config set auto_sync_hf true          # Optional: auto-refresh when cache > 
 
 An **AI harness** is the coding agent or chat workspace sitting on top of your local runtime (`llama.cpp`, `Ollama`, or `LM Studio`). `wtl` recommends the best ones for your hardware — or lets you lock in your favorite.
 
-**Supported harnesses:** `opencode` • `aider` • `cline` • `continue` • `open-webui` • `anythingllm` • `lmstudio-chat` • `goose` • `cherry-studio` • `sillytavern`
+**Supported launcher apps:** `lmstudio` • `atomic-chat` • `ollama` • `llama.cpp` • `unsloth-studio` • `jan` • `koboldcpp` • `msty` • `vllm` • `herdr` *(agent orchestrator)*
+
+```powershell
+wtl apps                                  # Rank best apps for your exact GPU/RAM
+wtl apps setup atomic-chat                # Show API port, strengths, install & fit note
+wtl apps use lmstudio                     # Save your preferred default launcher
+```
+
+**Supported harnesses:** `opencode` • `aider` • `cline` • `continue` • `open-webui` • `anythingllm` • `lmstudio-chat` • `goose` • `cherry-studio` • `sillytavern` • `herdr`
 
 ```powershell
 # Auto-recommend based on your hardware, use case, and installed runtime
@@ -258,7 +267,8 @@ Total VRAM = GGUF Weights + KV Cache + Activation Buffer + Runtime Overhead
 - [x] Cross-platform hardware scanner (NVIDIA, Apple Silicon, AMD/Intel fallback, DDR speed, AVX2/512)
 - [x] Realistic GGUF / KV cache (`GQA`, `MLA`, sliding window) / MoE / hybrid offload math
 - [x] Full config generation & script export for **`llama.cpp`**, **`Ollama`**, and **`LM Studio`**
-- [x] **AI Harness recommender & selector** (`OpenCode`, `Aider`, `Cline`, `Continue`, `Open WebUI`, etc.)
+- [x] **AI Harness recommender & selector** (`OpenCode`, `Aider`, `Cline`, `Continue`, `Open WebUI`, `Herdr`, etc.)
+- [x] **Local AI App & Orchestrator recommender (`wtl apps`)** — `LM Studio`, `Atomic Chat`, `Unsloth Studio`, `Jan`, `KoboldCpp`, `Msty`, `vLLM`, `Herdr`
 - [x] Pure-Python `.gguf` binary header reader (`inspect-gguf`)
 - [x] Persistent config, custom models, hardware simulation & real benchmark calibration
 - [x] Sakura SVG logo & banner branding
@@ -276,7 +286,7 @@ uv run --with pytest pytest -v
 ```
 
 ```text
-19 passed
+20 passed
 ```
 
 <div align="center">

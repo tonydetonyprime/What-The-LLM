@@ -17,6 +17,7 @@ from rich.table import Table
 from rich.text import Text
 
 from . import __version__
+from .apps import recommend_apps
 from .benchmark import run_llama_bench, run_ollama_bench
 from .catalog import get_all_models, get_model
 from .config import (
@@ -159,6 +160,11 @@ def _render_hardware(hw: HardwareInfo) -> None:
             ("llama-server", hw.runtimes.llama_server_path),
             ("llama-bench", hw.runtimes.llama_bench_path),
             ("lmstudio", hw.runtimes.lmstudio_path),
+            ("atomic-chat", hw.runtimes.atomic_chat_path),
+            ("unsloth", hw.runtimes.unsloth_path),
+            ("herdr", hw.runtimes.herdr_path),
+            ("jan", hw.runtimes.jan_path),
+            ("koboldcpp", hw.runtimes.koboldcpp_path),
         )
         if path
     ]
@@ -395,8 +401,8 @@ def _cmd_recommend(args: argparse.Namespace) -> int:
     top = results[0]
     console.print(
         f"\n[dim]Next: [bold]wtl check {top.model.id}{' --total-vram' if use_total_vram else ''}[/bold]  |  "
-        f"[bold]wtl export {top.model.id}[/bold]  |  "
-        f"[bold]wtl web[/bold] (interactive Sakura dashboard)[/dim]"
+        f"[bold]wtl apps[/bold] (LM Studio, Atomic Chat, Herdr...)  |  "
+        f"[bold]wtl web[/bold] (Sakura dashboard)[/dim]"
     )
     return 0
 
@@ -445,6 +451,69 @@ def _cmd_check(args: argparse.Namespace) -> int:
             h_recs,
             f"[bold #ff7fa8]Recommended AI Harness{' (selected: ' + harness_choice + ')' if harness_choice != 'auto' else ''}[/bold #ff7fa8]",
         )
+    return 0
+
+
+def _cmd_apps(args: argparse.Namespace) -> int:
+    cfg = load_config()
+    hw = _resolve_hw(args)
+    action = args.action
+    use_case = args.use_case or cfg.default_use_case
+    selected = args.app_id or cfg.default_app
+
+    if action == "use":
+        if not args.app_id:
+            console.print("[red]Usage: wtl apps use <id|auto>[/red]")
+            return 2
+        val = coerce_config_value("default_app", args.app_id)
+        cfg.default_app = val
+        p = save_config(cfg)
+        console.print(f"[green]Default launcher app set to:[/green] [bold]{val}[/bold] [dim]({p})[/dim]")
+        return 0
+
+    recs = recommend_apps(
+        hw=hw,
+        use_case="all" if action == "list" else use_case,
+        selected_app=args.app_id if action == "setup" else (selected if action == "recommend" and selected != "auto" else None),
+        limit=None if action == "list" else args.limit,
+    )
+    if args.json:
+        _print_json({"apps": [r.to_dict() for r in recs], "default_app": cfg.default_app})
+        return 0
+
+    if action == "setup" and recs:
+        r = recs[0]
+        a = r.app
+        strengths = "\n".join(f"• {s}" for s in a.strengths)
+        body = (
+            f"[bold]{a.name}[/bold] ({a.category}) — {a.summary}\n\n"
+            f"Status:    {'[bold green]INSTALLED[/bold green] (' + (r.installed_path or '') + ')' if r.installed else '[dim]Not installed[/dim]'}\n"
+            f"Install:   [cyan]{a.install_cmd}[/cyan]\n"
+            f"Local API: {a.local_api or 'N/A (orchestrator)'}\n"
+            f"Best for:  {a.best_for}\n"
+            f"Fit note:  {r.fit_note}\n"
+            f"Website:   {a.homepage}\n\n"
+            f"{strengths}\n\n[dim]{r.launch_hint}[/dim]"
+        )
+        console.print(Panel(body, title=f"[bold #ff7fa8]Launcher App: {a.id}[/bold #ff7fa8]", border_style="#ff7fa8"))
+        return 0
+
+    tbl = Table(
+        title=f"[bold #ff7fa8]Recommended Local AI Apps & Orchestrators[/bold #ff7fa8] [dim](use_case={use_case}, default={cfg.default_app})[/dim]",
+        box=box.ROUNDED,
+        expand=True,
+    )
+    tbl.add_column("ID", style="bold")
+    tbl.add_column("App")
+    tbl.add_column("Type", justify="center")
+    tbl.add_column("Installed", justify="center")
+    tbl.add_column("★", justify="right", style="bold")
+    tbl.add_column("Why it fits your PC")
+    for r in recs:
+        inst = Text("YES", style="bold green") if r.installed else Text("no", style="dim")
+        tbl.add_row(r.app.id, r.app.name, r.app.category, inst, f"{r.score:.0f}", r.fit_note)
+    console.print(tbl)
+    console.print("[dim]Details: [bold]wtl apps setup atomic-chat[/bold]  |  Pick default: [bold]wtl apps use lmstudio[/bold][/dim]")
     return 0
 
 
@@ -932,7 +1001,17 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
         checks.append(("RAM speed", "WARN", f"DDR4 {hw.ram.speed_mt_s} MT/s — check XMP/DOCP in BIOS to boost hybrid/CPU offload"))
     else:
         checks.append(("RAM speed", "OK", f"{hw.ram.ddr_generation or 'RAM'} {hw.ram.speed_mt_s or '?'} MT/s ({hw.ram.bandwidth_gbps:.1f} GB/s)"))
-    for label, p in (("Ollama", hw.runtimes.ollama_path), ("llama-server", hw.runtimes.llama_server_path), ("llama-bench", hw.runtimes.llama_bench_path), ("LM Studio (lms)", hw.runtimes.lmstudio_path)):
+    for label, p in (
+        ("Ollama", hw.runtimes.ollama_path),
+        ("llama-server", hw.runtimes.llama_server_path),
+        ("llama-bench", hw.runtimes.llama_bench_path),
+        ("LM Studio", hw.runtimes.lmstudio_path),
+        ("Atomic Chat", hw.runtimes.atomic_chat_path),
+        ("Unsloth Studio", hw.runtimes.unsloth_path),
+        ("Herdr", hw.runtimes.herdr_path),
+        ("Jan", hw.runtimes.jan_path),
+        ("KoboldCpp", hw.runtimes.koboldcpp_path),
+    ):
         checks.append((label, "OK" if p else "INFO", p or "Not installed"))
     checks.append(("Config", "OK", str(get_config_path())))
     hf_stat = get_hf_cache_status(cfg.hf_cache_ttl_hours)
@@ -1048,6 +1127,16 @@ def build_parser() -> argparse.ArgumentParser:
     _add_hw_override_args(p_cmp)
     p_cmp.add_argument("--json", action="store_true")
     p_cmp.set_defaults(func=_cmd_compare)
+
+    # apps
+    p_apps = sub.add_parser("apps", help="Recommend local AI launcher apps (LM Studio, Atomic Chat, Unsloth Studio, Herdr...)")
+    p_apps.add_argument("action", nargs="?", choices=["recommend", "list", "setup", "use"], default="recommend")
+    p_apps.add_argument("app_id", nargs="?", default=None, help="App ID (e.g. lmstudio, atomic-chat, ollama, unsloth-studio, herdr, auto)")
+    p_apps.add_argument("--use-case", choices=["all", "general", "coding", "reasoning", "vision", "fast", "finetune", "roleplay"], default=None)
+    p_apps.add_argument("--limit", type=int, default=8)
+    _add_hw_override_args(p_apps)
+    p_apps.add_argument("--json", action="store_true")
+    p_apps.set_defaults(func=_cmd_apps)
 
     # harness
     p_h = sub.add_parser("harness", help="Recommend, list, configure, or pick your AI harness")

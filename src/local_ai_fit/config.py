@@ -41,6 +41,7 @@ def get_hf_cache_path() -> Path:
 @dataclass(slots=True)
 class UserConfig:
     default_engine: str = "all"  # all | llama.cpp | ollama | lmstudio
+    default_app: str = "auto"  # auto | lmstudio | atomic-chat | ollama | llama.cpp | unsloth-studio | herdr | ...
     default_harness: str = "auto"  # auto | opencode | aider | cline | continue | open-webui | ...
     default_use_case: str = "all"  # all | general | coding | reasoning | vision | fast
     default_priority: str = "balanced"  # balanced | quality | speed | context
@@ -64,9 +65,13 @@ class UserConfig:
 
 _VALID_CHOICES: dict[str, set[str]] = {
     "default_engine": {"all", "llama.cpp", "ollama", "lmstudio"},
+    "default_app": {
+        "auto", "lmstudio", "atomic-chat", "ollama", "llama.cpp",
+        "unsloth-studio", "jan", "koboldcpp", "msty", "vllm", "herdr",
+    },
     "default_harness": {
         "auto", "opencode", "aider", "cline", "continue", "open-webui",
-        "anythingllm", "lmstudio-chat", "goose", "cherry-studio", "sillytavern",
+        "anythingllm", "lmstudio-chat", "goose", "cherry-studio", "sillytavern", "herdr",
     },
     "default_use_case": {"all", "general", "coding", "reasoning", "vision", "fast"},
     "default_priority": {"balanced", "quality", "speed", "context"},

@@ -325,3 +325,19 @@ def test_research_model_verdict_offline() -> None:
     assert v0["fit"]["max_gpu_ctx"] is not None
     assert "--temp" in v0["fit"]["recommendations"]["llama.cpp"]["command"]
     assert "PARAMETER temperature" in v0["fit"]["recommendations"]["ollama"]["extra_config"]
+
+
+def test_apps_recommender_and_api() -> None:
+    from local_ai_fit.apps import get_app, recommend_apps
+    from local_ai_fit.config import coerce_config_value
+
+    assert coerce_config_value("default_app", "atomic-chat") == "atomic-chat"
+    assert get_app("herdr").is_runner is False
+    hw = _make_hw(vram_total=6.0, vram_free=5.5, ram_total=32.0, ram_avail=24.0)
+    recs = recommend_apps(hw, use_case="coding")
+    ids = {r.app.id for r in recs}
+    assert {"lmstudio", "atomic-chat", "ollama", "llama.cpp", "unsloth-studio", "herdr"}.issubset(ids)
+    # vLLM should be penalized on 6GB Windows hardware
+    vllm = next(r for r in recs if r.app.id == "vllm")
+    lmstudio = next(r for r in recs if r.app.id == "lmstudio")
+    assert lmstudio.score > vllm.score

@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
+from .apps import recommend_apps
 from .config import load_config
 from .harness import recommend_harnesses
 from .hf_sync import get_hf_cache_status, search_huggingface_models, sync_huggingface_models
@@ -490,6 +491,11 @@ def _render_html(logo_svg: str) -> str:
           </div>
         </div>
       </div>
+
+      <div class="panel section-gap">
+        <h2>Recommended Launcher Apps &amp; Orchestrators <span class="muted">matched to your hardware</span></h2>
+        <div class="proposals" id="appsBox" style="margin-bottom:0"></div>
+      </div>
     </main>
   </div>
 </div>
@@ -570,6 +576,26 @@ async function refresh() {{
     ? (state.data.recommendations.find(r => r.model.id === state.selected.model.id) || state.data.recommendations[0])
     : (state.data.proposals[0]?.fit || state.data.recommendations[0]);
   if (next) selectFit(next);
+  refreshApps();
+}}
+
+async function refreshApps() {{
+  const p = buildParams();
+  const res = await fetch('/api/apps?' + p.toString());
+  const d = await res.json();
+  const box = document.getElementById('appsBox');
+  if (!box) return;
+  box.innerHTML = (d.apps || []).slice(0, 6).map(r => {{
+    const a = r.app;
+    const badge = r.installed ? '<span class="pill green">Installed</span>' : `<span class="pill">${{a.category}}</span>`;
+    return `<div class="prop-card" style="cursor:default">
+      <div class="prop-top">${{badge}}<span class="muted">★ ${{r.score.toFixed(0)}}</span></div>
+      <div class="prop-title">${{a.name}}</div>
+      <div class="prop-reason">${{a.best_for}}</div>
+      <div class="muted" style="margin-top:8px">${{r.fit_note}}</div>
+      <div class="muted" style="margin-top:6px;font-family:monospace;font-size:.74rem">${{a.local_api || a.install_cmd}}</div>
+    </div>`;
+  }}).join('');
 }}
 
 function renderHardware(hw, cfg) {{
@@ -996,6 +1022,12 @@ def create_server(host: str = "127.0.0.1", port: int = 8765) -> ThreadingHTTPSer
                         calibration_factor=cfg.calibration_factor,
                     )
                     self._send_json(data)
+                    return
+                if parsed.path == "/api/apps":
+                    use_case = _qstr(qs, "use_case", cfg.default_use_case) or "all"
+                    selected_app = _qstr(qs, "app", cfg.default_app)
+                    recs = recommend_apps(hw=hw, use_case=use_case, selected_app=selected_app)
+                    self._send_json({"apps": [r.to_dict() for r in recs]})
                     return
                 if parsed.path == "/api/harnesses":
                     engine = _qstr(qs, "engine", cfg.default_engine) or "all"

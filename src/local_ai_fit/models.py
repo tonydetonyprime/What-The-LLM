@@ -84,6 +84,11 @@ class DetectedRuntimes:
     llama_server_path: str | None = None
     llama_bench_path: str | None = None
     lmstudio_path: str | None = None
+    atomic_chat_path: str | None = None
+    unsloth_path: str | None = None
+    herdr_path: str | None = None
+    jan_path: str | None = None
+    koboldcpp_path: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

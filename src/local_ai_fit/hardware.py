@@ -401,17 +401,35 @@ def _detect_disk(path: str | None = None) -> DiskInfo:
 
 
 def _detect_runtimes() -> DetectedRuntimes:
-    lmstudio = shutil.which("lms")
-    if not lmstudio and sys.platform == "win32":
-        candidate = Path.home() / ".lmstudio" / "bin" / "lms.exe"
-        if candidate.exists():
-            lmstudio = str(candidate)
+    def _first_existing(bin_names: list[str], win_paths: list[str] | None = None) -> str | None:
+        for b in bin_names:
+            p = shutil.which(b)
+            if p:
+                return p
+        if sys.platform == "win32" and win_paths:
+            for raw in win_paths:
+                expanded = os.path.expandvars(raw)
+                if Path(expanded).exists():
+                    return expanded
+        return None
+
     return DetectedRuntimes(
-        ollama_path=shutil.which("ollama"),
-        llama_cli_path=shutil.which("llama-cli"),
-        llama_server_path=shutil.which("llama-server"),
-        llama_bench_path=shutil.which("llama-bench"),
-        lmstudio_path=lmstudio,
+        ollama_path=_first_existing(["ollama"]),
+        llama_cli_path=_first_existing(["llama-cli"]),
+        llama_server_path=_first_existing(["llama-server"]),
+        llama_bench_path=_first_existing(["llama-bench"]),
+        lmstudio_path=_first_existing(["lms"], [r"%USERPROFILE%\.lmstudio\bin\lms.exe"]),
+        atomic_chat_path=_first_existing(
+            ["atomic-chat", "atomic"],
+            [r"%LOCALAPPDATA%\Atomic Chat\resources\bin", r"%LOCALAPPDATA%\Atomic Chat\Atomic Chat.exe"],
+        ),
+        unsloth_path=_first_existing(["unsloth"], [r"%USERPROFILE%\.unsloth\studio\bin"]),
+        herdr_path=_first_existing(
+            ["herdr", "herdr-app"],
+            [r"%LOCALAPPDATA%\Programs\herdr-app", r"%LOCALAPPDATA%\Programs\herdr-core"],
+        ),
+        jan_path=_first_existing(["jan"]),
+        koboldcpp_path=_first_existing(["koboldcpp"]),
     )
 
 

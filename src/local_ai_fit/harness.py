@@ -185,6 +185,19 @@ HARNESSES: list[HarnessSpec] = [
         binaries=[],
         quality_rank=82.0,
     ),
+    HarnessSpec(
+        id="herdr",
+        name="Herdr",
+        category="orchestrator",
+        use_cases=["coding", "reasoning"],
+        engines=["ollama", "llama.cpp", "lmstudio"],
+        min_ram_gib=4.0,
+        install_cmd="irm https://herdr.dev/install.ps1 | iex",
+        homepage="https://github.com/herdrdev/herdr",
+        summary="Terminal multiplexer & agent orchestrator (tracks Working/Idle/Blocked panes for coding agents).",
+        binaries=["herdr", "herdr-app"],
+        quality_rank=88.0,
+    ),
 ]
 
 
@@ -265,6 +278,10 @@ def _build_setup(
     elif h.id == "cherry-studio":
         cmd = f"# Cherry Studio -> Settings -> Model Provider -> {eff_engine}"
         notes.append(f"API Host: {endpoint if eff_engine == 'ollama' else oai_endpoint} | Model: {model_tag}")
+    elif h.id == "herdr":
+        cmd = "herdr"
+        notes.append("Herdr orchestrates coding agents (NOT a weight runner). Start OpenCode/Aider inside Herdr panes connected to Atomic Chat / LM Studio / Ollama.")
+        notes.append(f"Example pane endpoint: {oai_endpoint} | Model: {model_tag}")
     else:  # sillytavern
         cmd = "# Start SillyTavern -> API Connections -> Text Completion / Chat Completion"
         notes.append(f"Server URL: {endpoint if eff_engine == 'ollama' else oai_endpoint}")
