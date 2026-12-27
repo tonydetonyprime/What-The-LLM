@@ -170,9 +170,10 @@ def _read_value(f: BinaryIO, vtype: int, max_array_keep: int = _MAX_ARRAY_KEEP) 
     raise ValueError(f"Unsupported GGUF metadata type: {vtype}")
 
 
-def _read_tensor_totals(f: BinaryIO, tensor_count: int) -> tuple[int, int, dict[int, float]]:
-    """Return (all parameters, routed MoE expert parameters, size of one expert per layer)."""
-    total = experts = 0
+def _read_tensor_totals(f: BinaryIO, tensor_count: int) -> tuple[int, int, dict[int, float], int]:
+    """Return (all parameters, routed MoE expert parameters, size of one expert per layer,
+    bytes of data the file needs at the least to hold its last tensor)."""
+    total = experts = needed = 0
     one_expert: dict[int, float] = {}
     for _ in range(min(tensor_count, _MAX_TENSORS)):
         name = _read_string(f)
@@ -180,18 +181,19 @@ def _read_tensor_totals(f: BinaryIO, tensor_count: int) -> tuple[int, int, dict[
         if n_dims > 8:
             raise ValueError(f"Unreasonable GGUF tensor rank: {n_dims}")
         dims = struct.unpack(f"<{n_dims}Q", _read_exact(f, 8 * n_dims))
-        _read_exact(f, 12)  # ggml type (u32) + data offset (u64)
+        _, offset = struct.unpack("<IQ", _read_exact(f, 12))  # ggml type, data offset
         count = 1
         for d in dims:
             count *= d
         total += count
+        needed = max(needed, offset + count // 8)  # No format stores a value in less than one bit.
         if "_exps." in name and dims:
             experts += count
             layer = re.match(r"blk\.(\d+)\.", name)
             if layer and n_dims >= 3:  # Expert tensors are stacked along their third dimension.
                 il = int(layer.group(1))
                 one_expert[il] = one_expert.get(il, 0.0) + count / max(1, dims[2])
-    return total, experts, one_expert
+    return total, experts, one_expert, needed
 
 
 def read_gguf_stream(
@@ -238,7 +240,9 @@ def read_gguf_stream(
             continue
         metadata[key] = _read_value(f, vtype)
     if read_tensors:
-        total, experts, one_expert = _read_tensor_totals(f, tensor_count)
+        total, experts, one_expert, needed = _read_tensor_totals(f, tensor_count)
+        alignment = int(metadata.get("general.alignment") or 32)
+        metadata["_data_needed"] = (f.tell() + alignment - 1) // alignment * alignment + needed
         metadata["_param_count"] = total
         metadata["_expert_param_count"] = experts
         metadata["_one_expert_params"] = one_expert

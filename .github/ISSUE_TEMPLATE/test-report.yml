@@ -1,0 +1,36 @@
+name: I tried it
+description: What worked and what did not, on your computer. Two minutes, no technical knowledge needed.
+title: "[Test] "
+labels: ["test-report"]
+body:
+  - type: input
+    id: pc
+    attributes:
+      label: Your computer
+      description: Graphics card and its memory, RAM, system. `wtl feedback` fills this in for you.
+      placeholder: "RTX 3060 12 GB, 32 GB RAM, Windows 11"
+    validations:
+      required: true
+  - type: dropdown
+    id: tried
+    attributes:
+      label: What did you try?
+      multiple: true
+      options:
+        - Finding a model for my PC
+        - My work (wtl best)
+        - Checking my models (wtl health)
+        - Chat in one click
+        - Settings for my app or agent
+        - The website only
+  - type: textarea
+    id: good
+    attributes:
+      label: What worked?
+  - type: textarea
+    id: bad
+    attributes:
+      label: What was wrong, confusing or missing?
+      description: Copy any error message. Do not paste keys or passwords.
+    validations:
+      required: true

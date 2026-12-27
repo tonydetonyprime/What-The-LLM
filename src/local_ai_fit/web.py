@@ -10,7 +10,9 @@ HTTP server with the JSON API of :mod:`local_ai_fit.web_api`:
 
 When the server only listens on this PC, the page can also start a model
 (:mod:`local_ai_fit.runner`): GET /api/run, GET /api/run/models, POST /api/run,
-POST /api/test (agent check of the running model) and POST /api/stop, and GET or POST /api/doctor (what holds this
+POST /api/test (agent check of the running model) and POST /api/stop, GET /api/trial/models and GET or POST
+/api/trial (the same requests tried on several models, ``wtl best``), GET or POST /api/health (the check of the
+downloaded models), and GET or POST /api/doctor (what holds this
 PC back; POST also measures). These only answer to the dashboard's own page.
 """
 
@@ -26,9 +28,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
+from . import trial
 from .config import load_config
 from .doctor import page_report
 from .hardware import detect_hardware_steps
+from .health import HealthJob
 from .hf_sync import get_hf_cache_status, maybe_auto_sync
 from .models import HardwareInfo
 from .runner import ENGINES, Runner
@@ -51,6 +55,36 @@ def create_server(host: str = "127.0.0.1", port: int = 8765, runner: Runner | No
     else:
         runner = None
     token = secrets.token_urlsafe(32)  # Known only to the page this server renders.
+    health = HealthJob()
+    trials = trial.TrialJob(trial.new_runner(lambda: base_hw)) if runner is not None else None
+
+    def trial_request(body: dict[str, Any]) -> dict[str, Any]:
+        """Start, stop or judge a test of several models."""
+        assert trials is not None and runner is not None
+        action = body.get("action")
+        if action == "stop":
+            return trials.stop()
+        if action == "vote":
+            picks = body.get("picks") if isinstance(body.get("picks"), dict) else {}
+            return trials.vote({str(k): str(v) for k, v in picks.items()})
+        work = trial.TASKS.get(str(body.get("task")))
+        if action != "start" or work is None or work.kind == "media":
+            raise ValueError("That cannot be tested.")
+        if runner.status()["state"] not in ("idle", "failed"):
+            raise ValueError("Stop the model running in the Chat tab first: a test loads models one after another.")
+        image = str(body.get("image") or "") if work.kind == "vision" else ""
+        if image and not image.startswith(("data:image/png;base64,", "data:image/jpeg;base64,", "data:image/webp;base64,")):
+            raise ValueError("Use a .png, .jpg or .webp picture.")
+        given = [e for e in body.get("examples") or [] if isinstance(e, dict)]
+        asked = trial.own_examples(given, image)
+        if image and not asked:
+            raise ValueError("Say what to ask about your picture.")
+        if not asked or body.get("ours"):
+            asked += trial.examples(work.id, str(body.get("lang") or "en"))
+        models = [str(k) for k in body.get("models") or []][:4]
+        if not models:
+            raise ValueError("Choose at least one model.")
+        return trials.start(work.id, asked, models)
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format: str, *args: Any) -> None:
@@ -89,11 +123,21 @@ def create_server(host: str = "127.0.0.1", port: int = 8765, runner: Runner | No
                         "engines": [{"id": e, "name": ENGINES[e]} for e in runner.engines()],
                         "models": [m.to_dict() for m in runner.models()],
                     }
+                elif body is None and path == "/api/trial/models":
+                    found = trial.candidates(trials._runner)
+                    payload = {"models": found, "history": trial.history(),
+                               "defaults": {t.id: trial.pick_default(found, t.id) for t in trial.TASKS.values() if t.kind != "media"}}
+                elif path == "/api/trial":
+                    payload = trials.status() if body is None else trial_request(body)
+                elif path == "/api/health":  # A POST starts the check, a GET says where it is.
+                    payload = health.status() if body is None else health.start(deep=bool(body.get("deep")))
                 elif path == "/api/doctor":  # A POST also measures, to compare before and after a fix.
                     payload = page_report(base_hw, measure=body is not None)
                 elif body is None and path == "/api/run":
                     payload = runner.status()
                 elif body is not None and path == "/api/run":
+                    if trials.running:
+                        raise ValueError("A test of models is running: wait for it, or stop it under My work.")
                     settings = body.get("settings") if isinstance(body.get("settings"), dict) else None
                     payload = runner.start(str(body.get("key", "")), str(body.get("engine") or "auto"), settings)
                 elif body is not None and path == "/api/test":
@@ -109,9 +153,12 @@ def create_server(host: str = "127.0.0.1", port: int = 8765, runner: Runner | No
             self._send_json(payload)
 
         def do_POST(self) -> None:
+            path = urlparse(self.path).path
+            # A test can carry long requests and a picture; only our own page may send that much.
+            limit = 8_000_000 if path == "/api/trial" and self._from_own_page() else 4096
             try:
                 length = int(self.headers.get("Content-Length") or 0)
-                if not 0 <= length <= 4096:
+                if not 0 <= length <= limit:
                     raise ValueError
                 body = json.loads(self.rfile.read(length) or b"{}")
                 if not isinstance(body, dict):
@@ -120,7 +167,7 @@ def create_server(host: str = "127.0.0.1", port: int = 8765, runner: Runner | No
                 self._send_json({"error": "The request is not valid JSON."}, 400)
                 return
             try:
-                self._run_api(urlparse(self.path).path, body)
+                self._run_api(path, body)
             except Exception as exc:
                 self._send_json({"error": str(exc)}, status=500)
 
@@ -154,7 +201,7 @@ def create_server(host: str = "127.0.0.1", port: int = 8765, runner: Runner | No
                 if parsed.path in ("/", "/index.html"):
                     page = options(base_hw) if runner is None else {**options(base_hw), "runToken": token}
                     self._send(render_page(page).encode("utf-8"), "text/html; charset=utf-8")
-                elif parsed.path in ("/api/run", "/api/run/models", "/api/doctor"):
+                elif parsed.path in ("/api/run", "/api/run/models", "/api/doctor", "/api/health", "/api/trial", "/api/trial/models"):
                     self._run_api(parsed.path)
                 elif parsed.path == "/api/scan-stream":
                     self._scan_stream()

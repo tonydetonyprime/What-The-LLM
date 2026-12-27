@@ -49,6 +49,7 @@ class LocalModel:
     path: str | None = None  # The GGUF file, when it is known
     repo: str | None = None  # Where it comes from on Hugging Face, when that is known
     file: str | None = None
+    vision: bool = False  # Reads images, when LM Studio says so
 
     def to_dict(self) -> dict[str, Any]:
         return {k: v for k, v in asdict(self).items() if k != "path"}
@@ -115,6 +116,7 @@ def lmstudio_models(lms: str, home: Path | None = None) -> list[LocalModel]:
             path=path,
             repo=repo,
             file=file,
+            vision=bool(entry.get("vision")),
         ))
     return models
 
@@ -239,6 +241,7 @@ class Runner:
         self._open_url = open_url
         self._load_timeout = load_timeout
         self._open_app = open_app  # Whether to bring up the LM Studio window after loading.
+        self.context: int | None = None  # Tokens to load with; None lets the settings choose.
         self._testing: threading.Thread | None = None
         self._vram_before: float | None = None
         self._lock = threading.Lock()
@@ -346,7 +349,7 @@ class Runner:
         cfg = load_config()
         spec, _ = resolve_model(model.path)
         return build_tuning(
-            self._hardware(), spec, app=engine,
+            self._hardware(), spec, app=engine, ctx_size=self.context,
             kv_cache_type="f16" if engine == "lmstudio" else None,  # LM Studio's own default.
             use_total_vram=cfg.use_total_vram, use_total_ram=cfg.use_total_ram,
             vram_reserve_gib=cfg.vram_reserve_gib, ram_reserve_gib=cfg.ram_reserve_gib,
@@ -358,7 +361,9 @@ class Runner:
             profile = self._profile(model, engine)
             if profile is not None:
                 fit = profile.fit
-                self._update(generation, context=fit.ctx_size, gpu_layers=fit.n_gpu_layers, total_layers=fit.total_layers, tps=round(fit.speed.decode_tps))
+                # The estimate counts on experts staying in RAM, which `lms load` cannot ask for.
+                tps = None if engine == "lmstudio" and fit.n_cpu_moe else round(fit.speed.decode_tps)
+                self._update(generation, context=fit.ctx_size, gpu_layers=fit.n_gpu_layers, total_layers=fit.total_layers, tps=tps)
             if settings:  # The estimate above was for our own settings, not these.
                 shown = {k: settings[k] for k in ("context", "gpu_layers", "total_layers") if k in settings}
                 self._update(generation, tps=None, shared=True, **shown)
@@ -409,7 +414,11 @@ class Runner:
         applied: dict[str, Any] = {}
         if profile is not None:
             fit = profile.fit
-            applied = {"context": fit.ctx_size, "gpu_layers": fit.n_gpu_layers, "total_layers": fit.total_layers}
+            applied = {"context": fit.ctx_size}
+            # `lms load` cannot keep experts in RAM: asking for every layer on the card would
+            # overflow it, so LM Studio then splits the model itself.
+            if not fit.n_cpu_moe:
+                applied.update(gpu_layers=fit.n_gpu_layers, total_layers=fit.total_layers)
         applied.update({k: settings[k] for k in ("context", "gpu_layers", "total_layers") if k in settings})
         if "context" in applied:
             args += ["--context-length", str(applied["context"])]

@@ -5,25 +5,26 @@
 <br/>
 
 [![Release](https://img.shields.io/badge/Release-v1.2.0-FF7FA8?style=for-the-badge)](https://github.com/tonydetonyprime/What-The-LLM/releases)
-[![Tests](https://img.shields.io/badge/Tests-256%20passed-10B981?style=for-the-badge)](#development)
+[![Tests](https://img.shields.io/badge/Tests-284%20passed-10B981?style=for-the-badge)](#development)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-22C55E?style=for-the-badge)](https://github.com/tonydetonyprime/What-The-LLM/blob/main/LICENSE)
 
-**Find the local AI models that really fit your PC, then run them with the right settings for your app and your coding agent.**
+**Find the local AI model that is best at your work, on your PC. Check the ones you already have. Run them with the right settings.**
 
 **[Try it in your browser](https://tonydetonyprime.github.io/What-The-LLM/)** (nothing to install)
 
-[Quick start](#quick-start) • [Tune](#tune-a-model-for-your-app-and-agent) • [Ready setups](#ready-setups-for-your-computer) • [Commands](#commands) • [Accuracy](#how-accurate-is-it) • [Dashboard](#web-dashboard) • [Chat](#chat-in-one-click) • [Community](#community) • [Troubleshooting](#troubleshooting)
+[Quick start](#quick-start) • [Best for your work](#the-best-model-for-your-work) • [Check your models](#check-the-models-you-already-have) • [Tune](#tune-a-model-for-your-app-and-agent) • [Ready setups](#ready-setups-for-your-computer) • [Commands](#commands) • [Accuracy](#how-accurate-is-it) • [Dashboard](#web-dashboard) • [Chat](#chat-in-one-click) • [Community](#community) • [Troubleshooting](#troubleshooting)
 
 </div>
 
 ---
 
-`wtl` looks at your GPU, RAM and installed AI apps. It then reads the real file sizes and architecture of **any GGUF repository on Hugging Face**, without downloading the model, and answers three questions:
+`wtl` looks at your GPU, RAM and installed AI apps. It reads the real file sizes and architecture of **any GGUF repository on Hugging Face**, without downloading the model, and answers:
 
-1. **Does it fit?** Which file to download, how many layers go on the GPU, and how long the context can be.
-2. **How fast will it be?** An estimate in tokens per second, before you download 20 GB.
-3. **Which settings should I use?** Commands and config files for your app and your agent, with a reason for every value.
+1. **Which model is best at what I do?** Your own requests, tried on your own models, judged blind ([`wtl best`](#the-best-model-for-your-work)).
+2. **Are the models I have still good?** Fixed versions published since, broken tool calls, cut or doubled files ([`wtl health`](#check-the-models-you-already-have)).
+3. **Will a model fit, and how fast?** Which file to download, how many layers go on the GPU, how long the context can be, before you download 20 GB.
+4. **Which settings should I use?** Commands and config files for your app and your agent, with a reason for every value.
 
 <div align="center">
   <img src="https://raw.githubusercontent.com/tonydetonyprime/What-The-LLM/main/assets/terminal-hf.svg" alt="wtl hf lists every published file of a Hugging Face model with its size, quality, GPU placement and estimated speed" width="85%"/>
@@ -54,6 +55,40 @@ wtl run qwen3.5-4b                       # Start it
 > Results use the VRAM that is free **right now**. Add `--total-vram` to plan as if your other apps were closed.
 
 It runs on Windows, Linux and macOS with Python 3.10 or newer, with an NVIDIA, AMD or Intel card, an Apple chip, or no graphics card at all. The only dependency is [Rich](https://github.com/Textualize/rich). `wtl` is also installed as `what-the-llm`, `laf` and `local-ai-fit`.
+
+## The best model for your work
+
+Rankings say which model is best on average. `wtl best` says which one is best **on your requests, on your PC**:
+
+```powershell
+wtl best                                  # the kinds of work
+wtl best translate --lang fr              # our requests, on your own models
+wtl best code --prompt "Write a PowerShell script that ..." --prompt "Explain this error: ..."
+```
+
+Up to four of your models are loaded one after another, with this PC's settings and the sampling values for that kind of work. What a program can check is checked (the code parses, the JSON holds the right values, the sum is right); the rest you judge **without seeing which model wrote what**. Then you get a ranking with your choices, the checks passed and the measured time per answer. Generated code is never executed, and nothing leaves your PC.
+
+- **Kinds of work**: everyday questions, code, translation, writing, summaries, extraction, reasoning and reading images (with your own picture).
+- **Images, video, speech, document search**: these cannot be tried from `wtl`, so it lists the models that fit your PC and the program that runs them.
+- **Models you do not have**: it names a few that fit your PC and are worth downloading for that work. Nothing is downloaded for you.
+
+The same is in the dashboard, under **My work**. A few requests are a small sample: the more of your own you give, the more the answer means.
+
+## Check the models you already have
+
+```powershell
+wtl health          # seconds: sizes and publication dates
+wtl health --deep   # reads every file and compares its content (slow on large files)
+```
+
+Model files are corrected after publication, often for a broken chat template, and no app tells you. For each model in LM Studio, Ollama, the Hugging Face cache (and any `--folder`), `wtl health` says:
+
+- whether the publisher changed the file **after you downloaded it**, with the date and what they wrote;
+- whether **tool calls** can work: a template that lost them, compared with the maker's own;
+- whether a file is **cut short**, unreadable or missing a part;
+- whether the **same model is stored twice**, and the space one copy would free.
+
+It only reads: nothing is updated or deleted. It asks Hugging Face about the repositories your files came from (`--offline` to check the files alone), and says *unsure* when it cannot know.
 
 ## Tune a model for your app and agent
 
@@ -213,6 +248,8 @@ Under its own short list, the first page of the dashboard also shows what is tre
 | Command | What it does |
 | :--- | :--- |
 | `wtl` | Shows your hardware and the best models for it |
+| `wtl best <work>` | Tries your own requests on your own models and ranks them |
+| `wtl health` | Checks the models you have: newer versions, broken tool calls, cut files, doubles |
 | `wtl hf <repo or text>` | Checks every file of a Hugging Face repository, or searches by text |
 | `wtl explore` | Browses every model on Hugging Face by kind: trending, new or most downloaded |
 | `wtl research "gemma 4"` | Finds models by name and tells you whether they fit |
@@ -331,11 +368,12 @@ The dashboard runs locally at `http://127.0.0.1:8765`. It has a dark theme, plum
 | Tab | What you do there |
 | :--- | :--- |
 | **Models** | See what runs well on your PC, then **Get this model** for download links |
+| **My work** | Find the best of your models for your own requests, like `wtl best` |
 | **Chat** | Talk to a model you already have, in one click |
 | **Settings** | Say what it is for and get temperature, top-p, top-k and context, with where they come from |
 | **Search** | Check any Hugging Face repository, like `wtl hf` |
 | **Compare** | Put two models side by side |
-| **My PC** | See your hardware, or try another computer |
+| **My PC** | See your hardware, check the models you have, or try another computer |
 
 Click a model field to see the models that run on your PC first. Type to narrow the list: it also suggests matching repositories from Hugging Face.
 
@@ -355,6 +393,8 @@ The **Chat** tab lists the models already on your PC (LM Studio's library and, f
 Only the dashboard on your own PC can start programs: it is refused to other websites, and switched off if you serve the dashboard on the network.
 
 ## Community
+
+Tried it? [Say what worked and what did not](https://github.com/tonydetonyprime/What-The-LLM/issues/new?template=test-report.yml), or run `wtl feedback` to get the form with your computer already filled in. Reports from Macs, AMD and Intel cards and laptops are the most useful: so far the tool has been run for real on one NVIDIA PC.
 
 The *Community* button, at the top right of the dashboard, has three parts: **What works**, measured by people on their own PC, **Shared models** worth trying, and **Wanted**, what people need.
 
@@ -404,7 +444,7 @@ A [scheduled job](https://github.com/tonydetonyprime/What-The-LLM/blob/main/.git
 
 ## Privacy and network
 
-There is no account and no telemetry. `wtl` contacts Hugging Face to read model data, and GitHub to download the daily [model list](https://github.com/tonydetonyprime/What-The-LLM/blob/main/registry/models.json), which is built from Hugging Face, OpenRouter and Ollama. Results are cached for 24 hours, and an old cache is used when you are offline. Typing in a model field of the dashboard searches Hugging Face for that text, and the community lists, reports and doctor findings are read from GitHub (kept 6 hours). The models you follow and your doctor measurements are stored on your PC or in your browser and are never sent.
+There is no account and no telemetry. `wtl` contacts Hugging Face to read model data (`wtl health` asks about the repositories your files came from, and the Ollama library about your Ollama models), and GitHub to download the daily [model list](https://github.com/tonydetonyprime/What-The-LLM/blob/main/registry/models.json), which is built from Hugging Face, OpenRouter and Ollama. Results are cached for 24 hours, and an old cache is used when you are offline. Typing in a model field of the dashboard searches Hugging Face for that text, and the community lists, reports and doctor findings are read from GitHub (kept 6 hours). The models you follow and your doctor measurements are stored on your PC or in your browser and are never sent.
 
 The online dashboard loads Python (Pyodide) from the jsDelivr CDN and makes the same requests to Hugging Face and GitHub from your browser. What you type under *My PC* stays in your browser.
 
@@ -501,7 +541,7 @@ cd What-The-LLM
 uv run --with pytest pytest
 ```
 
-The 256 tests run offline. The core uses only the Python standard library plus Rich, so please keep new code free of extra dependencies.
+The 284 tests run offline. The core uses only the Python standard library plus Rich, so please keep new code free of extra dependencies.
 
 Bug reports and ideas are welcome in the [issues](https://github.com/tonydetonyprime/What-The-LLM/issues). For a wrong estimate, include the output of `wtl check <model> --json` and the speed you measured. Remove personal folder names from the paths first.
 

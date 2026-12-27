@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import json
+import random
 import sys
+import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from contextlib import nullcontext
@@ -12,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from rich import box
+from rich.prompt import Prompt
 from rich.table import Table
 from rich.text import Text
 
@@ -23,18 +27,21 @@ from . import (
     doctor,
     egress,
     gpu_ad,
+    health,
     language,
     lockfile,
     migrate,
     planner,
     sustain,
     tiers,
+    trial,
     wanted,
 )
 from .agent_check import ServerError, find_server, measure_speed
 from .community_data import load_blueprints, load_wanted, load_words
 from .config import load_config
-from .service import resolve_model
+from .service import detect_hardware, resolve_model
+from .setups import REPO_URL
 from .tuning import env_script
 
 
@@ -639,8 +646,254 @@ def _cmd_wanted(args: argparse.Namespace) -> int:
     return 0
 
 
+_HEALTH_STATE = {"problem": ("Problem", "bold red"), "update": ("Update", "bold yellow"),
+                 "unknown": ("Unsure", "dim"), "ok": ("OK", "green")}
+
+
+def _cmd_health(args: argparse.Namespace) -> int:
+    console, print_json = _out()
+    models = health.discover([Path(f).expanduser() for f in args.folder or []])
+    if args.json:
+        print_json(health.check(models, online=not args.offline, deep=args.deep))
+        return 0
+    if not models:
+        console.print("No model file found in LM Studio, Ollama or the Hugging Face cache. Add a folder with --folder.")
+        return 0
+    size = sum(m.bytes for m in models) / 1024**3
+    console.print(Text(f"Checking {len(models)} model files ({size:.1f} GiB)."
+                       + (" Reading all of them: this can take a while." if args.deep else "")))
+    with console.status("Looking") as status:
+        def show(done: int, total: int, name: str) -> None:
+            status.update(Text(f"{name}: {done / max(total, 1):.0%}" if args.deep else name))
+
+        result = health.check(models, online=not args.offline, deep=args.deep, progress=show)
+    for entry in result["models"]:
+        label, style = _HEALTH_STATE[entry["state"]]
+        console.print(Text.assemble((f"{label:<8}", style), (entry["name"], "bold"), (f"  {entry['gib']} GiB, {entry['app']}", "dim")))
+        for finding in entry["findings"]:
+            if entry["state"] == "ok" and not args.verbose:
+                continue
+            console.print(Text(f"        {finding['what']}"))
+            if finding["fix"]:
+                console.print(Text(f"        {finding['fix']}", style="cyan"), soft_wrap=True)
+    counts = result["counts"]
+    console.print(Text(f"{counts['problem']} with a problem, {counts['update']} with a newer version, "
+                       f"{counts['unknown']} unsure, {counts['ok']} fine.", style="bold"))
+    for paths in result["duplicates"]:
+        console.print(Text("The same file is stored more than once:"))
+        for path in paths:
+            console.print(Text(f"        {path}"), soft_wrap=True)
+    if result["reclaimable_gib"]:
+        console.print(Text(f"Keeping one copy of each would free {result['reclaimable_gib']} GiB. Nothing was deleted."))
+    if not args.deep and any(e["state"] == "ok" for e in result["models"]):
+        console.print(Text("Sizes were compared, not contents: add --deep to read every file and compare it.", style="dim"))
+    if not result["online"]:
+        console.print(Text("Offline: only the files themselves were checked.", style="yellow"))
+    return 0
+
+
+def _best_tasks(console: Any) -> None:
+    table = Table(box=box.SIMPLE_HEAD)
+    for column in ("Name", "Work", "How", "Your best so far"):
+        table.add_column(column)
+    won = {h["task"]: f"{h['winner']} ({h['date']})" for h in trial.history()}
+    for task in trial.TASKS.values():
+        how = "lists what fits" if task.kind == "media" else "tries your models"
+        table.add_row(task.id, task.title, how, Text(won.get(task.id, "")))
+    console.print(table)
+    console.print(Text("Then: wtl best code   (or add your own requests: --prompt \"...\")"))
+
+
+def _best_media(console: Any, print_json: Any, hw: Any, task: str, as_json: bool) -> int:
+    found = trial.media_models(hw, task)
+    if as_json:
+        print_json({"task": task, "tried": False, "models": found})
+        return 0
+    console.print(Text(f"{trial.TASKS[task].title}: these cannot be tried from here, so here is what fits this PC, largest first."))
+    if not found:
+        console.print("Nothing in the list fits this PC.")
+        return 0
+    table = Table(box=box.SIMPLE_HEAD)
+    for column in ("Model", "Download", "Program", "Speed (estimate)"):
+        table.add_column(column, overflow="fold")
+    for m in found:
+        table.add_row(Text(m["name"]), f"{m['gib']} GiB", Text(m["tool"]), Text(m["speed"]))
+    console.print(table)
+    return 0
+
+
+def _model_key(found: list[dict[str, Any]], wanted_name: str, task: str) -> str:
+    """The model meant by a key, a name, or part of a name that only one model has."""
+    text = wanted_name.casefold()
+    for matches in (
+        [c for c in found if text in (c["key"].casefold(), c["name"].casefold())],
+        [c for c in found if text in c["name"].casefold() or text in c["key"].casefold()],
+    ):
+        if len(matches) == 1:
+            return matches[0]["key"]
+    raise ValueError(f"'{wanted_name}' is not one model of this PC. See: wtl best {task} --list")
+
+
+def _cmd_best(args: argparse.Namespace) -> int:
+    console, print_json = _out()
+    from .cli import _resolve_hw
+
+    if args.task is None:
+        if args.json:
+            print_json({"tasks": [{"id": t.id, "title": t.title, "kind": t.kind} for t in trial.TASKS.values()],
+                        "history": trial.history()})
+        else:
+            _best_tasks(console)
+        return 0
+    if args.task not in trial.TASKS:
+        raise ValueError(f"Unknown work '{args.task}'. Choose one of: {', '.join(trial.TASKS)}")
+    task = trial.TASKS[args.task]
+    hw = _resolve_hw(args)
+    if task.kind == "media":
+        return _best_media(console, print_json, hw, task.id, args.json)
+
+    asked = [{"prompt": p, "expect": e} for p, e in zip(args.prompt or [], (args.expect or []) + [""] * len(args.prompt or []))]
+    if args.file:
+        blocks = Path(args.file).read_text(encoding="utf-8").split("\n---\n")
+        asked += [{"prompt": block} for block in blocks if block.strip()]
+    image = ""
+    if args.image:
+        if task.kind != "vision":
+            raise ValueError("--image goes with: wtl best vision")
+        kind = {".png": "png", ".jpg": "jpeg", ".jpeg": "jpeg", ".webp": "webp"}.get(Path(args.image).suffix.lower())
+        if not kind:
+            raise ValueError("Use a .png, .jpg or .webp picture.")
+        image = f"data:image/{kind};base64,{base64.b64encode(Path(args.image).read_bytes()).decode('ascii')}"
+        if not asked:
+            raise ValueError("Say what to ask about your picture with --prompt.")
+    examples = trial.own_examples(asked, image) or trial.examples(task.id, args.lang)
+
+    runner = trial.new_runner(lambda: hw)
+    with nullcontext() if args.json else console.status("Looking for your models"):
+        found = trial.candidates(runner)
+    have = [c["name"] for c in found] + [c["repo"] or "" for c in found]
+    keys = [_model_key(found, wanted_name, task.id) for wanted_name in args.model or []] or trial.pick_default(found, task.id, args.count)
+    if args.list:
+        if args.json:
+            print_json({"models": found, "default": keys})
+            return 0
+        table = Table(box=box.SIMPLE_HEAD)
+        for column in ("Model (name it with --model)", "Size", "Speed (estimate)", "Tried by default"):
+            table.add_column(column, overflow="fold")
+        for c in found:
+            table.add_row(Text(c["name"]), f"{c['gib']} GiB", f"{c['tps']} tokens/s" if c["tps"] is not None else "unknown",
+                          "yes" if c["key"] in keys else "")
+        console.print(table)
+        return 0
+    ideas = trial.suggestions(hw, task.id, have)
+    if not keys:
+        if args.json:
+            print_json({"task": task.id, "tried": False, "models": [], "suggestions": ideas})
+            return 0
+        console.print(Text("No model on this PC can do this. Worth downloading:"))
+        for idea in ideas:
+            console.print(Text(f"  {idea['repo']} ({idea['quant']}, {idea['gib']} GiB)"))
+        return 0
+
+    names = {c["key"]: c["name"] for c in found}
+    if not args.json:
+        console.print(Text(f"{task.title}: {len(examples)} request(s) on {len(keys)} model(s): {', '.join(names[k] for k in keys)}."))
+        console.print(Text("Each model is loaded, answers, and is stopped. Large files take a while to load.", style="dim"))
+    with nullcontext() if args.json else console.status("Starting") as status:
+        result = trial.run(runner, task.id, examples, keys,
+                           progress=lambda text: None if args.json else status.update(Text(text)))
+
+    picks: dict[str, str] = {}
+    if not args.json and sys.stdin.isatty() and not args.no_vote and len(result["models"]) > 1:
+        console.print(Text("\nWhich answer is best? Model names are shown at the end.", style="bold"))
+        for index, example in enumerate(result["examples"]):
+            answers = [a for a in example["answers"] if a["text"]]
+            if not answers:
+                continue
+            random.shuffle(answers)
+            console.print(Text(f"\nRequest {index + 1}: {example['title']}", style="bold"))
+            console.print(Text(example["prompt"], style="dim"))
+            letters = "abcdefgh"[: len(answers)]
+            for letter, answer in zip(letters, answers):
+                console.print(Text(f"\n--- {letter.upper()} ---", style="bold magenta"))
+                console.print(Text(answer["text"]))
+            choice = Prompt.ask("Best (letter, or enter if none stands out)", console=console, default="").strip().lower()
+            if len(choice) == 1 and choice in letters:
+                picks[str(index)] = answers[letters.index(choice)]["model"]
+
+    board = trial.rank(result, picks)
+    said = trial.verdict(board, len(examples))
+    trial.remember(result, board)
+    if args.json:
+        print_json({**result, "ranking": board, "verdict": said, "suggestions": ideas})
+        return 0
+    table = Table(box=box.SIMPLE_HEAD)
+    for column in ("Model", "Your choices", "Checks passed", "Seconds per answer", "Tokens/s"):
+        table.add_column(column, overflow="fold")
+    for m in board:
+        table.add_row(Text(m["name"]), str(m["picks"]) if picks else "-", f"{m['passed']}/{m['checks']}" if m["checks"] else "-",
+                      str(m["seconds"] or "-"), str(m["tps"] or "-"))
+    console.print(table)
+    for m in board:
+        if m.get("error"):
+            console.print(Text(f"{m['name']}: {m['error']}", style="yellow"))
+    for example in result["examples"]:
+        for answer in example["answers"]:
+            if answer.get("error"):
+                console.print(Text(f"{names[answer['model']]}, \"{example['title']}\": {answer['error']}", style="yellow"))
+    console.print(Text(said, style="bold green"))
+    if ideas:
+        console.print(Text("Not on your PC and worth a try: " + ", ".join(f"{i['repo']} ({i['quant']}, {i['gib']} GiB)" for i in ideas),
+                           style="dim"), soft_wrap=True)
+    return 0
+
+
+def _cmd_feedback(args: argparse.Namespace) -> int:
+    console, print_json = _out()
+    hw = detect_hardware()
+    card = f"{hw.gpus[0].name} {hw.gpus[0].vram_total_gib:.0f} GiB" if hw.gpus else "no graphics card"
+    pc = f"{card}, {hw.ram.total_gib:.0f} GiB RAM, {hw.os_name} {hw.os_version}, wtl {__version__}"
+    url = f"{REPO_URL}/issues/new?" + urllib.parse.urlencode({"template": "test-report.yml", "pc": pc})
+    if args.json:
+        print_json({"pc": pc, "url": url})
+        return 0
+    console.print("Tell us what worked and what did not. Nothing is sent until you submit the form on GitHub:")
+    console.print(Text(url, style="cyan"), soft_wrap=True)
+    console.print(Text(f"Filled in for you: {pc}", style="dim"))
+    return 0
+
+
 def register(sub: Any, cli_hw: Callable[[argparse.ArgumentParser], None]) -> None:
     """Add these commands to the parser built by :mod:`local_ai_fit.cli`."""
+    feedback = sub.add_parser("feedback", help="Say what worked and what did not (opens a form on GitHub, nothing is sent)")
+    feedback.add_argument("--json", action="store_true", help="Output as JSON")
+    feedback.set_defaults(func=_cmd_feedback)
+
+    best = sub.add_parser("best", help="Find the best model for your work: your requests, tried on your own models")
+    best.add_argument("task", nargs="?", help="chat, code, translate, write, summarize, extract, reason, vision, images, ... "
+                                              "(none: show the list)")
+    best.add_argument("--prompt", action="append", help="A request of your own (repeat for several)")
+    best.add_argument("--expect", action="append", help="Text a good answer to the matching --prompt must contain")
+    best.add_argument("--file", help="Your requests in a text file, separated by lines with ---")
+    best.add_argument("--image", help="Your picture, with: wtl best vision --prompt ...")
+    best.add_argument("--lang", default="en", choices=sorted(trial.LANGUAGES), help="Language of our examples (default: en)")
+    best.add_argument("--model", action="append", help="Model to try (repeat; default: up to --count of yours)")
+    best.add_argument("--count", type=int, default=3, help="How many models to try when none is named (default: 3)")
+    best.add_argument("--list", action="store_true", help="Show the models that can be tried, and stop")
+    best.add_argument("--no-vote", action="store_true", help="Do not ask which answer you prefer")
+    best.add_argument("--json", action="store_true", help="Output as JSON (nothing is asked)")
+    cli_hw(best)
+    best.set_defaults(func=_cmd_best)
+
+    check = sub.add_parser("health", help="Check the models you already have: corrected versions, broken tool calls, "
+                                          "cut files, doubles (read only)")
+    check.add_argument("--deep", action="store_true", help="Read every file and compare its content with the published one (slow)")
+    check.add_argument("--offline", action="store_true", help="Check the files only, ask nothing online")
+    check.add_argument("--folder", action="append", metavar="PATH", help="Also check the .gguf files of this folder")
+    check.add_argument("--verbose", action="store_true", help="Also show the details of the models that are fine")
+    check.add_argument("--json", action="store_true", help="Output as JSON")
+    check.set_defaults(func=_cmd_health)
+
     words = sub.add_parser("words", help="How many words and pages fit, in your language, counted with your model")
     words.add_argument("--lang", help="One language (en, fr, de, es, ...); default: all of them")
     words.add_argument("--context", type=int, help="Context in tokens (default: the running server's, or 8192)")

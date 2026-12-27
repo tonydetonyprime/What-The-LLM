@@ -304,6 +304,16 @@ button.row.on { background: rgba(255,127,168,.11); }
 .more > :not(summary) { text-align: left; margin-top: 12px; }
 .more h2 { text-align: left; }
 .seg.chips { flex-wrap: wrap; justify-content: center; border-radius: 20px; margin: 16px 0 10px; }
+.toggles { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 12px 0; }
+.toggles .btn[aria-pressed="true"] { background: var(--pink-fill); color: var(--plum); box-shadow: inset 0 1px 0 rgba(255,255,255,.55); }
+.request { display: flex; gap: 8px; align-items: flex-start; margin-top: 10px; }
+.request > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.request textarea { min-height: 72px; }
+.request input { width: 100%; }
+.answer { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 260px; overflow: auto; margin: 6px 0 10px; font-size: .9rem; }
+.row.chosen { box-shadow: inset 3px 0 0 var(--pink); }
+.row .btn[aria-pressed="true"] { background: var(--pink-fill); color: var(--plum); }
+.asked { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 120px; overflow: auto; }
 .intro { text-align: center; color: var(--dim); margin: 14px auto 16px; max-width: 46ch; }
 .empty { text-align: center; color: var(--dim); padding: 48px 12px; margin: 0; }
 .small { font-size: .82rem; color: var(--dim); }
@@ -488,6 +498,7 @@ a.btn:not(.primary) { color: var(--text); }
 <div class="navbar">
   <nav class="seg main" id="tabs" role="tablist" aria-label="Sections">
     <button role="tab" data-v="models">Models</button>
+    <button role="tab" data-v="work">My work</button>
     <button role="tab" data-v="run" id="runTab">Chat</button>
     <button role="tab" data-v="tune">Settings</button>
     <button role="tab" data-v="search">Search</button>
@@ -560,6 +571,30 @@ a.btn:not(.primary) { color: var(--text); }
       <label class="row"><span class="grow">Also show models too big for this PC</span><input type="checkbox" class="switch" id="showAll"></label>
     </div>
     <div id="hfPicks" aria-live="polite"></div>
+  </section>
+
+  <section class="panel" id="work" role="tabpanel" hidden>
+    <p class="intro">Which model is best at your work? Your own requests, tried on your own models.</p>
+    <div class="center"><div class="seg chips" id="wTask" role="tablist" aria-label="Kind of work"></div></div>
+    <div id="wText" hidden>
+      <div id="wTry">
+        <h2>Your requests</h2>
+        <p class="small">Paste things you really ask. Leave it empty to use ours.</p>
+        <div id="wRequests"></div>
+        <div class="actions" id="wImageRow" hidden><label class="field">Your picture<input type="file" id="wImage" accept="image/png,image/jpeg,image/webp"></label></div>
+        <div class="actions"><button class="btn" id="wAdd">Add a request</button></div>
+      </div>
+      <div class="actions"><label class="field">Language of our requests<select id="wLang" style="width:180px"></select></label></div>
+      <details class="more" id="wOursBox"><summary class="btn small">See our requests</summary><div id="wOurs"></div></details>
+      <div id="wLocal">
+        <h2>Models to try</h2>
+        <div class="toggles" id="wModels"></div>
+        <p class="small center" id="wModelsNote"></p>
+        <div class="actions"><button class="btn primary" id="wStart">Start the test</button><button class="btn" id="wStop" hidden>Stop</button></div>
+        <div id="wOut" aria-live="polite"></div>
+      </div>
+    </div>
+    <div id="wIdeas" aria-live="polite"></div>
   </section>
 
   <section class="panel" id="model" role="tabpanel" hidden>
@@ -694,6 +729,11 @@ a.btn:not(.primary) { color: var(--text); }
     <div class="actions"><button class="btn" id="scanBtn">Scan again</button></div>
     <div class="list" id="scanList" style="margin-top:14px" hidden></div>
 
+    <h2>Models you already have</h2>
+    <p class="small" id="healthIntro">Was a corrected version published since you downloaded them? Will tool calls work? Is a file cut short, or stored twice? Nothing is changed or deleted. Hugging Face is asked about the repositories your files came from.</p>
+    <div class="actions" id="healthActions"><button class="btn" id="healthBtn">Check my models</button><button class="btn" id="healthDeep" hidden>Compare contents (slow)</button></div>
+    <div id="healthOut" aria-live="polite"></div>
+
     <h2>What slows this PC down</h2>
     <p class="small" id="docIntro">Problems that show no error message: slow memory, models on a hard disk, an app using only the processor. The check changes nothing.</p>
     <div class="actions" id="docActions"><button class="btn" id="docBtn">Run the check</button><button class="btn" id="docMeasure" hidden>Measure memory speed</button></div>
@@ -775,6 +815,7 @@ a.btn:not(.primary) { color: var(--text); }
     </div>
   </section>
   <datalist id="catalog"></datalist>
+  <p class="small center">Tried it? <a class="link" href="https://github.com/tonydetonyprime/What-The-LLM/issues/new?template=test-report.yml" target="_blank" rel="noopener">Tell us what worked and what did not</a></p>
 </main>
 <div class="options" id="options" role="listbox" aria-label="Suggestions" hidden></div>
 
@@ -805,7 +846,7 @@ const PRESETS = {
   cpu16: { cpu_only: true, ram: 16, cpu_cores: 4 },
   cpu32: { cpu_only: true, ram: 32, cpu_cores: 8 },
 };
-const TABS = ['models', 'run', 'tune', 'search', 'compare', 'pc', 'community', 'model'];  // The last two have no tab.
+const TABS = ['models', 'work', 'run', 'tune', 'search', 'compare', 'pc', 'community', 'model'];  // The last two have no tab.
 const GROUPS = ['Model', 'Memory', 'Speed', 'Sampling', 'Behavior', 'Server', 'Harness'];
 const GROUP_NAMES = { Sampling: 'How it writes', Server: 'Local server', Harness: 'Assistant' };
 const USES = { coding: 'writing code', reasoning: 'hard problems', general: 'everyday chat', vision: 'reading images', fast: 'quick answers',
@@ -970,9 +1011,253 @@ function go(name) {
   if (name === 'run') loadRun();
   if (name === 'model') loadModelPage();
   if (name === 'pc') loadPc();
+  if (name === 'work') loadWork().then(loadCandidates);
   if (name === 'community') loadCommunity();
   if (name === 'search') { $$('#explore .seg').forEach(el => el.place?.()); if (!S.explored) loadExplore(); }
   if (name === 'compare' && !S.compared) compare();
+}
+
+/* ---- The best model for one's own work (wtl best) ---- */
+const work = { tasks: null, task: 'chat', found: null, chosen: {}, result: null, order: [], picks: {}, seq: 0, watching: false };
+const GIB_FIT = { optimal_gpu: 'fits the graphics card', tight_gpu: 'just fits the card', hybrid: 'partly in RAM', cpu_only: 'no graphics card' };
+
+async function loadWork() {
+  if (work.tasks) { $('#wTask').place?.(); return; }
+  try {
+    const d = await api('/api/best', params());
+    work.tasks = d.tasks;
+    $('#wTask').innerHTML = d.tasks.map(t => `<button role="tab" data-v="${esc(t.id)}">${esc(t.title)}</button>`).join('');
+    $('#wLang').innerHTML = Object.entries(d.languages).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join('');
+    const lang = (navigator.language || 'en').slice(0, 2);
+    $('#wLang').value = lang in d.languages ? lang : 'en';
+    segmented($('#wTask'), pickWork);
+    $('#wTask').pick(work.task);
+    $('#wLang').onchange = () => pickWork(work.task);
+    $('#wAdd').onclick = () => addRequest();
+    if (O.runToken) { $('#wStart').onclick = startTest; $('#wStop').onclick = () => runApi('/api/trial', { action: 'stop' }).catch(() => {}); }
+    else {
+      $('#wTry').hidden = true;
+      $('#wLocal').innerHTML = `<h2>Try it on your PC</h2><p class="small">A web page cannot start your models. Install What The LLM, then this tab tries your own requests on them.</p>${code('Install and open', 'uv tool install git+' + REPO_URL + '.git\nwtl web')}`;
+    }
+    addRequest();
+    await pickWork(work.task);
+    if (O.runToken) watchTest();  // A test started earlier is still there.
+  } catch (e) { $('#wIdeas').innerHTML = note(e.message, 'bad'); }
+}
+
+function addRequest() {
+  if ($$('#wRequests .request').length >= 8) return;
+  $('#wRequests').insertAdjacentHTML('beforeend', `<div class="request"><div>
+    <textarea maxlength="8000" aria-label="Your request" placeholder="Something you really ask an AI"></textarea>
+    <input type="text" maxlength="200" aria-label="Words a good answer must contain (optional)" placeholder="Optional: a word a good answer must contain">
+  </div></div>`);
+}
+
+async function pickWork(id) {
+  work.task = id;
+  const mine = ++work.seq, kind = work.tasks.find(t => t.id === id).kind;
+  $('#wText').hidden = kind === 'media';
+  $('#wImageRow').hidden = kind !== 'vision';
+  $('#wIdeas').innerHTML = '';
+  renderTryModels();
+  const p = params();
+  p.set('task', id);
+  p.set('lang', $('#wLang').value);
+  (work.found?.models || []).forEach(m => p.append('have', m.repo || m.name));
+  try {
+    const d = await api('/api/best', p);
+    if (mine !== work.seq) return;
+    if (d.kind === 'media') {
+      $('#wIdeas').innerHTML = `<p class="small center">These cannot be tried from here. Here is what fits this PC, largest first.</p>` + (d.models.length
+        ? `<div class="list">${d.models.map(m => `<div class="row"><span class="grow"><span class="title">${esc(m.name)}${m.fit === 'cpu_only' ? '<span class="tag plain">Slow here</span>' : ''}</span>
+            <span class="sub">${esc(m.gib)} GiB to download, runs in ${esc(m.tool)}</span><span class="sub">${esc(m.speed)}</span></span></div>`).join('')}</div>`
+        : '<p class="empty">Nothing in our list fits this PC.</p>');
+      return;
+    }
+    $('#wOurs').innerHTML = `<div class="list">${d.examples.map(e => `<div class="row"><span class="grow"><span class="title">${esc(e.title)}</span><span class="sub asked">${esc(e.prompt)}</span></span></div>`).join('')}</div>`;
+    $('#wIdeas').innerHTML = d.suggestions.length ? `<h2>${O.runToken ? 'Not on your PC, worth a try' : 'Models to try for this'}</h2><div class="list">${d.suggestions.map(m => `
+      <button class="row" data-try="${esc(m.repo)}"><span class="grow"><span class="title">${esc(m.name)}</span><span class="sub">${esc(m.gib)} GiB at ${esc(m.quant)}, ${esc(GIB_FIT[m.fit] || m.fit)}, about ${esc(m.tps)} tokens/s (estimate)</span></span><span class="chev"></span></button>`).join('')}</div>` : '';
+  } catch (e) { if (mine === work.seq) $('#wIdeas').innerHTML = note(e.message, 'bad'); }
+}
+
+function renderTryModels() {
+  if (!O.runToken) return;
+  const box = $('#wModels'), said = $('#wModelsNote');
+  if (!work.found) { box.innerHTML = '<p class="small">Looking for your models</p>'; said.textContent = ''; return; }
+  const vision = work.task === 'vision', list = work.found.models.filter(m => !vision || m.vision);
+  const chosen = work.chosen[work.task] ||= [...(work.found.defaults[work.task] || [])];
+  box.innerHTML = list.map(m => `<button class="btn mini" type="button" data-model="${esc(m.key)}" aria-pressed="${chosen.includes(m.key)}"
+    title="${esc(m.gib)} GiB${m.tps != null ? ', about ' + esc(m.tps) + ' tokens/s' : ''}">${esc(m.name)}</button>`).join('');
+  const won = work.found.history.find(h => h.task === work.task);
+  said.textContent = !list.length ? (vision ? 'None of your models reads images in LM Studio.' : 'No model found on this PC. Download one first.')
+    : won ? `Your best so far: ${won.winner} (${won.date}).` : 'Up to 4. Each one is loaded, answers, then is stopped: large files take a while.';
+  $('#wStart').disabled = !list.length;
+  $$('#wModels button').forEach(b => b.onclick = () => {
+    const at = chosen.indexOf(b.dataset.model);
+    if (at >= 0) chosen.splice(at, 1); else if (chosen.length < 4) chosen.push(b.dataset.model);
+    b.setAttribute('aria-pressed', chosen.includes(b.dataset.model));
+  });
+}
+
+async function loadCandidates() {
+  if (work.found || !O.runToken) return;
+  renderTryModels();
+  try {
+    work.found = await runApi('/api/trial/models');
+    renderTryModels();
+    pickWork(work.task);  // The suggestions leave out what you have.
+  } catch (e) { $('#wModels').innerHTML = note(e.message, 'bad'); }
+}
+
+// Sent small: a phone photo is larger than any model reads.
+function smallPicture(file) {
+  return new Promise((done, failed) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      const scale = Math.min(1, 1280 / Math.max(img.width, img.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(url);
+      done(canvas.toDataURL('image/jpeg', .9));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); failed(new Error('This picture cannot be read.')); };
+    img.src = url;
+  });
+}
+
+async function startTest() {
+  const examples = $$('#wRequests .request').map(r => ({ prompt: r.querySelector('textarea').value.trim(), expect: r.querySelector('input').value.trim() })).filter(e => e.prompt);
+  $('#wOut').innerHTML = '';
+  try {
+    const file = work.task === 'vision' ? $('#wImage').files[0] : null;
+    const image = file ? await smallPicture(file) : '';
+    await runApi('/api/trial', { action: 'start', task: work.task, examples, image, lang: $('#wLang').value, models: work.chosen[work.task] || [] });
+    watchTest();
+  } catch (e) { $('#wOut').innerHTML = note(e.message, 'bad'); }
+}
+
+async function watchTest() {
+  if (work.watching) return;
+  work.watching = true;
+  try {
+    for (;;) {
+      const s = await runApi('/api/trial');
+      const running = s.state === 'running';
+      $('#wStart').hidden = running;
+      $('#wStop').hidden = !running;
+      if (!running) {
+        if (s.state === 'failed') $('#wOut').innerHTML = note(s.error, 'bad');
+        if (s.state === 'done') showResult(s.result);
+        break;
+      }
+      $('#wOut').innerHTML = `<p class="small center">${esc(s.message)}. You can use the other tabs meanwhile.</p>`;
+      await new Promise(done => setTimeout(done, 1000));
+    }
+  } catch (e) { $('#wOut').innerHTML = note(e.message, 'bad'); }
+  work.watching = false;
+}
+
+function showResult(result) {
+  work.result = result;
+  work.picks = {};
+  // A new random order for each request, so a letter says nothing about the model.
+  work.order = result.examples.map(e => e.answers.filter(a => a.text).map(a => ({ a, at: Math.random() })).sort((x, y) => x.at - y.at).map(x => x.a));
+  const lost = result.models.filter(m => m.error).map(m => note(`${m.name}: ${m.error}`, 'bad')).join('');
+  const failed = result.examples.flatMap(e => e.answers.filter(a => a.error).map(a => note(`${result.models.find(m => m.key === a.model).name}, "${e.title}": ${a.error}`)));
+  const many = work.order.some(answers => answers.length > 1);
+  $('#wOut').innerHTML = lost + failed.join('') + (many ? '<h2>Which answer is best?</h2><p class="small">Model names are shown after. Choose where one stands out.</p>' : '')
+    + result.examples.map((e, i) => `<h2>${esc(e.title)}</h2><p class="small asked">${esc(e.prompt)}</p>
+        <div class="list">${work.order[i].map((a, n) => `<div class="row" data-answer="${i}:${n}"><span class="grow"><span class="title">${'ABCD'[n]}<span class="who"></span></span>
+          <div class="answer">${esc(a.text)}</div>${'check' in a ? `<span class="sub">${a.check ? 'Check failed: ' + esc(a.check) : 'Check passed'}</span>` : ''}
+          ${many ? `<button class="btn mini" type="button" data-best="${i}:${n}" aria-pressed="false">Best</button>` : ''}</span></div>`).join('') || '<p class="empty">No answer.</p>'}</div>`).join('')
+    + '<div class="actions"><button class="btn primary" type="button" id="wShow">Show the result</button></div><div id="wBoard"></div>';
+  $$('#wOut [data-best]').forEach(b => b.onclick = () => {
+    const [i, n] = b.dataset.best.split(':').map(Number);
+    work.picks[i] = work.picks[i] === work.order[i][n].model ? undefined : work.order[i][n].model;
+    work.order[i].forEach((a, k) => {
+      const row = $(`#wOut [data-answer="${i}:${k}"]`), on = work.picks[i] === a.model;
+      row.classList.toggle('chosen', on);
+      row.querySelector('[data-best]').setAttribute('aria-pressed', on);
+    });
+  });
+  $('#wShow').onclick = reveal;
+}
+
+async function reveal() {
+  const picks = Object.fromEntries(Object.entries(work.picks).filter(([, v]) => v));
+  try {
+    const d = await runApi('/api/trial', { action: 'vote', picks });
+    const names = Object.fromEntries(work.result.models.map(m => [m.key, m.name]));
+    work.order.forEach((answers, i) => answers.forEach((a, n) => { $(`#wOut [data-answer="${i}:${n}"] .who`).textContent = `  ${names[a.model]}`; }));
+    const best = d.board[0];
+    $('#wBoard').innerHTML = `<div class="note">${esc(d.verdict)}</div><div class="list">${d.board.map((m, n) => `<div class="row"><span class="grow">
+      <span class="title">${n + 1}. ${esc(m.name)}${!n && m.answered ? '<span class="tag">Best here</span>' : ''}</span>
+      <span class="sub">${Object.keys(picks).length ? `chosen ${m.picks} time(s), ` : ''}${m.checks ? `${m.passed} of ${m.checks} checks passed, ` : ''}${m.seconds != null ? `${m.seconds} s per answer` : 'no answer'}${m.tps ? `, ${m.tps} tokens/s` : ''}</span></span></div>`).join('')}</div>
+      ${best.answered ? `<div class="actions"><button class="btn primary" type="button" id="wChat">Chat with ${esc(best.name)}</button></div>` : ''}`;
+    if (best.answered) $('#wChat').onclick = async () => { go('run'); await loadRun(); runModel(best.key); };
+    work.found = null;  // The history changed.
+    loadCandidates();
+    $('#wBoard').scrollIntoView({ behavior: reduced.matches ? 'auto' : 'smooth', block: 'nearest' });
+  } catch (e) { $('#wBoard').innerHTML = note(e.message, 'bad'); }
+}
+
+/* ---- Health of the downloaded models (wtl health) ---- */
+const HEALTH_TAG = { problem: ['loss', 'Problem'], update: ['gold', 'Update'], unknown: ['plain', 'Unsure'], ok: ['plain', 'Fine'] };
+const linked = text => esc(text).replace(/https:\/\/[^\s<]+/g, url => `<a href="${url}" target="_blank" rel="noopener">${url}</a>`);
+const healthFinding = f => `<span class="sub">${esc(f.what)}</span>${!f.fix ? '' : f.fix.startsWith('Run: ')
+  ? `<span class="sub"><code>${esc(f.fix.slice(5))}</code> <button class="btn mini" data-copy="${esc(f.fix.slice(5))}">Copy</button></span>`
+  : `<span class="sub">${linked(f.fix)}</span>`}`;
+const healthRow = m => `<div class="row"><span class="grow"><span class="title">${esc(m.name)}<span class="tag ${HEALTH_TAG[m.state][0]}">${HEALTH_TAG[m.state][1]}</span></span>
+  <span class="sub">${esc(m.gib)} GiB, ${esc(m.app)}${m.repo ? ', ' + esc(m.repo) : ''}</span>${m.findings.map(healthFinding).join('')}</span></div>`;
+
+function renderHealth(r) {
+  if (!r.models.length) { $('#healthOut').innerHTML = '<p>No model file found in LM Studio, Ollama or the Hugging Face cache.</p>'; return; }
+  const shown = r.models.filter(m => m.state !== 'ok'), fine = r.models.filter(m => m.state === 'ok');
+  const c = r.counts;
+  $('#healthOut').innerHTML = [
+    `<p><strong>${r.models.length} models, ${esc(r.total_gib)} GiB.</strong> ${c.problem} with a problem, ${c.update} with a newer version, ${c.unknown} unsure, ${c.ok} fine.</p>`,
+    r.online ? '' : note('Offline: only the files themselves were checked.'),
+    shown.length ? `<div class="list">${shown.map(healthRow).join('')}</div>` : '',
+    fine.length ? `<p class="small">Fine: ${esc(fine.map(m => m.name).join(', '))}.${r.deep ? ' Their content is the published one.' : ' Sizes were compared, not contents.'}</p>` : '',
+    ...r.duplicates.map(paths => `<p class="small">Stored more than once: ${paths.map(p => `<code>${esc(p)}</code>`).join(' and ')}</p>`),
+    r.reclaimable_gib ? `<p class="small">Keeping one copy of each would free ${esc(r.reclaimable_gib)} GiB. Nothing was deleted.</p>` : '',
+  ].join('');
+}
+
+async function watchHealth() {
+  const buttons = [$('#healthBtn'), $('#healthDeep')];
+  try {
+    for (;;) {
+      const s = await runApi('/api/health');
+      if (s.state !== 'running') {
+        if (s.state === 'done') { renderHealth(s.result); $('#healthBtn').textContent = 'Check again'; $('#healthDeep').hidden = s.result.deep || !s.result.models.length; }
+        if (s.state === 'failed') $('#healthOut').innerHTML = note(s.error, 'bad');
+        break;
+      }
+      buttons.forEach(b => b.disabled = true);
+      const share = s.deep && s.total ? `, ${Math.round(100 * s.done / s.total)}%` : '';
+      $('#healthOut').innerHTML = `<p class="small">${s.deep ? 'Reading every file. You can keep using the dashboard' : 'Looking at your models'}${share}. ${esc(s.name)}</p>`;
+      await new Promise(done => setTimeout(done, 700));
+    }
+  } catch (e) { $('#healthOut').innerHTML = note(e.message, 'bad'); }
+  buttons.forEach(b => b.disabled = false);
+}
+
+function setUpHealth() {
+  if (!O.runToken) {
+    $('#healthActions').remove();
+    $('#healthIntro').textContent = 'A web page cannot open your model files. Install What The LLM and run wtl health on your PC: it finds models with a corrected version, broken tool calls, cut files and doubles, and changes nothing.';
+    return;
+  }
+  const start = async deep => {
+    try { await runApi('/api/health', { deep }); } catch (e) { $('#healthOut').innerHTML = note(e.message, 'bad'); return; }
+    watchHealth();
+  };
+  $('#healthBtn').onclick = () => start(false);
+  $('#healthDeep').onclick = () => start(true);
+  watchHealth();  // A check started earlier is still there.
 }
 
 /* ---- What slows this PC down (wtl doctor) ---- */
@@ -2402,6 +2687,7 @@ function init() {
   $('#getBtn').addEventListener('click', () => openModel(S.sel.model.id));
   if (!O.runToken) $('#runTab').remove();  // The public website cannot start anything.
   setUpDoctor();
+  setUpHealth();
   segmented($('#engine'), value => { S.engine = value; renderLocal(); });
   $('#scanBtn').addEventListener('click', scan);
   $('#syncBtn').addEventListener('click', async e => {

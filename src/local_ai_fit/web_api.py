@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from . import blueprints, gpu_ad, language
+from . import blueprints, gpu_ad, language, trial
 from .apps import recommend_apps
 from .community_data import add_report_advice, load_blueprints, load_traps
 from .catalog import get_all_models
@@ -285,6 +285,16 @@ def _route(path: str, qs: Query, cfg: UserConfig, base_hw: HardwareInfo) -> Any:
         }
     if path == "/api/traps":
         return {"boards": load_traps()}
+    if path == "/api/best":  # What to use for a kind of work, without running anything.
+        work = trial.TASKS.get(_qstr(qs, "task", "") or "")
+        if work is None:
+            return {"tasks": [{"id": t.id, "title": t.title, "kind": t.kind} for t in trial.TASKS.values()],
+                    "languages": trial.LANGUAGES}
+        if work.kind == "media":
+            return {"task": work.id, "kind": "media", "models": trial.media_models(hw, work.id)}
+        lang = _qstr(qs, "lang", "en") or "en"
+        return {"task": work.id, "kind": work.kind, "suggestions": trial.suggestions(hw, work.id, qs.get("have", [])),
+                "examples": [{"title": e.title, "prompt": e.prompt} for e in trial.examples(work.id, lang, seed=0)]}
     if path == "/api/blueprints":
         return {"language": _qstr(qs, "lang", "en"), "languages": language.NAMES, "blueprints": _ready_setups(hw, qs, use_total_vram)}
     if path == "/api/gpu-ad":

@@ -1,0 +1,78 @@
+name: Windows program
+
+# Builds WhatTheLLM.exe, one file that needs no Python, and tries it.
+# On a version tag (v1.3.0, ...) the file is attached to the GitHub release of that tag.
+# A change to the packaging on main builds and tries it too, without publishing anything.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths: # Not evaluated for tags.
+      - "packaging/**"
+      - ".github/workflows/installer.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build one file
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install . "pyinstaller>=6.10,<7"
+          pyinstaller --onefile --console --name WhatTheLLM --collect-data local_ai_fit --collect-submodules local_ai_fit --collect-submodules rich packaging/launcher.py
+      - name: Try it
+        shell: pwsh
+        run: |
+          $exe = "dist\WhatTheLLM.exe"
+          & $exe --version
+          if ($LASTEXITCODE) { throw "--version failed" }
+          & $exe best --json | ConvertFrom-Json | Out-Null
+          if ($LASTEXITCODE) { throw "best failed" }
+          & $exe recommend --json | ConvertFrom-Json | Out-Null
+          if ($LASTEXITCODE) { throw "recommend failed" }
+          $server = Start-Process $exe -ArgumentList "web","--no-browser","--port","8799" -PassThru
+          try {
+            $page = $null
+            foreach ($i in 1..60) {
+              Start-Sleep -Seconds 2
+              try { $page = (Invoke-WebRequest "http://127.0.0.1:8799/" -UseBasicParsing).Content; break } catch {}
+            }
+            if (-not $page) { throw "The dashboard did not answer" }
+            if ($page -notmatch 'class="flower"' -or $page -notmatch 'My work') { throw "The dashboard page is incomplete" }
+          } finally {
+            taskkill /T /F /PID $server.Id | Out-Null
+          }
+          (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower() + "  WhatTheLLM.exe" | Set-Content "dist\WhatTheLLM.exe.sha256" -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WhatTheLLM-windows
+          path: |
+            dist/WhatTheLLM.exe
+            dist/WhatTheLLM.exe.sha256
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: WhatTheLLM-windows
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release view "$TAG" --repo "$REPO" > /dev/null 2>&1 || gh release create "$TAG" --repo "$REPO" --generate-notes
+          gh release upload "$TAG" WhatTheLLM.exe WhatTheLLM.exe.sha256 --repo "$REPO" --clobber
