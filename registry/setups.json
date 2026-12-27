@@ -1,5 +1,5 @@
 {
-  "updated_at_iso": "2026-12-27T14:22:36Z",
+  "updated_at_iso": "2026-12-27T15:50:15Z",
   "setups": [
     {
       "schema": 1,
@@ -26,6 +26,7 @@
       "date": "2026-12-27",
       "prefill_tps": 148.3,
       "vram_used_gib": 3.41,
+      "gpu_watts": null,
       "tool_mode": "native",
       "harness": "",
       "speculative": null,
@@ -70,6 +71,7 @@
       "date": "2026-12-27",
       "prefill_tps": 88.4,
       "vram_used_gib": 3.79,
+      "gpu_watts": null,
       "tool_mode": "native",
       "harness": "",
       "speculative": null,
