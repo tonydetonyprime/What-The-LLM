@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 import urllib.request
 from collections.abc import Callable
 from contextlib import nullcontext
@@ -14,7 +15,7 @@ from rich import box
 from rich.table import Table
 from rich.text import Text
 
-from . import __version__, blueprints, doctor, egress, language, lockfile, migrate, planner
+from . import __version__, blueprints, docs_preflight, doctor, egress, gpu_ad, language, lockfile, migrate, planner
 from .agent_check import ServerError, find_server, measure_speed
 from .community_data import load_blueprints, load_words
 from .config import load_config
@@ -427,6 +428,92 @@ def _cmd_egress(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_docs(args: argparse.Namespace) -> int:
+    console, print_json = _out()
+    with console.status("Reading the folder") if not args.json else nullcontext():
+        report = docs_preflight.preflight(Path(args.folder), args.context)
+    sample = report.pop("sample")
+    report["indexing"] = docs_preflight.measure_embedding(args.url, sample, report["chunks"]) if args.url else None
+    if args.json:
+        print_json(report)
+        return 0
+    console.print(Text(f"{report['files']:,} files, {report['readable']:,} with text that can be read."))
+    console.print(Text(", ".join(f"{kind} {n}" for kind, n in list(report["types"].items())[:8]), style="dim"))
+    for label, value in (("PDF(s) with pictures only, to pass through OCR first", len(report["scanned_pdfs"])),
+                         ("duplicate file(s), counted once", len(report["duplicates"])), ("password-protected", report["locked"]),
+                         ("unreadable", report["unreadable"]), ("of a type that is not text", report["other"])):
+        if value:
+            console.print(Text(f"  {value} {label}", style="yellow"))
+    for name in report["scanned_pdfs"][:5]:
+        console.print(Text(f"    {name}", style="dim"))
+    if not report["tokens"]:
+        console.print("No text to index.")
+        return 0
+    shares = ", ".join(f"{language.NAMES.get(k, k)} {v:.0%}" for k, v in report["languages"].items()) or "not recognised"
+    embedder = report["embedder"]
+    console.print(Text(f"\nLanguage: {shares}. About {report['tokens']:,} tokens, {report['chunks']:,} chunks of {report['chunk_tokens']} "
+                       f"(overlap {report['overlap_tokens']}); index about {report['index_mib']:g} MiB."))
+    console.print(Text(f"Search model: {embedder['name']} ({embedder['download_mib']} MiB, {embedder['repo']})."))
+    console.print(Text(f"With a {report['context']:,}-token context, give the answer model the {report['top_k']} best chunks."))
+    if report["indexing"]:
+        console.print(Text(f"Indexing all of it: about {report['indexing']['seconds_for_all']:,} s "
+                           f"({report['indexing']['chunks_per_second']} chunks a second, measured now on a sample)."))
+    else:
+        console.print("[dim]Indexing time not measured: start the search model and add --url <its address>.[/dim]")
+    if report["questions"]:
+        console.print(Text("\nIndex a few files first and ask these; the answer must come from the file named:", style="bold"))
+        for question in report["questions"]:
+            console.print(Text(f"  {question}"))
+    console.print("[dim]Token count and sizes are estimates. Nothing was sent or changed.[/dim]")
+    return 0
+
+
+def _cmd_gpu_ad(args: argparse.Namespace) -> int:
+    console, print_json = _out()
+    from .cli import _resolve_hw
+
+    if args.text:
+        text = args.text
+    elif args.file:
+        text = Path(args.file).read_text(encoding="utf-8", errors="replace")
+    else:
+        if sys.stdin.isatty():
+            console.print("Paste the advert, then an empty line:")
+        lines = []
+        for line in sys.stdin:
+            if not line.strip() and lines and sys.stdin.isatty():
+                break
+            lines.append(line)
+        text = "".join(lines)
+    if not text.strip():
+        raise ValueError("The advert is empty.")
+    result = gpu_ad.audit(text[:20_000], _resolve_hw(args), args.price, args.vram)
+    if args.json:
+        print_json(result)
+        return 0
+    card = result["gpu"].upper() if result["gpu"] else "card not recognised"
+    if result["vram_gib"]:
+        memory = f"{result['vram_gib']:g} GiB"
+    else:
+        memory = f"memory unclear ({', '.join(map(str, result['vram_choices'])) or 'not stated'}): use --vram"
+    colors = {"walk away": "red", "ask first": "yellow", "worth a test": "green"}
+    console.print(Text.assemble((f"{result['verdict'].capitalize()}. ", f"bold {colors[result['verdict']]}"), result["why"]))
+    console.print(Text(f"Advert: {card}, {memory}."))
+    for label, key in (("On this PC now", "now"), ("With this card", "after")):
+        if result[key]:
+            console.print(Text(f"{label}: {result[key]['model']}, {result[key]['where']}, {result[key]['speed']}."))
+    if result["price"]:
+        per = f" ({result['price_per_gib']:g} per GiB of graphics memory)" if result["price_per_gib"] else ""
+        console.print(Text(f"Asked price {result['price']:g}{per}; {result['price_note']}."))
+    for flag in result["flags"]:
+        console.print(Text(f"  \"{flag['found']}\": {flag['why']}", style="red" if flag["level"] == "stop" else "yellow"))
+    for title, key in (("Fits your PC?", "compatibility"), ("Ask the seller", "questions"), ("Before paying", "tests")):
+        console.print(Text(f"\n{title}", style="bold"))
+        for line in result[key]:
+            console.print(Text(f"  {line}"))
+    return 0
+
+
 def register(sub: Any, cli_hw: Callable[[argparse.ArgumentParser], None]) -> None:
     """Add these commands to the parser built by :mod:`local_ai_fit.cli`."""
     words = sub.add_parser("words", help="How many words and pages fit, in your language, counted with your model")
@@ -498,6 +585,22 @@ def register(sub: Any, cli_hw: Callable[[argparse.ArgumentParser], None]) -> Non
     outward = sub.add_parser("egress", help="Where your AI programs can send data, without reading any secret")
     outward.add_argument("--json", action="store_true", help="Output as JSON")
     outward.set_defaults(func=_cmd_egress)
+
+    folder = sub.add_parser("docs", help="Check a folder before indexing it to chat with your documents")
+    folder.add_argument("folder")
+    folder.add_argument("--context", type=int, default=8192, help="Context of the model that will answer (default: 8192)")
+    folder.add_argument("--url", help="Running embedding server, to measure the indexing time on a sample")
+    folder.add_argument("--json", action="store_true", help="Output as JSON")
+    folder.set_defaults(func=_cmd_docs)
+
+    advert = sub.add_parser("gpu-ad", help="Check a used graphics card advert before paying")
+    advert.add_argument("file", nargs="?", help="Text file holding the advert (default: paste it)")
+    advert.add_argument("--text", help="The advert itself")
+    advert.add_argument("--price", type=float, help="Asking price, in your currency")
+    advert.add_argument("--vram", type=float, help="Graphics memory in GiB, when the advert is unclear")
+    advert.add_argument("--json", action="store_true", help="Output as JSON")
+    cli_hw(advert)
+    advert.set_defaults(func=_cmd_gpu_ad)
 
     moving = sub.add_parser("migrate", help="Move an Ollama or llama.cpp setup to another program, line by line")
     moving.add_argument("source", nargs="?", help="A Modelfile, or a file holding a llama-server command")
