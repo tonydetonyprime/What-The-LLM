@@ -19,12 +19,15 @@ import urllib.request
 from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
+from statistics import median
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from local_ai_fit.doctor import clean_trap  # noqa: E402
+from local_ai_fit.language import clean_report as clean_words  # noqa: E402
+from local_ai_fit.blueprints import BUILTIN, clean_blueprint  # noqa: E402
 from local_ai_fit.hf_hub import HUB, HubError, fetch_json, parse_repo_ref, resolve_hf_model  # noqa: E402
 from local_ai_fit.provenance import badge  # noqa: E402
 from local_ai_fit.reports import TIER_RULES, agent_matrix, hardware_class, regressions, summarize, tier  # noqa: E402
@@ -273,6 +276,65 @@ def build_traps(issues: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], lis
     return sorted(boards.values(), key=lambda b: (-b["people"], b["board"].lower(), b["os"])), rejected
 
 
+def parse_report(body: str, heading: str, clean: Callable[[Any], dict[str, Any]], limit: int = 4000) -> dict[str, Any] | None:
+    """The JSON under ``### <heading>`` of an issue form; None for any other issue."""
+    match = re.search(rf"^###[ \t]+{heading}[ \t]*\r?\n\s*```(?:json)?[ \t]*\r?\n(.*?)^```", body or "", flags=re.MULTILINE | re.DOTALL)
+    if not match:
+        return None
+    if len(match.group(1)) > limit:
+        raise ValueError("The report is too long.")
+    return clean(json.loads(match.group(1)))
+
+
+def latest_reports(
+    issues: list[dict[str, Any]], heading: str, clean: Callable[[Any], dict[str, Any]], key: Callable[[dict[str, Any]], str],
+) -> tuple[list[tuple[str, dict[str, Any], dict[str, Any]]], list[tuple[dict[str, Any], str]]]:
+    """``([(author, report, issue)], rejected)``: the newest report of each person for each ``key``."""
+    latest: dict[tuple[str, str], tuple[str, dict[str, Any], dict[str, Any]]] = {}
+    rejected: list[tuple[dict[str, Any], str]] = []
+    for issue in sorted(issues, key=lambda i: i["number"]):
+        if "pull_request" in issue:
+            continue
+        try:
+            report = parse_report(issue.get("body") or "", heading, clean)
+        except Exception as exc:  # One broken submission must not block the others.
+            rejected.append((issue, str(exc)))
+            continue
+        if report is None:
+            continue
+        author = str((issue.get("user") or {}).get("login") or "")
+        latest[(author, key(report))] = (author, report, issue)
+    return list(latest.values()), rejected
+
+
+def build_words(issues: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[tuple[dict[str, Any], str]]]:
+    """Per model: the median tokens per word of each language, and how many people counted."""
+    reports, rejected = latest_reports(issues, "Words report", clean_words, lambda r: r["model"])
+    models: dict[str, dict[str, list[float]]] = {}
+    people: dict[str, int] = {}
+    for _, report, _ in reports:
+        people[report["model"]] = people.get(report["model"], 0) + 1
+        for code, ratio in report["tokens_per_word"].items():
+            models.setdefault(report["model"], {}).setdefault(code, []).append(ratio)
+    return [{"model": model, "people": people[model],
+             "tokens_per_word": {code: round(median(values), 2) for code, values in sorted(ratios.items())}}
+            for model, ratios in sorted(models.items())], rejected
+
+
+def build_blueprints(issues: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[tuple[dict[str, Any], str]]]:
+    """Shared blueprints, one per name: the best voted, then the oldest, keeps the name."""
+    reports, rejected = latest_reports(issues, "Blueprint", clean_blueprint, lambda r: r["name"])
+    by_name: dict[str, dict[str, Any]] = {}
+    for author, blueprint, issue in sorted(reports, key=lambda r: (-int((r[2].get("reactions") or {}).get("+1") or 0), r[2]["number"])):
+        if blueprint["name"] in BUILTIN:
+            rejected.append((issue, f"'{blueprint['name']}' is the name of a built-in blueprint."))
+            continue
+        reactions = issue.get("reactions") or {}
+        by_name.setdefault(blueprint["name"], {"blueprint": blueprint, "author": author, "issue": int(issue["number"]),
+                                               "up": int(reactions.get("+1") or 0), "down": int(reactions.get("-1") or 0)})
+    return [by_name[name] for name in sorted(by_name)], rejected
+
+
 def read_seeds(path: Path) -> list[dict[str, Any]]:
     """Setups the maintainers measured and committed themselves, checked like any other."""
     seeds = []
@@ -345,6 +407,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--setups-out", type=Path, default=ROOT / "registry" / "setups.json")
     parser.add_argument("--seeds", type=Path, default=ROOT / "registry" / "seed_setups.json")
     parser.add_argument("--traps-out", type=Path, default=ROOT / "registry" / "traps.json")
+    parser.add_argument("--words-out", type=Path, default=ROOT / "registry" / "words.json")
+    parser.add_argument("--blueprints-out", type=Path, default=ROOT / "registry" / "blueprints.json")
     args = parser.parse_args(argv)
     token = os.environ.get("GITHUB_TOKEN")
 
@@ -353,12 +417,16 @@ def main(argv: list[str] | None = None) -> int:
     models, rejected = build(issues, previous)
     setups, bad_setups = build_setups(issues, old_setups)
     traps, bad_traps = build_traps(issues)
-    for issue, reason in rejected + bad_setups + bad_traps:
+    words, bad_words = build_words(issues)
+    shared, bad_blueprints = build_blueprints(issues)
+    for issue, reason in rejected + bad_setups + bad_traps + bad_words + bad_blueprints:
         print(f"#{issue['number']} left out: {reason}")
         if token and not _temporary(reason):
             explain(args.repo, issue["number"], reason, token)
     _write(args.out, "models", models, previous)
     _write(args.traps_out, "boards", traps, _read(args.traps_out, "boards"))
+    _write(args.words_out, "models", words, _read(args.words_out, "models"))
+    _write(args.blueprints_out, "blueprints", shared, _read(args.blueprints_out, "blueprints"))
     setups = rate(read_seeds(args.seeds) + setups, args.repo.split("/")[0])
     _write(args.setups_out, "setups", setups, old_setups, {
         "summaries": [{**x, "provenance": badge(x["repo"])} for x in summarize(setups)], "matrix": agent_matrix(setups), "regressions": regressions(setups), "rules": TIER_RULES,
