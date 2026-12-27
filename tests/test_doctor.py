@@ -83,7 +83,7 @@ def test_what_cannot_be_read_is_said_to_be_so():
 
 
 def test_drive_findings_compute_reading_times_and_say_when_models_do_not_fit():
-    assert doctor.duration(16.2, 111) == "about 2 min 36 s"
+    assert doctor.duration(16.2, 111) == "about 2 min 37 s"
     disks = [{"drive": "E:", "kind": "hdd", "what": "LM Studio", "read_mbs": 100, "free_gib": 400,
               "models": [{"name": "big", "gib": 16.0}, {"name": "small", "gib": 4.0}]}]
     system = {"drive": "C:", "kind": "ssd", "free_gib": 18.0, "read_mbs": None}

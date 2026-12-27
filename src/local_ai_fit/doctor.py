@@ -165,7 +165,7 @@ def duration(gib: float, mbs: float) -> str:
         return "under a second"
     if seconds < 90:
         return f"about {seconds:.0f} s"
-    return f"about {int(seconds // 60)} min {int(seconds % 60):02d} s"
+    return "about {} min {:02d} s".format(*divmod(round(seconds), 60))
 
 
 def _disk_findings(disks: list[dict[str, Any]], system: dict[str, Any] | None) -> list[Finding]:
