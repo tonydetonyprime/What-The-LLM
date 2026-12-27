@@ -278,8 +278,8 @@ def _detect_ram() -> RamInfo:
                 if len(ch_caps) == 2:
                     vals = sorted(ch_caps.values())
                     if vals[0] > 0 and vals[1] > vals[0] * 1.15:
-                        summary = " / ".join(f"{k}:{v:.0f}G" for k, v in sorted(ch_caps.items()))
-                        layout_note = f"Asymmetric flex-mode ({summary}) — upper half runs single-channel speed"
+                        summary = " and ".join(f"{v:.0f} GiB" for _, v in sorted(ch_caps.items()))
+                        layout_note = f"Your two memory channels hold {summary}, so part of your RAM runs at half speed (flex mode)."
                 mem_types = {int(s.get("SMBIOSMemoryType") or 0) for s in sticks}
                 if 34 in mem_types:
                     ddr_gen = "DDR5"

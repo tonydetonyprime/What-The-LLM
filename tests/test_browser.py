@@ -41,6 +41,8 @@ def test_api_answers_without_a_server() -> None:
 
     data = json.loads(browser.api("/api/recommend?use_case=all&priority=balanced"))
     assert data["hardware"]["gpus"][0]["name"] == "NVIDIA GeForce RTX 4090" and data["proposals"]
+    # The page labels untested models from this field.
+    assert {f["model"]["score_source"] for f in data["recommendations"]} <= {"benchmark", "estimated"}
     assert "error" in json.loads(browser.api("/api/nothing"))
     assert "Local files" in json.loads(browser.api("/api/tune?model=C:%5Cmodels%5Ca.gguf"))["error"]
 

@@ -17,7 +17,9 @@ from rich.table import Table
 from rich.text import Text
 
 from . import __version__
+from .agent_check import VERDICTS, find_server, run_checks
 from .apps import recommend_apps
+from .banner import print_banner
 from .benchmark import run_llama_bench, run_ollama_bench
 from .catalog import get_all_models
 from .launcher import build_launch_plan, execute_launch_plan
@@ -64,6 +66,8 @@ from .web import serve_web
 from .wiring import HARNESS_NEEDS
 
 console = Console()
+
+_BANNER_COMMANDS = ("recommend", "scan", "web", "doctor")  # The entry points; other commands stay compact.
 
 _TIER_STYLE: dict[str, tuple[str, str]] = {
     "optimal_gpu": ("100% GPU", "bold green"),
@@ -150,7 +154,8 @@ def _resolve_hw(args: argparse.Namespace, progressive: bool = False) -> Hardware
 
     disk_arg = getattr(args, "disk", None) or load_config().disk_path
     if progressive and not getattr(args, "json", False):
-        console.print(f"[bold #ffaec9]What The LLM v{__version__}[/bold #ffaec9] [dim]• Scanning live hardware & model data...[/dim]")
+        name = "" if getattr(args, "banner", False) else f"[bold #ffaec9]What The LLM v{__version__}[/bold #ffaec9] [dim]• [/dim]"
+        console.print(f"{name}[dim]Scanning live hardware & model data...[/dim]")
         labels = {
             "cpu": "CPU & SIMD",
             "ram": "RAM & Channels",
@@ -1507,6 +1512,45 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_test(args: argparse.Namespace) -> int:
+    server = find_server(args.url, args.model)
+    context = f"{server.context:,} tokens of context" if server.context else "context size not reported"
+    console.print(Text.assemble(("Testing ", "bold"), (server.model, "bold #ff7fa8"), (f"  {server.url}, {context}", "dim")))
+
+    unicode_ok = console.encoding.lower().startswith("utf")
+
+    def show(check) -> None:
+        # A piped Windows stream cannot print the marks, and "?" would not say which way it went.
+        mark = ("✓" if unicode_ok else "OK", "bold green") if check.passed else ("✗" if unicode_ok else "NO", "bold red")
+        detail = "" if check.passed else f": {check.detail}"
+        console.print(Text.assemble("  ", mark, f" {check.title}{detail}", (f"  ({check.seconds:.1f} s)", "dim")))
+
+    report = run_checks(server, timeout=args.timeout, on_check=show)
+    agent = None
+    if args.agent:
+        needs = HARNESS_NEEDS[args.agent]
+        context_ok = None if server.context is None else server.context >= needs.min_ctx
+        tools_ok = report.verdict == "passed" or not needs.agent
+        agent = {"id": needs.id, "min_context": needs.min_ctx, "context_ok": context_ok, "tools_ok": tools_ok}
+    ok = report.verdict == "passed" and (agent is None or agent["context_ok"] is not False)
+    if args.json:
+        _print_json({**report.to_dict(), "agent": agent})
+        return 0 if ok else 1
+
+    console.print()
+    if report.tokens_per_second is not None:
+        how = " (prompt reading included)" if report.speed_includes_prompt else ""
+        console.print(f"Speed: {report.tokens_per_second:.1f} tok/s{how}")
+    style = {"passed": "bold green", "partial": "bold yellow", "no_tools": "bold red"}[report.verdict]
+    console.print(Text(f"{VERDICTS[report.verdict]} ({report.passed}/{len(report.checks)})", style=style))
+    if agent and agent["context_ok"] is False:
+        console.print(f"[yellow]{args.agent} needs at least {agent['min_context']:,} tokens of context; this server loaded {server.context:,}.[/yellow]")
+    elif agent and agent["context_ok"] is None:
+        console.print(f"[dim]{args.agent} needs at least {agent['min_context']:,} tokens of context; check the server's setting.[/dim]")
+    console.print("[dim]A short check of tool use. It does not measure how good the model's code is.[/dim]")
+    return 0 if ok else 1
+
+
 def _cmd_web(args: argparse.Namespace) -> int:
     serve_web(host=args.host, port=args.port, open_browser=not args.no_browser)
     return 0
@@ -1776,6 +1820,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_b.set_defaults(func=_cmd_bench)
 
     # doctor
+    p_test = sub.add_parser("test", help="Check that a running model can use tools, as coding agents need")
+    p_test.add_argument("--url", help="Server address (default: look for llama.cpp, LM Studio and Ollama on this PC)")
+    p_test.add_argument("--model", help="Model to test, when the server offers several")
+    p_test.add_argument("--agent", choices=list(HARNESS_NEEDS), help="Also check what this agent needs")
+    p_test.add_argument("--timeout", type=float, default=180.0, help="Longest wait for one answer, in seconds (default: 180)")
+    p_test.add_argument("--json", action="store_true", help="JSON output")
+    p_test.set_defaults(func=_cmd_test)
+
     p_doc = sub.add_parser("doctor", help="System diagnostics (PATH, GPU, RAM, disk, runtimes)")
     p_doc.add_argument("--json", action="store_true")
     p_doc.set_defaults(func=_cmd_doctor)
@@ -1796,6 +1848,7 @@ def main(argv: list[str] | None = None) -> int:
     as_json = bool(getattr(args, "json", False))
     was_quiet = console.quiet
     console.quiet = was_quiet or as_json  # In JSON mode stdout only ever carries the JSON document.
+    args.banner = args.command in _BANNER_COMMANDS and print_banner(console, __version__)
     try:
         return int(args.func(args))
     except (KeyError, OSError, ValueError, RuntimeError) as exc:

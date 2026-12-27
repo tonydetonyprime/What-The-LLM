@@ -1,0 +1,38 @@
+name: Community models
+
+on:
+  issues:
+    types: [opened, edited, closed, reopened, deleted]
+  schedule:
+    - cron: "17 */3 * * *" # Reactions do not trigger workflows: read the votes every 3 hours.
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write # To tell an author why a model was left out.
+
+concurrency:
+  group: community-models
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e .
+      - name: Rebuild the community lists
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python scripts/update_community.py
+      - name: Commit the lists when they changed
+        run: |
+          if [ -z "$(git status --porcelain registry/community.json registry/setups.json)" ]; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add registry/community.json registry/setups.json
+          git commit -m "chore(community): update shared models, setups and votes"
+          git pull --rebase
+          git push

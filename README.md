@@ -4,16 +4,16 @@
 
 <br/>
 
-[![Release](https://img.shields.io/badge/Release-v1.2.0-FF7FA8?style=for-the-badge)](https://github.com/tonydetonyprime/localaifit/releases)
-[![Tests](https://img.shields.io/badge/Tests-73%20passed-10B981?style=for-the-badge)](#development)
+[![Release](https://img.shields.io/badge/Release-v1.2.0-FF7FA8?style=for-the-badge)](https://github.com/tonydetonyprime/What-The-LLM/releases)
+[![Tests](https://img.shields.io/badge/Tests-111%20passed-10B981?style=for-the-badge)](#development)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-22C55E?style=for-the-badge)](LICENSE)
 
 **Find the local AI models that really fit your PC, then run them with the right settings for your app and your coding agent.**
 
-**[Try it in your browser](https://tonydetonyprime.github.io/localaifit/)** (nothing to install)
+**[Try it in your browser](https://tonydetonyprime.github.io/What-The-LLM/)** (nothing to install)
 
-[Quick start](#quick-start) • [Tune](#tune-a-model-for-your-app-and-agent) • [Commands](#commands) • [Accuracy](#how-accurate-is-it) • [Dashboard](#web-dashboard) • [Troubleshooting](#troubleshooting)
+[Quick start](#quick-start) • [Tune](#tune-a-model-for-your-app-and-agent) • [Commands](#commands) • [Accuracy](#how-accurate-is-it) • [Dashboard](#web-dashboard) • [Chat](#chat-in-one-click) • [Community](#community) • [Troubleshooting](#troubleshooting)
 
 </div>
 
@@ -34,11 +34,11 @@
 Install with [uv](https://docs.astral.sh/uv/) (recommended), `pipx` or `pip`:
 
 ```powershell
-uv tool install git+https://github.com/tonydetonyprime/localaifit.git
+uv tool install git+https://github.com/tonydetonyprime/What-The-LLM.git
 ```
 
 ```powershell
-pipx install git+https://github.com/tonydetonyprime/localaifit.git
+pipx install git+https://github.com/tonydetonyprime/What-The-LLM.git
 ```
 
 Then ask your first questions:
@@ -92,6 +92,16 @@ wtl tune Qwen/Qwen3.6-35B-A3B --app lmstudio --harness opencode --out ./my-setup
 
 If you leave out `--app`, `wtl` picks the best one installed on your PC.
 
+## Check that it works with your agent
+
+Fitting in memory is not enough for a coding agent: the model has to call tools correctly through your server. Start a model, then run:
+
+```powershell
+wtl test --agent opencode
+```
+
+It finds llama.cpp, LM Studio or Ollama on this PC (or takes `--url`), asks the model to read, edit and fix a few files that exist only in memory, and reports what passed and how fast it answered. Nothing on your disk is touched and no generated code is run. It is a short check of tool use, not a measure of code quality.
+
 ## Use any model
 
 Commands that take a model accept all of these:
@@ -127,6 +137,7 @@ For gated models, accept the license on the model page and set the `HF_TOKEN` en
 | :--- | :--- |
 | `wtl tune <model>` | Gives every setting for your app and harness |
 | `wtl run <model>` | Starts the model in an installed app (`--dry-run` only shows the command) |
+| `wtl test` | Checks that the running model can use tools, as coding agents need |
 | `wtl export <model>` | Writes start scripts for llama.cpp, Ollama and LM Studio |
 | `wtl apps` / `wtl harness` | Recommends apps and agents, and saves your choice |
 | `wtl bench --gguf <file> --calibrate` | Measures real speed and corrects future estimates |
@@ -167,6 +178,8 @@ Run `wtl <command> --help` for the full list.
 
 </details>
 
+In terminals that can draw it, `wtl`, `wtl scan`, `wtl web` and `wtl doctor` open with a sakura banner. Set `WTL_NO_BANNER=1` to hide it.
+
 ## How accurate is it?
 
 | Value | Source |
@@ -185,23 +198,66 @@ wtl bench --ollama qwen3:4b --calibrate
 
 Models without any GGUF file, and gated models you have no access to, rely on estimates for their architecture too.
 
-## Web dashboard
+The dashboard labels models that have no public test result as *Not tested*: their quality score is an estimate.
 
-The dashboard is also online at **[tonydetonyprime.github.io/localaifit](https://tonydetonyprime.github.io/localaifit/)**. The same Python engine runs inside the page, with no server. A browser only reveals the name of your graphics card and the number of processor threads, so check your video memory and RAM under *My PC*. For an exact scan and measured speeds, run `wtl` on your computer.
+## Web dashboard
 
 ```powershell
 wtl web
 ```
 
 <div align="center">
-  <img src="assets/dashboard.png" alt="The What The LLM dashboard: a tab bar, the speed, video memory and context of the best model, and the list of models that fit" width="80%"/>
+  <img src="assets/dashboard.png" alt="The What The LLM dashboard: the best model for this PC with its speed in words a second, the memory it uses and how many words it remembers, then the list of models that run" width="80%"/>
 </div>
 
-The dashboard runs locally at `http://127.0.0.1:8765` and has five tabs: **Models** (what fits your PC), **Tune** (the settings of `wtl tune` for your app and agent), **Search** (any Hugging Face repository, like `wtl hf`), **Compare**, and **My PC** (your hardware, or another PC you want to simulate).
+The dashboard runs locally at `http://127.0.0.1:8765`. It speaks plain words (*Runs well*, *very fast*, *12k words remembered*) and keeps the technical figures behind *Technical details* and *Advanced* buttons.
+
+| Tab | What you do there |
+| :--- | :--- |
+| **Models** | See what runs well on your PC, then **Get this model** for download links |
+| **Chat** | Talk to a model you already have, in one click |
+| **Settings** | Get the settings of `wtl tune` for the app and coding agent you use |
+| **Search** | Check any Hugging Face repository, like `wtl hf` |
+| **Compare** | Put two models side by side |
+| **My PC** | See your hardware, or try another computer |
+
+Click a model field to see the models that run on your PC first. Type to narrow the list: it also suggests matching repositories from Hugging Face.
+
+It is also online at **[tonydetonyprime.github.io/What-The-LLM](https://tonydetonyprime.github.io/What-The-LLM/)**. The same Python engine runs inside the page, with no server, and everything works except **Chat**, which needs your own computer. A browser only reveals the name of your graphics card and the number of processor threads, so check your video memory and RAM under *My PC*.
+
+### Chat in one click
+
+The **Chat** tab lists the models already on your PC (LM Studio's library and, for llama.cpp, GGUF files in the Hugging Face cache). Press **Chat** and the model starts with settings worked out for your hardware:
+
+- **Web browser** (llama.cpp) gets every `wtl tune` setting, and the chat page opens in your browser.
+- **LM Studio** gets the context length and GPU offload, and you chat in its window.
+
+**Check it works for code** runs `wtl test` on the model you just started. **Stop** unloads what was started here and nothing else.
+
+Only the dashboard on your own PC can start programs: it is refused to other websites, and switched off if you serve the dashboard on the network.
+
+## Community
+
+The *Community* button, at the top right of the dashboard, holds what people share: models worth trying, and settings that worked on their graphics card.
+
+**Models**, ranked by votes:
+
+- **Share one**: [open the form](https://github.com/tonydetonyprime/What-The-LLM/issues/new?template=share-model.yml). The repository is checked on Hugging Face, and it must hold GGUF files.
+- **Vote**: add 👍 or 👎 on the model's issue.
+- **Try it**: *Check on my PC* sizes every published file for your hardware.
+
+**Settings tested by others**:
+
+- **Share yours**: after *Check it works for code*, open *Share these settings*. You see everything that would be public (graphics card, memory, system, model file, settings, result and speed). Nothing is sent until you confirm on GitHub.
+- **Use one**: the **Chat** tab shows what people with your graphics card shared. *Use these settings* starts the same model the same way.
+
+Results are reported by the people who share them and are not verified. A shared setup can only carry a few known settings within fixed limits, never a command or a file path.
+
+A [scheduled job](.github/workflows/community.yml) rebuilds [the model list](registry/community.json) and [the tested settings](registry/setups.json) every 3 hours. To have an AI assistant look for new models for you, give it [this prompt](docs/scout-prompt.md).
 
 ## Privacy and network
 
-There is no account and no telemetry. `wtl` contacts Hugging Face to read model data, and GitHub to download the daily [model list](registry/models.json), which is built from Hugging Face, OpenRouter and Ollama. Results are cached for 24 hours, and an old cache is used when you are offline.
+There is no account and no telemetry. `wtl` contacts Hugging Face to read model data, and GitHub to download the daily [model list](registry/models.json), which is built from Hugging Face, OpenRouter and Ollama. Results are cached for 24 hours, and an old cache is used when you are offline. Typing in a model field of the dashboard searches Hugging Face for that text, and the community lists are read from GitHub.
 
 The online dashboard loads Python (Pyodide) from the jsDelivr CDN and makes the same requests to Hugging Face and GitHub from your browser. What you type under *My PC* stays in your browser.
 
@@ -293,14 +349,14 @@ Copy its exact key from `lms ls` and use it in the `lms load` command.
 ## Development
 
 ```powershell
-git clone https://github.com/tonydetonyprime/localaifit.git
-cd localaifit
+git clone https://github.com/tonydetonyprime/What-The-LLM.git
+cd What-The-LLM
 uv run --with pytest pytest
 ```
 
-The 73 tests run offline. The core uses only the Python standard library plus Rich, so please keep new code free of extra dependencies.
+The 111 tests run offline. The core uses only the Python standard library plus Rich, so please keep new code free of extra dependencies.
 
-Bug reports and ideas are welcome in the [issues](https://github.com/tonydetonyprime/localaifit/issues). For a wrong estimate, include the output of `wtl check <model> --json` and the speed you measured. Remove personal folder names from the paths first.
+Bug reports and ideas are welcome in the [issues](https://github.com/tonydetonyprime/What-The-LLM/issues). For a wrong estimate, include the output of `wtl check <model> --json` and the speed you measured. Remove personal folder names from the paths first.
 
 ## License
 

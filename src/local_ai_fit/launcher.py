@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import re
 import shlex
 import subprocess
 from dataclasses import asdict, dataclass
+from pathlib import Path
 from typing import Any
 
 from .models import FitResult, HardwareInfo
+from .runner import lmstudio_models
 from .tuning import llama_server_sees_gpu
 
 
@@ -60,6 +63,14 @@ def build_launch_plan(hw: HardwareInfo, fit: FitResult, preferred_engine: str | 
         notes.insert(0, f"Launching exact recommended quant ({fit.quant.name}) via Ollama.")
     # Runners installed outside PATH are started from their detected location.
     exe = {"ollama": hw.runtimes.ollama_path, "llama.cpp": server, "lmstudio": hw.runtimes.lmstudio_path}[selected]
+    # LM Studio only knows its own names: find the one it gave this file.
+    if selected == "lmstudio" and exe and fit.model.local_path:
+        wanted = Path(fit.model.local_path).resolve()
+        key = next((m.key for m in lmstudio_models(exe) if m.path and Path(m.path).resolve() == wanted), None)
+        if key:
+            cmd = re.sub(r"(?<= load )\S+", lambda _: key, cmd, count=1)
+        else:
+            notes.insert(0, "LM Studio does not list this file: import it first with `lms import`.")
     if exe:
         rest = cmd.partition(" ")[2]
         cmd = f'"{exe}" {rest}' if " " in exe else f"{exe} {rest}"

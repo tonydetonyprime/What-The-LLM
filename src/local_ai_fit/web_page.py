@@ -78,6 +78,11 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
 .brand { grid-column: 2; position: relative; display: flex; align-items: center; justify-content: center; width: min(340px, 100%); height: 118px; }
 .brand::before { content: ""; position: absolute; inset: -16px -30px; background: radial-gradient(closest-side, rgba(255,127,168,.17), transparent); pointer-events: none; }
 .top .chip { grid-column: 3; justify-self: end; position: relative; }
+.top .community { position: absolute; top: 14px; right: 18px; z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 36px; padding: 0 15px 0 13px; border-radius: 99px; background: var(--control); font-size: .86rem; font-weight: 550; transition: background .25s, transform .2s var(--ease); }
+.top .community:hover { background: var(--control-hi); }
+.top .community:active { transform: scale(.95); }
+.top .community[aria-current="page"] { background: var(--pink-fill); color: var(--plum); font-weight: 650; }
+.community svg { width: 17px; height: 17px; fill: currentColor; }
 
 /* A few petals drifting across the header; the far ones are smaller and soft */
 .petals { position: absolute; inset: 0; overflow: hidden; pointer-events: none;
@@ -139,9 +144,10 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
 .actions { display: flex; justify-content: center; gap: 14px; flex-wrap: wrap; margin-top: 22px; }
 input[type="text"], input[type="search"], input[type="number"], select {
   width: 100%; height: 40px; padding: 0 17px; background: var(--control); border: 0; border-radius: 99px; font-size: .92rem;
-  transition: background .2s;
+  transition: background-color .2s;
 }
-input:hover, select:hover { background: var(--control-hi); }
+/* Colour only: the `background` shorthand would drop the arrow of a select and slide it back. */
+input:hover, select:hover { background-color: var(--control-hi); }
 input::placeholder { color: var(--dim); }
 select {
   appearance: none; -webkit-appearance: none; padding-right: 36px; cursor: pointer; text-overflow: ellipsis;
@@ -149,6 +155,11 @@ select {
   background-position: right 19px center, right 14px center; background-size: 5px 5px; background-repeat: no-repeat;
 }
 option { background: var(--surface); }
+.options { position: absolute; z-index: 20; max-height: min(330px, 50vh); overflow-y: auto; overscroll-behavior: contain; padding: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 20px; box-shadow: 0 18px 44px rgba(0,0,0,.5); }
+.options button { display: block; width: 100%; padding: 8px 12px; border-radius: 13px; text-align: left; font-size: .92rem; overflow-wrap: anywhere; }
+.options button small { display: block; color: var(--dim); font-size: .78rem; }
+.options button:hover, .options button[aria-selected="true"] { background: var(--control); }
+.options p { margin: 0; padding: 8px 12px; color: var(--dim); font-size: .82rem; }
 input[type="range"] { accent-color: var(--pink); width: 180px; max-width: 100%; }
 .switch { appearance: none; -webkit-appearance: none; flex: 0 0 auto; width: 48px; height: 29px; border-radius: 99px; background: var(--control-hi); position: relative; cursor: pointer; margin: 0; transition: background .3s var(--ease); }
 .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 25px; height: 25px; border-radius: 50%; background: #fff; box-shadow: 0 2px 5px rgba(0,0,0,.3); transition: transform .35s var(--ease); }
@@ -217,6 +228,16 @@ button.row.on { background: rgba(255,127,168,.11); }
 .note { background: var(--surface); border-radius: 16px; padding: 13px 18px; margin-top: 16px; font-size: .9rem; }
 .note.warn { background: rgba(255,159,10,.12); color: #ffd08a; }
 .note.bad { background: rgba(255,105,97,.13); color: #ffb3ae; }
+.note.pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.btn.back { margin-top: 20px; height: 38px; padding: 0 18px 0 16px; gap: 10px; }
+.btn.back::before { content: ""; width: 8px; height: 8px; border-left: 2px solid var(--pink); border-bottom: 2px solid var(--pink); transform: rotate(45deg); }
+.more { text-align: center; margin-top: 18px; }
+.more.wide { grid-column: 1 / -1; margin-top: 0; }
+.more > summary { display: inline-flex; list-style: none; cursor: pointer; }
+.more > summary::-webkit-details-marker { display: none; }
+.more > :not(summary) { text-align: left; margin-top: 12px; }
+.more h2 { text-align: left; }
+.intro { text-align: center; color: var(--dim); margin: 14px auto 16px; max-width: 46ch; }
 .empty { text-align: center; color: var(--dim); padding: 48px 12px; margin: 0; }
 .small { font-size: .82rem; color: var(--dim); }
 .code { margin: 0 0 12px; background: #121214; border-radius: 18px; overflow: hidden; }
@@ -228,6 +249,19 @@ button.row.on { background: rgba(255,127,168,.11); }
 .heat button { width: 100%; padding: 8px 4px; border-radius: 11px; background: var(--surface); transition: background .2s, transform .18s var(--ease); }
 .heat button:hover { background: var(--control); }
 .heat button:active { transform: scale(.96); }
+.entry { position: relative; display: flex; gap: 12px; padding: 15px 18px; }
+.entry + .entry::before { content: ""; position: absolute; top: 0; left: 18px; right: 0; border-top: 1px solid var(--line); }
+.entry p { margin: 0; overflow-wrap: anywhere; }
+.entry .grow { flex: 1; min-width: 0; }
+.entry .title { font-weight: 600; }
+.entry .why { margin: 6px 0; font-size: .9rem; }
+.entry .rank { min-width: 1.4em; color: var(--dim); font-variant-numeric: tabular-nums; }
+.entry .votes { align-self: flex-start; white-space: nowrap; background: var(--control); border-radius: 99px; padding: 4px 11px; font-size: .8rem; font-variant-numeric: tabular-nums; }
+.entry .actions { justify-content: flex-start; gap: 8px; margin-top: 10px; }
+.btn.mini { height: 32px; min-width: 0; padding: 0 14px; font-size: .82rem; }
+a.btn { text-decoration: none; }
+a.btn:not(.primary) { color: var(--text); }
+.tag.plain { background: var(--control); color: var(--dim); }
 .versus { display: grid; grid-template-columns: 1fr auto 1fr; }
 .versus > * { padding: 12px 14px; border-top: 1px solid var(--line); text-align: center; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .versus > :nth-child(-n+3) { border-top: 0; font-weight: 650; }
@@ -235,18 +269,28 @@ button.row.on { background: rgba(255,127,168,.11); }
 .versus .best { color: var(--pink-soft); font-weight: 650; }
 
 @media (max-width: 560px) {
+  .row.setup { flex-wrap: wrap; justify-content: flex-end; }
+  .row.setup .grow { flex-basis: 100%; }
   .top { grid-template-columns: 1fr; justify-items: center; }
   .top .brand, .top .chip { grid-column: 1; justify-self: center; }
   .wrap { padding: 0 12px 60px; }
   .top { padding-left: 14px; padding-right: 14px; }
+  .top .community { top: 10px; right: 10px; width: 36px; padding: 0; }
+  .community span { display: none; }
   .navbar { padding-left: 10px; padding-right: 10px; }
   .seg.main { display: flex; width: 100%; }
   .seg.main button { flex: 1 0 auto; padding: 0 8px; font-size: .84rem; }
+  .entry { flex-wrap: wrap; }
+  .entry .grow { flex-basis: calc(100% - 1.4em - 12px); }
+  .entry .votes { margin-left: calc(1.4em + 12px); }
   .form { grid-template-columns: 1fr; }
   .readout i { display: none; }
   .readout { gap: 22px; }
   .filters .selects { width: 100%; }
   .filters .selects select { flex: 1; min-width: 0; }
+}
+@media (max-width: 430px) {
+  .seg.main button { padding: 0 5px; font-size: .82rem; }  /* Six tabs on a phone */
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -284,6 +328,7 @@ button.row.on { background: rgba(255,127,168,.11); }
     </svg>
   </div>
   <button class="chip" id="simChip" data-go="pc" hidden>Simulated PC</button>
+  <button class="community" id="communityBtn" data-go="community" aria-label="Community"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.6"/><path d="M2.5 19.5c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6z"/><circle cx="17" cy="9" r="2.8"/><path d="M16.6 13.6c3 .1 5 2.1 5 5.4h-4.5c-.1-2.1-.8-3.9-2.1-5.1.5-.2 1-.3 1.6-.3z"/></svg><span>Community</span></button>
 </header>
 <script>
 "use strict";
@@ -357,7 +402,8 @@ button.row.on { background: rgba(255,127,168,.11); }
 <div class="navbar">
   <nav class="seg main" id="tabs" role="tablist" aria-label="Sections">
     <button role="tab" data-v="models">Models</button>
-    <button role="tab" data-v="tune">Tune</button>
+    <button role="tab" data-v="run" id="runTab">Chat</button>
+    <button role="tab" data-v="tune">Settings</button>
     <button role="tab" data-v="search">Search</button>
     <button role="tab" data-v="compare">Compare</button>
     <button role="tab" data-v="pc">My PC</button>
@@ -366,6 +412,7 @@ button.row.on { background: rgba(255,127,168,.11); }
 
 <main class="wrap">
   <section class="panel" id="models" role="tabpanel">
+    <p class="intro">Models that run well on your PC. Pick one to see how to get it.</p>
     <div class="center"><div class="seg" id="picks" role="tablist" aria-label="Suggestions"></div></div>
     <div class="hero center" aria-live="polite">
       <div class="readout" id="mReadout"></div>
@@ -375,79 +422,112 @@ button.row.on { background: rgba(255,127,168,.11); }
         <div class="meter" id="mMeter"></div>
         <p class="small" id="mMeterText"></p>
         <div class="actions">
-          <button class="btn" id="detailsBtn" aria-expanded="false" aria-controls="details">Details</button>
-          <button class="btn primary" id="setupBtn">Set it up</button>
+          <button class="btn" id="detailsBtn" aria-expanded="false" aria-controls="details">Technical details</button>
+          <button class="btn" id="setupBtn">App settings</button>
+          <button class="btn primary" id="getBtn">Get this model</button>
         </div>
       </div>
       <p class="small" id="basis" hidden></p>
     </div>
     <div class="drawer" id="details" inert><div>
       <div class="legend" id="mLegend"></div>
-      <h2>Configuration</h2>
+      <h2>How it would run</h2>
       <div class="list" id="mParams"></div>
-      <h2>Speed for each file and KV cache</h2>
+      <h2>Speed of every version, in tokens a second</h2>
       <div id="mHeat"></div>
     </div></div>
 
     <div class="filters">
       <div class="seg" id="kind" role="tablist" aria-label="Kind of model">
-        <button role="tab" data-v="chat">Chat</button>
-        <button role="tab" data-v="media">Image and audio</button>
+        <button role="tab" data-v="chat">Text</button>
+        <button role="tab" data-v="media">Images and sound</button>
       </div>
       <div class="selects" id="chatFilters">
         <select id="useCase" aria-label="Use">
-          <option value="all">All uses</option><option value="coding">Coding</option><option value="reasoning">Reasoning</option>
-          <option value="general">General</option><option value="vision">Vision</option><option value="fast">Fast</option>
+          <option value="all">For anything</option><option value="coding">Writing code</option><option value="reasoning">Hard problems</option>
+          <option value="general">Everyday chat</option><option value="vision">Reading images</option><option value="fast">Quick answers</option>
         </select>
         <select id="priority" aria-label="Priority">
-          <option value="balanced">Balanced</option><option value="speed">Speed first</option>
-          <option value="quality">Quality first</option><option value="context">Long context</option>
+          <option value="balanced">Balanced</option><option value="speed">Faster answers</option>
+          <option value="quality">Better answers</option><option value="context">Longer texts</option>
         </select>
       </div>
     </div>
     <div class="list" id="modelList"></div>
+    <p class="small center" id="untestedNote" hidden>Not tested: nobody has published a test of this model, so its quality is a guess from its size, age and popularity.</p>
     <div class="list" id="tooLargeRow" style="margin-top:12px">
-      <label class="row"><span class="grow">Show models that don't fit</span><input type="checkbox" class="switch" id="showAll"></label>
+      <label class="row"><span class="grow">Also show models too big for this PC</span><input type="checkbox" class="switch" id="showAll"></label>
     </div>
   </section>
 
+  <section class="panel" id="model" role="tabpanel" hidden>
+    <div id="modelOut" aria-live="polite"></div>
+  </section>
+
+  <section class="panel" id="run" role="tabpanel" hidden>
+    <p class="intro">Choose a model that is already on this PC, then talk to it.</p>
+    <div id="runStatus" aria-live="polite"></div>
+    <div id="runSetups"></div>
+    <h2>Your models</h2>
+    <div class="center" id="engineBox" hidden><p class="small">Chat in</p><div class="seg" id="engine" role="tablist" aria-label="Where to chat"></div></div>
+    <div class="list" id="localList" style="margin-top:12px"></div>
+    <p class="small center">The settings are chosen for your PC. To add a model, open its page from the Models tab.</p>
+  </section>
+
   <section class="panel" id="tune" role="tabpanel" hidden>
+    <p class="intro">Using a model inside another app or coding assistant? Get the exact settings to type in.</p>
     <form class="form" id="tuneForm">
-      <label class="field wide">Model or Hugging Face repository
-        <input type="text" id="tModel" list="catalog" autocomplete="off" spellcheck="false" placeholder="qwen3.5-4b">
+      <label class="field wide">Model
+        <input type="text" id="tModel" list="catalog" autocomplete="off" spellcheck="false" placeholder="For example qwen3.5-4b">
       </label>
-      <label class="field">App<select id="tApp"></select></label>
-      <label class="field">Coding agent or chat app<select id="tHarness"></select></label>
-      <label class="field">Context
+      <label class="field">App that runs the model<select id="tApp"></select></label>
+      <label class="field">What you use it with<select id="tHarness"></select></label>
+      <details class="more wide"><summary class="btn">Advanced choices</summary><div class="form">
+      <label class="field">Conversation memory, in tokens
         <select id="tCtx">
           <option value="">Automatic</option><option value="8192">8k</option><option value="16384">16k</option>
           <option value="32768">32k</option><option value="65536">64k</option><option value="131072">128k</option>
         </select>
       </label>
-      <label class="field">KV cache
+      <label class="field">Memory saving (KV cache)
         <select id="tKv"><option value="">Automatic</option><option value="f16">f16</option><option value="q8_0">q8_0</option><option value="q4_0">q4_0</option></select>
       </label>
-      <div class="field">Thinking
-        <div class="seg" id="tThink" role="tablist" aria-label="Thinking">
+      <div class="field">Think before answering
+        <div class="seg" id="tThink" role="tablist" aria-label="Think before answering">
           <button type="button" role="tab" data-v="auto">Automatic</button>
           <button type="button" role="tab" data-v="on">On</button>
           <button type="button" role="tab" data-v="off">Off</button>
         </div>
       </div>
-      <div class="actions field wide" style="flex-direction:row;margin-top:6px"><button class="btn primary" type="submit">Get settings</button></div>
+      </div></details>
+      <div class="actions field wide" style="flex-direction:row;margin-top:6px"><button class="btn primary" type="submit">Show the settings</button></div>
     </form>
     <div id="tuneOut" aria-live="polite"></div>
   </section>
 
   <section class="panel" id="search" role="tabpanel" hidden>
+    <p class="intro">Type a model's name to see if your PC can run it.</p>
     <form class="searchbar" id="searchForm" role="search">
-      <input type="search" id="sQ" autocomplete="off" spellcheck="false" placeholder="Model name, repository or link" aria-label="Search models">
+      <input type="search" id="sQ" autocomplete="off" spellcheck="false" placeholder="Model name or Hugging Face link" aria-label="Search models">
       <button class="btn primary" type="submit">Search</button>
     </form>
-    <div id="searchOut" aria-live="polite"><p class="empty">Any GGUF model on Hugging Face can be checked against your PC.</p></div>
+    <div id="searchOut" aria-live="polite"><p class="empty">Any GGUF model published on Hugging Face works.</p></div>
+  </section>
+
+  <section class="panel" id="community" aria-label="Community" hidden>
+    <div class="center" style="margin-top:22px"><h1 class="name">Community</h1>
+      <p class="meta">Models people share, ranked by their votes on GitHub.</p></div>
+    <div class="actions"><a class="btn primary" href="https://github.com/tonydetonyprime/What-The-LLM/issues/new?template=share-model.yml" target="_blank" rel="noopener">Share a model</a></div>
+    <div class="center"><div class="seg" id="cSort" role="tablist" aria-label="Order">
+      <button role="tab" data-v="top">Top rated</button><button role="tab" data-v="new">New</button></div></div>
+    <div id="cOut" aria-live="polite"></div>
+    <h2>Settings tested by others</h2>
+    <p class="small">What people got on their own PC. They report it themselves; nothing here is verified.</p>
+    <div id="cSetups" aria-live="polite"></div>
   </section>
 
   <section class="panel" id="compare" role="tabpanel" hidden>
+    <p class="intro">See two models side by side.</p>
     <form id="vsForm">
       <div class="form">
         <label class="field">First model<input type="text" id="vsA" list="catalog" value="qwen3.5-4b" autocomplete="off" spellcheck="false"></label>
@@ -472,13 +552,13 @@ button.row.on { background: rgba(255,127,168,.11); }
       <div class="actions"><button class="btn" id="myReset">Detect again</button></div>
       <datalist id="gpus"></datalist>
     </div>
-    <h2>Hardware</h2>
+    <h2>Your computer</h2>
     <div class="list" id="hwList"></div>
     <div id="hwWarn"></div>
     <div class="actions"><button class="btn" id="scanBtn">Scan again</button></div>
     <div class="list" id="scanList" style="margin-top:14px" hidden></div>
 
-    <h2>Test another PC</h2>
+    <h2>Try another computer</h2>
     <div class="center"><div class="seg" id="simMode" role="tablist" aria-label="Which PC">
       <button role="tab" data-v="this">This PC</button><button role="tab" data-v="other">Another PC</button>
     </div></div>
@@ -505,31 +585,34 @@ button.row.on { background: rgba(255,127,168,.11); }
       </div>
     </div>
 
-    <h2>Memory</h2>
+    <details class="more"><summary class="btn">Advanced settings</summary>
     <div class="list">
       <label class="row"><span class="grow"><span class="title">Plan as if other apps were closed</span><span class="sub">Uses all of the video memory</span></span><input type="checkbox" class="switch" id="totalVram" checked></label>
       <label class="row"><span class="grow"><span class="title">Video memory kept free</span><span class="sub" id="reserveText">0.25 GiB</span></span><input type="range" id="reserve" min="0" max="4" step="0.25" value="0.25"></label>
-      <label class="row"><span class="grow"><span class="title">Requests at the same time</span><span class="sub" id="parallelText">1</span></span><input type="range" id="parallel" min="1" max="8" step="1" value="1"></label>
-      <label class="row"><span class="grow">Context length</span><select id="ctx" style="width:150px">
+      <label class="row"><span class="grow"><span class="title">Conversations at the same time</span><span class="sub" id="parallelText">1</span></span><input type="range" id="parallel" min="1" max="8" step="1" value="1"></label>
+      <label class="row"><span class="grow">Conversation memory, in tokens</span><select id="ctx" style="width:150px">
         <option value="">Automatic</option><option value="4096">4k</option><option value="8192">8k</option><option value="16384">16k</option>
         <option value="32768">32k</option><option value="65536">64k</option><option value="131072">128k</option></select></label>
-      <label class="row"><span class="grow">KV cache</span><select id="kv" style="width:150px"><option value="">Automatic</option><option value="f16">f16</option><option value="q8_0">q8_0</option><option value="q4_0">q4_0</option></select></label>
+      <label class="row"><span class="grow">Memory saving (KV cache)</span><select id="kv" style="width:150px"><option value="">Automatic</option><option value="f16">f16</option><option value="q8_0">q8_0</option><option value="q4_0">q4_0</option></select></label>
     </div>
 
-    <h2>Apps for this PC</h2>
+    </details>
+
+    <h2>Apps you can use</h2>
     <div class="list" id="appList"></div>
-    <h2>Coding agents and chat apps</h2>
+    <h2>Assistants that work with them</h2>
     <div class="list" id="agentList"></div>
     <div id="agentCode" style="margin-top:12px"></div>
 
     <p class="small center" id="calText" style="margin-top:30px"></p>
     <div class="actions">
       <button class="btn" id="syncBtn">Update model list</button>
-      <button class="btn" id="exportBtn">Export report</button>
+      <button class="btn" id="exportBtn">Save a report</button>
     </div>
   </section>
   <datalist id="catalog"></datalist>
 </main>
+<div class="options" id="options" role="listbox" aria-label="Suggestions" hidden></div>
 
 <script>
 "use strict";
@@ -540,10 +623,10 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
 const TIERS = {
-  optimal_gpu: ['ok', 'Fits on the GPU'], tight_gpu: ['warn', 'Tight on the GPU'],
-  hybrid: ['cool', 'GPU and RAM'], cpu_only: ['pink', 'CPU only'], too_large: ['bad', 'Does not fit'],
+  optimal_gpu: ['ok', 'Runs well'], tight_gpu: ['warn', 'Runs, just fits'],
+  hybrid: ['cool', 'Runs, a bit slower'], cpu_only: ['pink', 'Slow, without graphics card'], too_large: ['bad', 'Too big for this PC'],
 };
-const PICKS = { 'Best Overall': 'Best', 'Fastest Response': 'Fastest', 'Best for Coding': 'Coding', 'Max Context': 'Long context' };
+const PICKS = { 'Best Overall': 'Best', 'Fastest Response': 'Fastest', 'Best for Coding': 'For code', 'Max Context': 'Long texts' };
 const PRESETS = {
   rtx3060: { gpu_name: 'RTX 3060', gpu_vram: 12, gpu_bw: 360, ram: 32, cpu_cores: 6 },
   rtx4060ti: { gpu_name: 'RTX 4060 Ti', gpu_vram: 16, gpu_bw: 288, ram: 32, cpu_cores: 8 },
@@ -553,15 +636,28 @@ const PRESETS = {
   m4pro: { gpu_name: 'M4 Pro', gpu_vram: 18, gpu_bw: 273, ram: 24, cpu_cores: 12 },
   cpu32: { cpu_only: true, ram: 32, cpu_cores: 8 },
 };
-const TABS = ['models', 'tune', 'search', 'compare', 'pc'];
+const TABS = ['models', 'run', 'tune', 'search', 'compare', 'pc', 'community', 'model'];  // The last two have no tab.
 const GROUPS = ['Model', 'Memory', 'Speed', 'Sampling', 'Behavior', 'Server', 'Harness'];
+const GROUP_NAMES = { Sampling: 'How it writes', Server: 'Local server', Harness: 'Assistant' };
+const USES = { coding: 'writing code', reasoning: 'hard problems', general: 'everyday chat', vision: 'reading images', fast: 'quick answers' };
 
 const S = {
-  tab: 'models', data: null, sel: null, compared: false,
+  tab: 'models', data: null, sel: null, compared: false, community: null,
   sim: { mode: 'this', preset: 'rtx3060', custom: {} },
   opts: { useCase: 'all', priority: 'balanced', ctx: '', kv: '', totalVram: true, reserve: 0.25, parallel: 1, all: false },
 };
 
+const APP_NAMES = {
+  ollama_path: 'Ollama', llama_cli_path: 'llama.cpp', llama_server_path: 'llama.cpp', llama_bench_path: 'llama.cpp',
+  lmstudio_path: 'LM Studio', atomic_chat_path: 'Atomic Chat', unsloth_path: 'Unsloth', herdr_path: 'Herdr',
+  jan_path: 'Jan', koboldcpp_path: 'KoboldCpp',
+};
+const untested = m => m.score_source === 'estimated' ? '<span class="tag plain">Not tested</span>' : '';
+// Plain words for technical figures. A token is about three quarters of an English word.
+const asWords = tokens => Math.round(tokens * 0.75);
+const shortWords = tokens => asWords(tokens) >= 1000 ? Math.round(asWords(tokens) / 1000) + 'k' : String(asWords(tokens));
+const manyWords = tokens => (asWords(tokens) >= 1000 ? Math.round(asWords(tokens) / 1000) * 1000 : asWords(tokens)).toLocaleString('en');
+const speedWord = tps => tps >= 30 ? 'very fast' : tps >= 12 ? 'fast' : tps >= 5 ? 'comfortable' : 'slow';
 const dot = t => `<i class="dot ${(TIERS[t] || ['pink'])[0]}"></i>`;
 const tierName = t => (TIERS[t] || [null, t])[1];
 const ctxK = n => !n ? '0' : n >= 1024 ? Math.round(n / 1024) + 'k' : String(n);
@@ -662,14 +758,15 @@ function count(el, to, digits, suffix) {
 }
 
 const speedItems = f => [
-  ['tok/s', f.speed.decode_tps, f.speed.decode_tps < 10 ? 1 : 0],
-  f.n_gpu_layers ? ['GiB of VRAM', f.memory.gpu_total_gib, 1] : ['GiB of RAM', f.memory.ram_total_gib, 1],
-  ['context', f.ctx_size >= 1024 ? Math.round(f.ctx_size / 1024) : f.ctx_size, 0, f.ctx_size >= 1024 ? 'k' : ''],
+  ['words a second', f.speed.decode_tps * 0.75, f.speed.decode_tps * 0.75 < 10 ? 1 : 0],
+  f.n_gpu_layers ? ['GiB of graphics memory', f.memory.gpu_total_gib, 1] : ['GiB of RAM', f.memory.ram_total_gib, 1],
+  ['words it remembers', asWords(f.ctx_size) >= 1000 ? Math.round(asWords(f.ctx_size) / 1000) : asWords(f.ctx_size), 0, asWords(f.ctx_size) >= 1000 ? 'k' : ''],
 ];
 
 /* ---- Tabs ---- */
 function go(name) {
-  if (!TABS.includes(name)) name = 'models';
+  if (name.startsWith('model=')) { S.modelId = decodeURIComponent(name.slice(6)); name = 'model'; }
+  if (!TABS.includes(name) || (name === 'run' && !O.runToken) || (name === 'model' && !S.modelId)) name = 'models';
   const direction = TABS.indexOf(name) >= TABS.indexOf(S.tab) ? 1 : -1;
   const changed = name !== S.tab;
   S.tab = name;
@@ -680,10 +777,284 @@ function go(name) {
     if (on && changed) { p.style.setProperty('--dx', 22 * direction + 'px'); void p.offsetWidth; p.classList.add('enter'); }
   });
   $('#tabs').pick(name);
-  history.replaceState(null, '', name === 'models' ? location.pathname : '#' + name);
+  $('#communityBtn').setAttribute('aria-current', name === 'community' ? 'page' : 'false');
+  const hash = name === 'model' ? '#model=' + encodeURIComponent(S.modelId) : '#' + name;
+  history.replaceState(null, '', name === 'models' ? location.pathname : hash);
   if (changed) scrollTo({ top: 0 });
+  if (name === 'run') loadRun();
+  if (name === 'model') loadModelPage();
   if (name === 'pc') loadPc();
+  if (name === 'community') loadCommunity();
   if (name === 'compare' && !S.compared) compare();
+}
+
+/* ---- Run: start a model on this PC and chat with it ---- */
+async function runApi(path, body) {
+  let res;
+  try {
+    res = await fetch(path, {
+      method: body ? 'POST' : 'GET', body: body && JSON.stringify(body),
+      headers: { 'X-WTL-Token': O.runToken, 'Content-Type': 'application/json' },
+    });
+  } catch { throw new Error('The dashboard server stopped. Run wtl web again.'); }
+  const data = await res.json().catch(() => ({ error: `The server answered ${res.status}.` }));
+  if (data.error) throw new Error(data.error);
+  return data;
+}
+
+let runTimer = 0;
+async function refreshRun(path = '/api/run', body) {
+  clearTimeout(runTimer);
+  try {
+    renderRun(await runApi(path, body));
+  } catch (e) {
+    $('#runStatus').innerHTML = note(e.message, 'bad');
+    delete $('#runStatus').dataset.seen;
+    return;
+  }
+  const wait = S.run.test?.running ? 1000 : { starting: 1000, ready: 5000 }[S.run.state];
+  if (wait) runTimer = setTimeout(() => { if (S.tab === 'run') refreshRun(); }, wait);
+}
+
+function renderRun(run) {
+  S.run = run;
+  const out = $('#runStatus'), seen = JSON.stringify(run);
+  if (out.dataset.seen === seen) return;  // Redrawing would close the share preview.
+  out.dataset.seen = seen;
+  if (run.state === 'idle') { out.innerHTML = ''; return; }
+  const title = { starting: 'Starting', ready: 'Ready', failed: 'Could not start' }[run.state];
+  const facts = [
+    run.context && `remembers about ${manyWords(run.context)} words`,
+    run.tps && speedWord(run.tps),
+  ].filter(Boolean).join(', ');
+  const open = run.state === 'ready' && run.url ? `<a class="btn primary" href="${esc(run.url)}" target="_blank" rel="noopener">Open chat</a>` : '';
+  const testIt = run.state === 'ready' && !run.test?.running ? `<button class="btn" data-check>${run.test ? 'Check again' : 'Check it works for code'}</button>` : '';
+  out.innerHTML = `<div class="center"><h1 class="name">${esc(run.name)}</h1><p class="meta">${title}${facts ? ': ' + esc(facts) : ''}${run.shared ? ', with shared settings' : ''}</p>
+      ${run.message && run.state !== 'failed' ? `<p class="small">${esc(run.message)}</p>` : ''}
+      <div class="actions">${open}${testIt}<button class="btn" data-stop>${run.state === 'failed' ? 'Close' : 'Stop'}</button></div></div>` +
+    testResult(run) +
+    (run.warning ? note(run.warning, 'warn') : '') +
+    (run.state === 'failed' ? `<div class="note bad pre">${esc(run.message)}</div>` : '');
+}
+
+function testResult({ test, share }) {
+  if (!test) return '';
+  const rows = test.checks.map(c => `<div class="row"><span class="grow"><span class="title">${esc(c.title)}</span>
+      ${c.passed ? '' : `<span class="sub">${esc(c.detail)}</span>`}</span><span class="val">${c.passed ? 'Yes' : 'No'}</span></div>`);
+  if (test.running) rows.push('<div class="row"><span class="sub">Checking. This can take a few minutes on a slow PC.</span></div>');
+  let html = '<h2>Can it help with code?</h2>' + (rows.length ? `<div class="list">${rows.join('')}</div>` : '');
+  if (test.error) return html + note(test.error, 'bad');
+  if (test.running) return html;
+  html += `<p class="small">${test.passed} of ${test.total} passed. This shows whether it can work with files, not how good its code is.</p>`;
+  if (share?.why_not) return html + note(share.why_not, 'warn');
+  if (share?.url) html += sharePreview(share);
+  return html;
+}
+
+// Everything that would be published is listed, in plain words, before anything is sent.
+function sharePreview({ setup: s, url }) {
+  const rows = [
+    ['Graphics card', s.gpus > 1 ? `${s.gpu} (${s.gpus} cards)` : s.gpu],
+    ['Graphics memory, RAM', `${s.vram_gib} GiB, ${s.ram_gib} GiB`],
+    ['System and app', `${s.os}, ${s.engine === 'lmstudio' ? 'LM Studio' : 'llama.cpp'}`],
+    ['Graphics card used', s.uses_gpu ? 'Yes' : 'No'],
+    ['Model', s.repo],
+    ['File', s.file],
+    ['Settings', Object.entries(s.settings).map(([k, v]) => `${k.replaceAll('_', ' ')} ${v}`).join(', ')],
+    ['Check result', `${s.passed} of ${s.total} passed`],
+    ['Speed', s.tps ? `${s.tps} tokens a second${s.tps_includes_prompt ? ', reading included' : ''}` : 'Not measured'],
+    ['What The LLM version', s.wtl],
+  ];
+  return `<details class="more"><summary class="btn">Share these settings</summary>
+    <p class="small">People with the same graphics card can then use them. This is everything that would be public, under your GitHub name. Nothing is sent until you confirm on GitHub.</p>
+    <div class="list">${rows.map(([k, v]) => `<div class="row"><span>${k}</span><span class="val">${esc(v)}</span></div>`).join('')}</div>
+    <div class="actions"><a class="btn primary" href="${esc(url)}" target="_blank" rel="noopener">Continue on GitHub</a></div></details>`;
+}
+
+const SETUPS_URL = 'https://raw.githubusercontent.com/tonydetonyprime/What-The-LLM/main/registry/setups.json';
+async function sharedSetups() {
+  if (!S.setups) {
+    try {
+      const res = await fetch(SETUPS_URL);
+      S.setups = res.ok ? (await res.json()).setups || [] : [];
+    } catch { return []; }  // Offline: try again next time.
+  }
+  const score = s => s.passed / s.total * 1e6 + (s.up - s.down) * 1e3 + (s.tps || 0);
+  return [...S.setups].sort((a, b) => score(b) - score(a));
+}
+
+const fileName = file => file.split('/').pop().replace(/(-\d{5}-of-\d{5})?\.gguf$/i, '');
+const sameCard = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+
+function setupRow(s, action, showCard) {
+  const facts = [
+    showCard && `${s.gpu}${s.uses_gpu ? '' : ' (processor only)'}`,
+    !showCard && !s.uses_gpu && 'processor only',
+    `remembers ${shortWords(Number(s.settings.context))} words`,
+    s.tps && speedWord(Number(s.tps)),
+    s.engine === 'lmstudio' ? 'LM Studio' : 'llama.cpp',
+    `by ${s.author}`,
+  ].filter(Boolean).join(', ');
+  const votes = s.up || s.down ? ` 👍 ${Number(s.up)} 👎 ${Number(s.down)}` : '';
+  return `<div class="row setup"><span class="grow"><span class="title">${esc(fileName(s.file))}<span class="tag${s.passed === s.total ? '' : ' plain'}">${Number(s.passed)}/${Number(s.total)} tests passed</span></span>
+      <span class="sub">${esc(facts)}${votes} <a class="link" href="${REPO_URL}/issues/${Number(s.issue)}" target="_blank" rel="noopener">Vote</a></span></span>${action}</div>`;
+}
+
+const getFile = s => outside(`${HF}${hfPath(s.repo)}/resolve/main/${hfPath(s.file)}?download=true`, 'Download');
+
+async function renderRunSetups() {
+  const all = await sharedSetups(), box = $('#runSetups');
+  if (!S.local) return;
+  const mine = all.filter(s => sameCard(s.gpu, S.local.gpu));
+  S.runnable = mine;
+  const action = (s, i) => {
+    const model = S.local.models.find(m => m.repo === s.repo && m.file === s.file && m.engines.includes(s.engine));
+    return model ? `<button class="btn mini" data-setup="${i}">Use these settings</button>` : getFile(s);
+  };
+  box.innerHTML = mine.length
+    ? `<h2>Tested by others with your graphics card</h2><div class="list">${mine.map((s, i) => setupRow(s, action(s, i))).join('')}</div>`
+    : '';
+}
+
+async function renderCommunitySetups() {
+  const all = await sharedSetups();
+  $('#cSetups').innerHTML = all.length
+    ? `<div class="list">${all.map(s => setupRow(s, getFile(s), true)).join('')}</div>`
+    : '<p class="empty">Nothing yet. Start a model in the Chat tab of wtl web, check it, then share your settings.</p>';
+}
+
+function runSetup(index) {
+  const s = S.runnable[index];
+  const model = s && S.local.models.find(m => m.repo === s.repo && m.file === s.file);
+  if (!model) return;
+  renderRun({ state: 'starting', name: model.name, message: 'Reading the model file' });
+  refreshRun('/api/run', { key: model.key, engine: s.engine, settings: s.settings });
+  scrollTo({ top: 0, behavior: reduced.matches ? 'auto' : 'smooth' });
+}
+
+let localSeq = 0;
+async function loadRun() {
+  const mine = ++localSeq, list = $('#localList');
+  refreshRun();
+  if (!S.local) list.innerHTML = '<p class="empty">Looking for models</p>';
+  try {
+    const d = await runApi('/api/run/models');
+    if (mine !== localSeq) return;
+    S.local = d;
+    const picker = $('#engine');
+    $('#engineBox').hidden = d.engines.length < 2;
+    picker.innerHTML = d.engines.map(e => `<button role="tab" data-v="${esc(e.id)}">${esc(e.name)}</button>`).join('');
+    picker.classList.remove('ready');
+    S.engine = d.engines.some(e => e.id === S.engine) ? S.engine : d.engines[0]?.id;
+    if (S.engine) picker.pick(S.engine);
+    renderLocal();
+    renderRunSetups();
+  } catch (e) {
+    list.innerHTML = note(e.message, 'bad');
+  }
+}
+
+function renderLocal() {
+  const { models, engines } = S.local;
+  const name = id => engines.find(e => e.id === id)?.name || id;
+  $('#localList').innerHTML = models.map(m => {
+    const facts = [`${m.size_gib.toFixed(1)} GiB`, m.tools && 'can use tools', !m.engines.includes(S.engine) && `${name(m.engines[0])} only`].filter(Boolean);
+    return `<div class="row"><span class="grow"><span class="title">${esc(m.name)}</span><span class="sub">${esc(facts.join(', '))}</span></span>
+      <button class="btn mini" data-run="${esc(m.key)}">Chat</button></div>`;
+  }).join('') || `<p class="empty">${engines.length
+    ? 'No downloaded model found. Open a model page and download one, then come back.'
+    : 'Neither LM Studio nor llama.cpp was found. Install one of them, then reload the page.'}</p>`;
+}
+
+function runModel(key) {
+  const model = S.local.models.find(m => m.key === key);
+  if (!model) return;
+  renderRun({ state: 'starting', name: model.name, message: 'Reading the model file' });
+  refreshRun('/api/run', { key, engine: model.engines.includes(S.engine) ? S.engine : 'auto' });
+  scrollTo({ top: 0, behavior: reduced.matches ? 'auto' : 'smooth' });
+}
+
+/* ---- Model page: what a model is and where to get it ---- */
+let modelSeq = 0;
+function openModel(id) {
+  S.modelId = id;
+  if (S.tab === 'model') loadModelPage();
+  go('model');
+}
+
+async function loadModelPage() {
+  const out = $('#modelOut'), mine = ++modelSeq, id = S.modelId;
+  out.innerHTML = '<p class="empty">Reading the model</p>';
+  try {
+    const d = await api('/api/model', params({ id }));
+    if (mine !== modelSeq) return;
+    renderModelPage(d);
+  } catch (e) {
+    if (mine === modelSeq) out.innerHTML = note(e.message, 'bad');
+  }
+}
+
+const HF = 'https://huggingface.co/';
+const outside = (url, label, cls = 'btn mini') => `<a class="${cls}" href="${esc(url)}" target="_blank" rel="noopener">${esc(label)}</a>`;
+const hfPath = text => text.split('/').map(encodeURIComponent).join('/');
+
+function renderModelPage({ model: m, files, recommended }) {
+  const repo = m.hf_gguf_repo;
+  const facts = [
+    ['Good for', m.use_cases.map(u => USES[u] || u).join(', ')],
+    ['Released', m.release_date],
+    ['Can use tools, as coding assistants need', m.supports_tools ? 'Yes' : 'No'],
+    ['Understands images', m.mmproj_gib > 0 ? 'Yes' : 'No'],
+    ['Can remember up to', `about ${manyWords(m.max_ctx)} words`],
+    ['Size of the model', `${m.params_b.toFixed(1)} billion parameters`],
+    ['Times downloaded', m.downloads ? m.downloads.toLocaleString('en') : null],
+    ['Quality score', `${m.quality_rank.toFixed(0)} of 100${m.score_source === 'estimated' ? ', a guess' : ''}`],
+  ].filter(([, v]) => v);
+  const published = new Map((m.files || []).map(f => [f.quant, f]));
+  const sizeOf = f => published.get(f.quant.name)?.size_gib ?? f.memory.weights_gib;
+  const getButton = (f, label, cls) => {
+    const file = published.get(f.quant.name);
+    if (!repo || !file) return '';
+    const folder = file.file.includes('/') ? file.file.slice(0, file.file.lastIndexOf('/')) : '';
+    return file.parts > 1
+      ? outside(`${HF}${hfPath(repo)}/tree/main/${hfPath(folder)}`, `${file.parts} parts`, cls)
+      : outside(`${HF}${hfPath(repo)}/resolve/main/${hfPath(file.file)}?download=true`, label, cls);
+  };
+  const fileRow = f => `<div class="row ${f.quant.name === recommended ? 'on' : ''}"><span class="grow">
+      <span class="title">${esc(f.quant.name)}${f.quant.name === recommended ? '<span class="tag">Best for this PC</span>' : ''}</span>
+      <span class="sub">${dot(f.fit_tier)}${tierName(f.fit_tier)}, ${sizeOf(f).toFixed(1)} GiB${f.fit_tier === 'too_large' ? '' : ', ' + speedWord(f.speed.decode_tps)}</span></span>
+      ${getButton(f, 'Download', 'btn mini')}</div>`;
+  const best = files.find(f => f.quant.name === recommended);
+  const fitting = files.filter(f => f.fit_tier !== 'too_large');
+  const large = files.filter(f => f.fit_tier === 'too_large');
+  let html = `<button class="btn mini back" data-go="models">Back to models</button>
+    <div class="center"><h1 class="name">${esc(m.name)}</h1>
+      <p class="meta">${best ? `${dot(best.fit_tier)}${tierName(best.fit_tier)}, ${speedWord(best.speed.decode_tps)}` : 'Too big for this PC'}${untested(m)}</p>
+      <div class="actions">${best ? getButton(best, `Download (${sizeOf(best).toFixed(1)} GiB)`, 'btn primary') : ''}
+        ${repo ? outside(HF + repo, 'See on Hugging Face', 'btn') : ''}</div></div>`;
+  if (repo && best) {
+    html += `<h2>The easy way to get it</h2><div class="list">
+      <div class="row"><span class="grow"><span class="title">In LM Studio, search for "${esc(m.lmstudio_search || repo)}" and download it</span>
+        <span class="sub">${O.runToken ? 'It then appears in the Chat tab.' : 'Then chat with it in LM Studio.'}</span></span></div></div>`;
+  }
+  html += `<h2>About this model</h2><div class="list">${facts.map(([k, v]) => `<div class="row"><span>${esc(k)}</span><span class="val">${esc(v)}</span></div>`).join('')}</div>
+    <p class="small">The license and the author's description are on Hugging Face.</p>`;
+  html += `<details class="more"><summary class="btn">All versions</summary>
+    <p class="small">The same model in different sizes. Bigger ones answer a little better but need more memory.</p>
+    ${fitting.length ? `<div class="list">${fitting.map(fileRow).join('')}</div>` : '<p class="empty">No version fits in the memory of this PC.</p>'}
+    ${large.length ? `<h2>Too big for this PC</h2><div class="list">${large.map(fileRow).join('')}</div>` : ''}</details>`;
+  const quant = recommended || files[0]?.quant.name;
+  if (repo && quant && !quant.includes('@')) {
+    html += '<details class="more"><summary class="btn">Download from a terminal</summary>' +
+      code('LM Studio', `lms get ${HF}${repo} --select`) +
+      code('Ollama', `ollama run hf.co/${repo}:${quant}`) +
+      code('llama.cpp', `llama-server -hf ${repo}:${quant}`) + '</details>';
+  }
+  $('#modelOut').innerHTML = html + '<div id="modelSetups"></div>';
+  sharedSetups().then(all => {
+    const list = all.filter(s => s.repo === repo), box = $('#modelSetups');
+    if (box && list.length) box.innerHTML = `<h2>Settings tested by others</h2><div class="list">${list.map(s => setupRow(s, '', true)).join('')}</div>`;
+  });
 }
 
 /* ---- Models ---- */
@@ -724,10 +1095,11 @@ function renderList() {
   const list = S.data?.recommendations || [];
   $('#modelList').innerHTML = list.map((f, i) => `
     <button class="row ${S.sel && S.sel.model.id === f.model.id ? 'on' : ''}" data-fit="${i}">
-      <span class="grow"><span class="title">${esc(f.model.name)}</span>
-        <span class="sub">${dot(f.fit_tier)}${tierName(f.fit_tier)}, ${esc(f.quant.name)}</span></span>
-      <span class="val">${f.fit_tier === 'too_large' ? '' : f.speed.decode_tps.toFixed(0) + ' tok/s'}<span class="sub">${ctxK(f.ctx_size)} context</span></span>
+      <span class="grow"><span class="title">${esc(f.model.name)}${untested(f.model)}</span>
+        <span class="sub">${dot(f.fit_tier)}${tierName(f.fit_tier)}${f.fit_tier === 'too_large' ? '' : ', ' + speedWord(f.speed.decode_tps)}</span></span>
+      <span class="val">${shortWords(f.ctx_size)} words<span class="sub">remembered</span></span>
     </button>`).join('') || '<p class="empty">No model matches. Change the use, or show the models that don\'t fit.</p>';
+  $('#untestedNote').hidden = !list.some(f => untested(f.model));
 }
 
 function show(fit) {
@@ -736,7 +1108,7 @@ function show(fit) {
   if (!fit) {
     $('#mReadout').innerHTML = '';
     $('#mName').textContent = 'No model fits';
-    $('#mMeta').textContent = 'Lower the context length in My PC, or pick another use.';
+    $('#mMeta').textContent = 'Pick another use, or lower the conversation memory under My PC, Advanced settings.';
     return;
   }
   const same = p => p?.fit.model.id === fit.model.id && p.fit.quant.name === fit.quant.name && p.fit.ctx_size === fit.ctx_size;
@@ -744,7 +1116,7 @@ function show(fit) {
   $('#picks').pick(same(S.data.proposals[current]) ? current : String(S.data.proposals.findIndex(same)));
   readout($('#mReadout'), speedItems(fit));
   $('#mName').textContent = fit.model.name;
-  $('#mMeta').innerHTML = `${dot(fit.fit_tier)}${tierName(fit.fit_tier)}, file ${esc(fit.quant.name)}`;
+  $('#mMeta').innerHTML = `${dot(fit.fit_tier)}${tierName(fit.fit_tier)}, ${speedWord(fit.speed.decode_tps)}${untested(fit.model)}`;
 
   const m = fit.memory, gpu = fit.n_gpu_layers > 0;
   const parts = [
@@ -770,11 +1142,12 @@ function show(fit) {
     void meter.offsetWidth;  // Restarts the animation.
     meter.classList.add('slide');
   }
-  $('#mMeterText').textContent = `${used.toFixed(1)} of ${budget.toFixed(1)} GiB of ${gpu ? 'video memory' : 'RAM'} used`;
+  $('#mMeterText').textContent = `Uses ${used.toFixed(1)} of your ${budget.toFixed(1)} GiB of ${gpu ? 'graphics memory' : 'RAM'}`;
   $('#mLegend').innerHTML = parts.map(([k, v, c]) => `<span><i style="background:${c}"></i>${k} ${v.toFixed(2)} GiB</span>`).join('');
 
   const s = fit.speed, sm = fit.sampling || {};
   const rows = [
+    ['Version of the file', fit.quant.name],
     ['Layers on the GPU', `${fit.n_gpu_layers} of ${fit.total_layers}`],
     ['Expected speed', `${s.decode_tps_low.toFixed(0)} to ${s.decode_tps_high.toFixed(0)} tok/s`],
     ['Prompt reading', `${s.prefill_tps.toFixed(0)} tok/s`],
@@ -811,6 +1184,7 @@ async function loadHeat() {
 }
 
 async function loadMedia() {
+  $('#untestedNote').hidden = true;
   try {
     const d = await api('/api/media', params());
     if ($('#kind').value() !== 'media') return;
@@ -851,7 +1225,7 @@ async function tune() {
     const appFiles = ['Modelfile', 'start-llama-server.ps1', 'start-llama-server.sh'];
     let html = `<div class="center"><div class="readout" id="tReadout"></div>
       <h1 class="name">${esc(t.model_name)}</h1>
-      <p class="meta">${dot(f.fit_tier)}${tierName(f.fit_tier)}, file ${esc(f.quant.name)}, for ${esc(t.app_name)}</p></div>`;
+      <p class="meta">${dot(f.fit_tier)}${tierName(f.fit_tier)}, ${speedWord(f.speed.decode_tps)}, in ${esc(t.app_name)}</p></div>`;
     html += t.warnings.map(w => note(w, 'warn')).join('');
 
     if (t.commands.length) {
@@ -867,7 +1241,8 @@ async function tune() {
       if (t.harness_setup.run) html += code('Run', t.harness_setup.run);
       if (t.harness_setup.settings.length) html += settingRows(t.harness_setup.settings);
     }
-    groups.forEach(([g, list]) => { html += `<h2>${g}</h2>` + settingRows(list); });
+    html += '<details class="more"><summary class="btn">Every setting, and why</summary>' +
+      groups.map(([g, list]) => `<h2>${GROUP_NAMES[g] || g}</h2>` + settingRows(list)).join('') + '</details>';
     const notes = [...t.notes, ...(t.harness_setup?.notes || [])];
     if (notes.length) html += '<h2>Good to know</h2><div class="list">' + notes.map(n => `<div class="row"><span class="sub">${esc(n)}</span></div>`).join('') + '</div>';
     out.innerHTML = html;
@@ -883,6 +1258,45 @@ function tuneModel(model) {
   tune();
 }
 
+/* ---- Community: models shared as GitHub issues, listed by a scheduled job ---- */
+const REPO_URL = 'https://github.com/tonydetonyprime/What-The-LLM';
+const COMMUNITY_URL = 'https://raw.githubusercontent.com/tonydetonyprime/What-The-LLM/main/registry/community.json';
+
+async function loadCommunity() {
+  renderCommunitySetups();
+  if (S.community) return renderCommunity();
+  $('#cOut').innerHTML = '<p class="empty">Reading the community list</p>';
+  try {
+    const res = await fetch(COMMUNITY_URL);
+    if (!res.ok && res.status !== 404) throw new Error(res.status);
+    S.community = res.status === 404 ? [] : (await res.json()).models || [];
+  } catch {
+    $('#cOut').innerHTML = note('The community list could not be loaded. Check your connection, then reload the page.', 'bad');
+    return;
+  }
+  renderCommunity();
+}
+
+function renderCommunity() {
+  if (!S.community) return;
+  const score = m => m.up - m.down, newest = (a, b) => String(b.created_at).localeCompare(String(a.created_at));
+  const byVotes = (a, b) => score(b) - score(a) || b.up - a.up || newest(a, b);
+  const list = [...S.community].sort($('#cSort').value() === 'new' ? newest : byVotes);
+  const card = (m, i) => {
+    const facts = [m.good_at, `${Number(m.params_b).toFixed(1)}B parameters`, `files from ${Number(m.min_gib).toFixed(1)} GiB`, m.vision && 'vision'].filter(Boolean);
+    const measured = m.speed ? ` Measured ${m.speed}${m.hardware ? ' on ' + m.hardware : ''}.` : '';
+    return `<article class="entry"><span class="rank">${i + 1}</span>
+      <div class="grow"><p class="title">${esc(m.name)}</p><p class="small">${esc(facts.join(', '))}</p>
+        <p class="why">${esc(m.why)}</p><p class="small">${esc(`Shared by ${m.author}.${measured}`)}</p>
+        <div class="actions"><button class="btn mini" data-try="${esc(m.repo)}">Check on my PC</button>
+          <a class="btn mini" href="${REPO_URL}/issues/${Number(m.issue)}" target="_blank" rel="noopener">Vote on GitHub</a></div></div>
+      <span class="votes">👍 ${Number(m.up)} 👎 ${Number(m.down)}</span></article>`;
+  };
+  $('#cOut').innerHTML = list.length
+    ? '<div class="list" style="margin-top:18px">' + list.map(card).join('') + '</div>'
+    : '<p class="empty">Nothing shared yet. Be the first to share a model.</p>';
+}
+
 /* ---- Search ---- */
 let searchSeq = 0;
 async function search(query) {
@@ -896,8 +1310,8 @@ async function search(query) {
         out.innerHTML = '<h2>Matching models</h2><div class="list">' + d.verdicts.map(v => {
           const f = v.fit, repo = f.model.hf_gguf_repo;
           return `<button class="row" ${repo ? `data-repo="${esc(repo)}"` : `data-tune="${esc(f.model.id)}"`}>
-            <span class="grow"><span class="title">${esc(f.model.name)}</span><span class="sub">${dot(f.fit_tier)}${tierName(f.fit_tier)}, ${esc(f.quant.name)}</span></span>
-            <span class="val">${f.fit_tier === 'too_large' ? '' : f.speed.decode_tps.toFixed(0) + ' tok/s'}</span><span class="chev"></span></button>`;
+            <span class="grow"><span class="title">${esc(f.model.name)}${untested(f.model)}</span><span class="sub">${dot(f.fit_tier)}${tierName(f.fit_tier)}, ${esc(f.quant.name)}</span></span>
+            <span class="val">${f.fit_tier === 'too_large' ? '' : speedWord(f.speed.decode_tps)}</span><span class="chev"></span></button>`;
         }).join('') + '</div>';
         return;
       }
@@ -923,15 +1337,16 @@ async function openRepo(ref, mine = ++searchSeq) {
     const m = d.model, repo = m.hf_gguf_repo;
     const traits = [m.supports_tools && 'tool calls', m.supports_thinking && 'thinking', m.mmproj_gib > 0 && 'vision'].filter(Boolean);
     out.innerHTML = `<div class="center" style="margin-top:28px"><h1 class="name">${esc(repo || m.name)}</h1>
-        <p class="meta">${m.params_b.toFixed(1)}B parameters, up to ${ctxK(m.max_ctx)} context${traits.length ? ', ' + traits.join(', ') : ''}</p></div>
-      <h2>Published files</h2>`;
+        <p class="meta">${m.params_b.toFixed(1)}B parameters, up to ${ctxK(m.max_ctx)} context${traits.length ? ', ' + traits.join(', ') : ''}${untested(m)}</p>
+        ${repo ? `<div class="actions">${outside(HF + repo, 'Download on Hugging Face')}</div>` : ''}</div>
+      <h2>Versions to choose from</h2>`;
     const row = f => {
       const target = repo && !f.quant.name.includes('@') ? `${repo}:${f.quant.name}` : ref;
       const best = f.quant.name === d.recommended;
       return `<button class="row ${best ? 'on' : ''}" data-tune="${esc(target)}">
-        <span class="grow"><span class="title">${esc(f.quant.name)}${best ? '<span class="tag">Recommended</span>' : ''}</span>
-          <span class="sub">${dot(f.fit_tier)}${tierName(f.fit_tier)}, ${f.memory.weights_gib.toFixed(1)} GiB, ${(f.quant.quality_score * 100).toFixed(0)}% quality</span></span>
-        <span class="val">${f.fit_tier === 'too_large' ? '' : f.speed.decode_tps.toFixed(0) + ' tok/s'}</span><span class="chev"></span></button>`;
+        <span class="grow"><span class="title">${esc(f.quant.name)}${best ? '<span class="tag">Best for this PC</span>' : ''}</span>
+          <span class="sub">${dot(f.fit_tier)}${tierName(f.fit_tier)}, ${f.memory.weights_gib.toFixed(1)} GiB, ${(f.quant.quality_score * 100).toFixed(0)}% of full quality</span></span>
+        <span class="val">${f.fit_tier === 'too_large' ? '' : speedWord(f.speed.decode_tps)}</span><span class="chev"></span></button>`;
     };
     const fitting = d.files.filter(f => f.fit_tier !== 'too_large').sort((a, b) => (b.quant.name === d.recommended) - (a.quant.name === d.recommended));
     const large = d.files.filter(f => f.fit_tier === 'too_large');
@@ -955,15 +1370,14 @@ async function compare() {
     const d = await api('/api/vs', params({ a, b }));
     const x = d.model_a, y = d.model_b;
     const rows = [
-      ['File', f => f.quant.name],
-      ['Speed', f => f.speed.decode_tps.toFixed(1) + ' tok/s', f => f.speed.decode_tps],
-      ['Video memory', f => f.memory.gpu_total_gib.toFixed(1) + ' GiB'],
-      ['Layers on the GPU', f => `${f.n_gpu_layers} of ${f.total_layers}`],
-      ['Longest context on the GPU', f => f.max_gpu_ctx ? ctxK(f.max_gpu_ctx) : 'None', f => f.max_gpu_ctx || 0],
+      ['Version of the file', f => f.quant.name],
+      ['Words a second', f => (f.speed.decode_tps * 0.75).toFixed(1), f => f.speed.decode_tps],
+      ['Graphics memory', f => f.memory.gpu_total_gib.toFixed(1) + ' GiB'],
+      ['Words it can remember', f => f.max_gpu_ctx ? manyWords(f.max_gpu_ctx) : 'Not on the graphics card', f => f.max_gpu_ctx || 0],
       ['Score', f => f.score.toFixed(0), f => f.score],
     ];
     out.innerHTML = '<div class="list versus" style="margin-top:24px">' +
-      `<div>${esc(x.model.name)}</div><div></div><div>${esc(y.model.name)}</div>` +
+      `<div>${esc(x.model.name)}${untested(x.model)}</div><div></div><div>${esc(y.model.name)}${untested(y.model)}</div>` +
       rows.map(([label, text, rank]) => {
         const l = rank ? rank(x) : 0, r = rank ? rank(y) : 0;
         return `<div class="${l > r ? 'best' : ''}">${esc(text(x))}</div><div class="k">${label}</div><div class="${r > l ? 'best' : ''}">${esc(text(y))}</div>`;
@@ -976,14 +1390,14 @@ async function compare() {
 /* ---- My PC ---- */
 function renderHardware(hw, cfg) {
   const gpu = hw.gpus?.[0], ram = hw.ram;
-  const found = Object.entries(hw.runtimes || {}).filter(([, v]) => v).map(([k]) => k.replace('_path', '').replaceAll('_', ' '));
+  const found = [...new Set(Object.entries(hw.runtimes || {}).filter(([, v]) => v).map(([k]) => APP_NAMES[k] || k.replace('_path', '')))];
   const gpuSub = gpu ? [`${gpu.bandwidth_gbps.toFixed(0)} GB/s`, gpu.temp_c != null && `${gpu.temp_c} °C`, gpu.utilization_pct != null && `${gpu.utilization_pct}% busy`].filter(Boolean).join(', ') : 'Models run on the processor';
   const rows = [
     [gpu ? gpu.name : 'No graphics card', gpuSub, gpu ? `${gpu.vram_total_gib.toFixed(1)} GiB` : '', gpu ? `${gpu.vram_free_gib.toFixed(1)} free` : ''],
     ['Memory', [ram.ddr_generation, ram.speed_mt_s && `${ram.speed_mt_s} MT/s`, `${ram.bandwidth_gbps.toFixed(0)} GB/s`].filter(Boolean).join(', '), `${ram.total_gib.toFixed(1)} GiB`, `${ram.available_gib.toFixed(1)} free`],
     [hw.cpu.name, `${hw.cpu.physical_cores} cores, ${hw.cpu.logical_cores} threads`, '', ''],
     ['Disk', hw.disk.path, `${hw.disk.free_gib.toFixed(0)} GiB`, 'free'],
-    ['Local AI apps found', found.join(', ') || 'None', '', ''],
+    ['AI apps on this PC', found.join(', ') || 'None found', '', ''],
   ];
   if (O.static) {
     rows.length = 0;
@@ -1000,8 +1414,8 @@ function renderHardware(hw, cfg) {
   if (hw.disk.free_gib > 0 && hw.disk.free_gib < 25) warns.push(`Only ${hw.disk.free_gib.toFixed(0)} GiB are free on ${hw.disk.path}. Model files are large.`);
   $('#hwWarn').innerHTML = warns.map(w => note(w, 'warn')).join('');
   $('#calText').innerHTML = O.static
-    ? 'Speeds are estimates. To detect your hardware exactly and measure them, <a class="link" href="https://github.com/tonydetonyprime/localaifit">run wtl on your PC</a>.'
-    : `Speed calibration ×${esc((cfg?.calibration_factor ?? 1).toFixed(2))}. Measure yours with: wtl bench --calibrate`;
+    ? 'Speeds are estimates. To detect your hardware exactly and measure them, <a class="link" href="https://github.com/tonydetonyprime/What-The-LLM">run wtl on your PC</a>.'
+    : `Speeds are estimates. To measure yours, run: wtl bench --calibrate (current correction ×${esc((cfg?.calibration_factor ?? 1).toFixed(2))}).`;
 }
 
 let pcKey = '';
@@ -1084,6 +1498,115 @@ function startInBrowser() {
   $('#myReset').addEventListener('click', () => web.use(null).then(refresh));
 }
 
+/* ---- Suggestions under a field: everything on click, then what matches the typing ---- */
+const menu = { field: null, items: [], active: -1, timer: 0, seq: 0 };
+
+function suggest(input) {
+  // The browser's own list only offers what matches the text already in the field.
+  input.source = $('#' + input.getAttribute('list'));
+  input.removeAttribute('list');
+  Object.entries({ role: 'combobox', 'aria-autocomplete': 'list', 'aria-expanded': 'false', 'aria-controls': 'options' })
+    .forEach(([name, value]) => input.setAttribute(name, value));
+  let entering = false;
+  input.addEventListener('pointerdown', () => { entering = document.activeElement !== input; });
+  input.addEventListener('focus', () => showOptions(input, ''));
+  input.addEventListener('click', () => {
+    if (entering) input.select();  // Typing then replaces the old name.
+    if (menu.field !== input) showOptions(input, '');
+    entering = false;
+  });
+  input.addEventListener('input', () => typing(input));
+  input.addEventListener('blur', closeOptions);
+  input.addEventListener('keydown', e => {
+    const open = menu.field === input;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!open) showOptions(input, '');
+      else highlight(menu.active + (e.key === 'ArrowDown' ? 1 : -1));
+    } else if (e.key === 'Enter' && open && menu.active >= 0) {
+      e.preventDefault();
+      pickOption(menu.active);
+    } else if (e.key === 'Enter') {
+      closeOptions();
+    } else if (e.key === 'Escape' && open) {
+      e.preventDefault();
+      closeOptions();
+    }
+  });
+}
+
+function showOptions(input, typed, online = []) {
+  const text = typed.trim(), words = text.toLowerCase().split(/\s+/).filter(Boolean);
+  // Models that run on this PC come first, best first.
+  const fits = new Map(input.source.id !== 'catalog' ? [] : (S.data?.recommendations || [])
+    .filter(f => f.fit_tier !== 'too_large').map((f, rank) => [f.model.id, { f, rank }]));
+  const all = [...input.source.options].map(o => {
+    const { f, rank = 1e9 } = fits.get(o.value) || {};
+    return { value: o.value, title: o.textContent || o.value, rank,
+      sub: f ? `${tierName(f.fit_tier)}, ${speedWord(f.speed.decode_tps)}` : o.textContent ? o.value : '' };
+  }).sort((a, b) => a.rank - b.rank);
+  // "4b" must not find "14b".
+  const has = (in_, w) => new RegExp((/^\d/.test(w) ? '(?<!\\d)' : '') + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).test(in_);
+  const items = all.filter(i => words.every(w => has(`${i.title} ${i.value}`.toLowerCase(), w)));
+  online.forEach(repo => items.push({ value: repo, title: repo, sub: 'Found on Hugging Face' }));
+  if (text && !all.some(i => i.value.toLowerCase() === text.toLowerCase())) {
+    items.push({ value: text, title: `Use “${text}”`, sub: 'Exactly what you typed' });
+  }
+  Object.assign(menu, { field: input, items, active: -1 });
+  const box = $('#options'), at = input.getBoundingClientRect();
+  box.innerHTML = items.map((i, n) => `<button type="button" role="option" tabindex="-1" id="option${n}" data-n="${n}" aria-selected="false">${esc(i.title)}${i.sub ? `<small>${esc(i.sub)}</small>` : ''}</button>`).join('')
+    || '<p>Start typing a name.</p>';
+  Object.assign(box.style, { left: `${at.left + scrollX}px`, top: `${at.bottom + scrollY + 6}px`, width: `${at.width}px` });
+  box.hidden = false;
+  box.scrollTop = 0;
+  input.setAttribute('aria-expanded', 'true');
+  input.removeAttribute('aria-activedescendant');
+}
+
+// Model fields also look on Hugging Face, once the typing pauses.
+function typing(input) {
+  showOptions(input, input.value);
+  clearTimeout(menu.timer);
+  const text = input.value.trim(), mine = ++menu.seq;
+  if (input.source.id !== 'catalog' || text.length < 3 || text.includes('/')) return;
+  menu.timer = setTimeout(async () => {
+    try {
+      const found = (await api('/api/hf', params({ repo: text }))).repositories || [];
+      if (mine === menu.seq && menu.field === input && found.length) showOptions(input, input.value, found);
+    } catch {}  // The known models are still listed.
+  }, 400);
+}
+
+function highlight(n) {
+  const rows = $$('#options [data-n]');
+  if (!rows.length) return;
+  menu.active = (n + rows.length) % rows.length;
+  rows.forEach((row, i) => row.setAttribute('aria-selected', String(i === menu.active)));
+  rows[menu.active].scrollIntoView({ block: 'nearest' });
+  menu.field.setAttribute('aria-activedescendant', rows[menu.active].id);
+}
+
+function pickOption(n) {
+  const input = menu.field, item = menu.items[n];
+  if (!input || !item) return;
+  input.value = item.value;
+  closeOptions();
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+function closeOptions() {
+  clearTimeout(menu.timer);
+  menu.seq++;
+  $('#options').hidden = true;
+  menu.field?.setAttribute('aria-expanded', 'false');
+  menu.field?.removeAttribute('aria-activedescendant');
+  menu.field = null;
+}
+
+$('#options').addEventListener('mousedown', e => e.preventDefault());  // The field keeps the focus.
+$('#options').addEventListener('click', e => { const row = e.target.closest('[data-n]'); if (row) pickOption(Number(row.dataset.n)); });
+addEventListener('resize', closeOptions);
+
 /* ---- Start ---- */
 function init() {
   $('#catalog').innerHTML = O.models.map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('');
@@ -1092,6 +1615,7 @@ function init() {
   $('#tHarness').innerHTML = '<option value="none">None</option>' + O.harnesses.map(h => `<option value="${esc(h)}">${esc(h)}</option>`).join('');
   $('#tHarness').value = 'opencode';
 
+  $$('input[list]').forEach(suggest);
   segmented($('#tabs'), go);
   segmented($('#picks'), i => show(S.data.proposals[i].fit));
   segmented($('#kind'), kind => {
@@ -1099,6 +1623,7 @@ function init() {
     kind === 'media' ? loadMedia() : renderList();
   }).pick('chat');
   segmented($('#tThink')).pick('auto');
+  segmented($('#cSort'), renderCommunity).pick('top');
   segmented($('#simMode'), mode => {
     S.sim.mode = mode;
     $('#simBox').hidden = $('#simChip').hidden = mode === 'this';
@@ -1132,6 +1657,9 @@ function init() {
     if (open) loadHeat();
   });
   $('#setupBtn').addEventListener('click', () => tuneModel(S.sel.model.id));
+  $('#getBtn').addEventListener('click', () => openModel(S.sel.model.id));
+  if (!O.runToken) $('#runTab').remove();  // The public website cannot start anything.
+  segmented($('#engine'), value => { S.engine = value; renderLocal(); });
   $('#scanBtn').addEventListener('click', scan);
   $('#syncBtn').addEventListener('click', async e => {
     const button = e.currentTarget;
@@ -1156,15 +1684,20 @@ function init() {
   });
 
   document.addEventListener('click', e => {
-    const t = e.target.closest('[data-go], [data-fit], [data-cell], [data-tune], [data-repo], [data-agent], [data-large], [data-copy]');
+    const t = e.target.closest('[data-go], [data-run], [data-stop], [data-check], [data-setup], [data-fit], [data-cell], [data-tune], [data-repo], [data-try], [data-agent], [data-large], [data-copy]');
     if (!t) return;
     const d = t.dataset;
     if (d.go) go(d.go);
+    else if (d.run) runModel(d.run);
+    else if ('stop' in d) refreshRun('/api/stop', {});
+    else if ('check' in d) refreshRun('/api/test', {});
+    else if (d.setup) runSetup(d.setup);
     else if (d.fit) { show(S.data.recommendations[d.fit]); scrollTo({ top: 0, behavior: reduced.matches ? 'auto' : 'smooth' }); }
     else if (d.cell) show(S.cells[d.cell]);
     else if (d.tune) tuneModel(d.tune);
     else if (d.repo) openRepo(d.repo);
-    else if ('large' in d) { $('#largeFiles').hidden = false; t.parentElement.remove(); }
+    else if (d.try) { go('search'); $('#sQ').value = d.try; openRepo(d.try); }
+    else if ('large' in d) { t.parentElement.nextElementSibling.hidden = false; t.parentElement.remove(); }
     else if (d.agent) {
       const r = S.agents[d.agent];
       $('#agentCode').innerHTML = code(`Install ${r.harness.name}`, r.harness.install_cmd) + code('Run', r.setup_cmd);

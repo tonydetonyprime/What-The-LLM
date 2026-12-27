@@ -241,6 +241,19 @@ def _route(path: str, qs: Query, cfg: UserConfig, base_hw: HardwareInfo) -> Any:
             "env_script": env_script(profile.env) if profile.env else "",
             "harness_env_script": env_script(profile.wiring.env) if profile.wiring and profile.wiring.env else "",
         }
+    if path == "/api/model":
+        model_id = _qstr(qs, "id", "") or ""
+        if model_id not in {m.id for m in get_all_models()}:
+            raise KeyError(f"The model {model_id!r} is not in the list.")
+        model, fits, best = analyze_repository(
+            model_id, hw=hw, ctx_size=ctx_size, kv_cache_type=kv_type, use_total_vram=use_total_vram,
+            vram_reserve_gib=vram_reserve, n_parallel=n_parallel, config=cfg, online=False,
+        )
+        return {
+            "model": model.to_dict(),
+            "recommended": best.quant.name if best else None,
+            "files": [f.to_dict() for f in fits],
+        }
     if path == "/api/hf":
         text = _web_reference(_qstr(qs, "repo", "") or "")
         online = not _qbool(qs, "offline", False)

@@ -2,7 +2,7 @@
 // Pyodide 0.29 ships Python 3.13, the newest version the project is tested on.
 const PYODIDE = 'https://cdn.jsdelivr.net/pyodide/v0.29.5/full/';
 // The registry is updated daily on GitHub; the copy shipped with the site is the fallback.
-const REGISTRY = 'https://raw.githubusercontent.com/tonydetonyprime/localaifit/main/registry/models.json';
+const REGISTRY = 'https://raw.githubusercontent.com/tonydetonyprime/What-The-LLM/main/registry/models.json';
 const step = text => postMessage({ step: text });
 
 const ready = (async () => {

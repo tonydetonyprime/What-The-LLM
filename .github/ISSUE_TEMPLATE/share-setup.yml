@@ -1,0 +1,18 @@
+name: Share a tested setup
+description: Settings and test result from your PC, for people with the same graphics card.
+title: "[Setup] "
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        This form is filled in by "Share this setup" in `wtl web`. It is checked and
+        listed within a few hours. Others vote with 👍 or 👎 on this issue.
+        Close it to remove your setup.
+  - type: textarea
+    id: setup
+    attributes:
+      label: Setup
+      description: Filled in by What The LLM. Only the values it knows are kept.
+      render: json
+    validations:
+      required: true

@@ -1,0 +1,242 @@
+#!/usr/bin/env python3
+"""Rebuild the community lists from what people share as GitHub issues.
+
+``registry/community.json`` holds shared models, ``registry/setups.json`` tested setups.
+Every submission is checked against Hugging Face: a repository or file that does not
+exist is left out, and a setup keeps only known, bounded values. Votes are the thumbs
+up and down on the issue. Issue text is only ever read as data, never executed.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import sys
+import urllib.request
+from collections.abc import Callable
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from local_ai_fit.hf_hub import HubError, parse_repo_ref, resolve_hf_model  # noqa: E402
+from local_ai_fit.setups import clean_setup  # noqa: E402
+
+API = "https://api.github.com"
+DEFAULT_REPO = "tonydetonyprime/What-The-LLM"
+MARKER = "<!-- wtl-community-check -->"
+GOOD_AT = ("Chat", "Coding", "Reasoning", "Vision", "Translation", "Small and fast")
+_HEADINGS = {
+    "Hugging Face repository": "repo",
+    "Good at": "good_at",
+    "Why try it": "why",
+    "Your hardware": "hardware",
+    "Speed you measured": "speed",
+}
+_CHECKED = ("asked", "repo", "name", "params_b", "max_ctx", "min_gib", "files", "vision")
+
+
+def parse_body(body: str) -> dict[str, str]:
+    """Read the answers of the "Share a model" issue form."""
+    fields: dict[str, str] = {}
+    for block in re.split(r"^###[ \t]+", body or "", flags=re.MULTILINE)[1:]:
+        heading, _, value = block.partition("\n")
+        key, value = _HEADINGS.get(heading.strip()), value.strip()
+        if key and value and value != "_No response_":
+            fields.setdefault(key, value)
+    return fields
+
+
+def _clean(text: str, limit: int) -> str:
+    text = " ".join("".join(c if c.isprintable() else " " for c in text).split())
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
+def inspect_repository(reference: str) -> dict[str, Any]:
+    """The facts Hugging Face publishes about a shared model."""
+    ref = parse_repo_ref(reference)
+    if ref is None:
+        raise HubError(f"'{reference}' is not a Hugging Face repository (expected org/name).")
+    spec = resolve_hf_model(ref)
+    if not spec.files or not spec.hf_gguf_repo:
+        raise HubError(f"{ref.repo_id} has no GGUF file to run locally.")
+    return {
+        "repo": spec.hf_gguf_repo,
+        "name": spec.name,
+        "params_b": round(spec.params_b, 2),
+        "max_ctx": spec.max_ctx,
+        "min_gib": round(min(f["size_gib"] for f in spec.files), 2),
+        "files": len(spec.files),
+        "vision": spec.mmproj_gib > 0,
+    }
+
+
+def build(
+    issues: list[dict[str, Any]],
+    previous: list[dict[str, Any]],
+    inspect: Callable[[str], dict[str, Any]] = inspect_repository,
+) -> tuple[list[dict[str, Any]], list[tuple[dict[str, Any], str]]]:
+    """Turn issues into ``(listed models, [(issue, why it was left out)])``."""
+    known = {m["asked"].lower(): m for m in previous}
+    models: dict[str, dict[str, Any]] = {}
+    rejected: list[tuple[dict[str, Any], str]] = []
+    # Oldest first: the first person to share a repository keeps the entry and its votes.
+    for issue in sorted(issues, key=lambda i: i["number"]):
+        if "pull_request" in issue:
+            continue
+        fields = parse_body(issue.get("body") or "")
+        asked = _clean(fields.get("repo", ""), 200)
+        if not asked:
+            continue
+        entry = known.get(asked.lower())  # Already checked: no need to read the files again.
+        if entry is None:
+            try:
+                entry = {"asked": asked, **inspect(asked)}
+            except Exception as exc:  # One broken submission must not block the others.
+                rejected.append((issue, str(exc)))
+                continue
+        key = entry["repo"].lower()
+        if key in models:
+            continue
+        reactions = issue.get("reactions") or {}
+        good_at = fields.get("good_at", "")
+        models[key] = {
+            **{name: entry[name] for name in _CHECKED},
+            "good_at": good_at if good_at in GOOD_AT else "Chat",
+            "why": _clean(fields.get("why", ""), 280),
+            "hardware": _clean(fields.get("hardware", ""), 60),
+            "speed": _clean(fields.get("speed", ""), 60),
+            "author": str((issue.get("user") or {}).get("login") or ""),
+            "issue": int(issue["number"]),
+            "created_at": str(issue.get("created_at") or ""),
+            "up": int(reactions.get("+1") or 0),
+            "down": int(reactions.get("-1") or 0),
+        }
+    return list(models.values()), rejected
+
+
+def parse_setup(body: str) -> dict[str, Any] | None:
+    """The setup in a "Share a tested setup" issue; None for any other issue."""
+    match = re.search(r"^###[ \t]+Setup[ \t]*\r?\n\s*```(?:json)?[ \t]*\r?\n(.*?)^```", body or "", flags=re.MULTILINE | re.DOTALL)
+    if not match:
+        return None
+    if len(match.group(1)) > 5000:
+        raise ValueError("The setup is too long.")
+    return clean_setup(json.loads(match.group(1)))
+
+
+def published_files(repo: str) -> set[str]:
+    ref = parse_repo_ref(repo)
+    if ref is None:
+        raise HubError(f"'{repo}' is not a Hugging Face repository.")
+    return {str(f["file"]) for f in resolve_hf_model(ref).files}
+
+
+def build_setups(
+    issues: list[dict[str, Any]],
+    previous: list[dict[str, Any]],
+    files_of: Callable[[str], set[str]] = published_files,
+) -> tuple[list[dict[str, Any]], list[tuple[dict[str, Any], str]]]:
+    """Turn issues into ``(listed setups, [(issue, why it was left out)])``."""
+    checked = {(s["repo"], s["file"]) for s in previous}  # Already seen on Hugging Face.
+    setups: dict[tuple[str, ...], dict[str, Any]] = {}
+    rejected: list[tuple[dict[str, Any], str]] = []
+    # Oldest first: a newer report of the same person, card, file and engine replaces theirs.
+    for issue in sorted(issues, key=lambda i: i["number"]):
+        if "pull_request" in issue:
+            continue
+        try:
+            setup = parse_setup(issue.get("body") or "")
+            if setup is None:
+                continue
+            if (setup["repo"], setup["file"]) not in checked:
+                if setup["file"] not in files_of(setup["repo"]):
+                    raise HubError(f"{setup['repo']} does not publish {setup['file']}.")
+        except Exception as exc:  # One broken submission must not block the others.
+            rejected.append((issue, str(exc)))
+            continue
+        author = str((issue.get("user") or {}).get("login") or "")
+        reactions = issue.get("reactions") or {}
+        setups[(author, setup["gpu"], setup["repo"], setup["file"], setup["engine"])] = {
+            **setup,
+            "author": author,
+            "issue": int(issue["number"]),
+            "created_at": str(issue.get("created_at") or ""),
+            "up": int(reactions.get("+1") or 0),
+            "down": int(reactions.get("-1") or 0),
+        }
+    return list(setups.values()), rejected
+
+
+def _github(path: str, token: str | None, payload: dict[str, Any] | None = None) -> Any:
+    headers = {"Accept": "application/vnd.github+json", "User-Agent": "wtl-community"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    data = json.dumps(payload).encode("utf-8") if payload is not None else None
+    with urllib.request.urlopen(urllib.request.Request(API + path, data=data, headers=headers), timeout=20) as res:
+        return json.load(res)
+
+
+def fetch_issues(repo: str, token: str | None) -> list[dict[str, Any]]:
+    issues: list[dict[str, Any]] = []
+    for page in range(1, 11):
+        batch = _github(f"/repos/{repo}/issues?state=open&per_page=100&page={page}", token)
+        issues += batch
+        if len(batch) < 100:
+            break
+    return issues
+
+
+def _temporary(reason: str) -> bool:
+    return any(s in reason for s in ("unreachable", "rate limit", "HTTP 5"))
+
+
+def explain(repo: str, number: int, reason: str, token: str) -> None:
+    """Tell the author, once, why their model is not listed."""
+    path = f"/repos/{repo}/issues/{number}/comments"
+    if any(MARKER in (c.get("body") or "") for c in _github(path + "?per_page=100", token)):
+        return
+    reason = reason.replace("@", "(at)")  # Never let submitted text mention people.
+    _github(path, token, {"body": f"{MARKER}\nThis is not on the Community page: {reason}\n\nEdit the issue to have it checked again."})
+
+
+def _write(path: Path, key: str, entries: list[dict[str, Any]], previous: list[dict[str, Any]]) -> None:
+    if entries == previous and path.exists():
+        print(f"{path.name} unchanged")
+        return
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    path.write_text(json.dumps({"updated_at_iso": now, key: entries}, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+    print(f"{len(entries)} {key} written to {path}")
+
+
+def _read(path: Path, key: str) -> list[dict[str, Any]]:
+    return json.loads(path.read_text(encoding="utf-8"))[key] if path.exists() else []
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Rebuild the community lists from GitHub issues.")
+    parser.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY") or DEFAULT_REPO)
+    parser.add_argument("--out", type=Path, default=ROOT / "registry" / "community.json")
+    parser.add_argument("--setups-out", type=Path, default=ROOT / "registry" / "setups.json")
+    args = parser.parse_args(argv)
+    token = os.environ.get("GITHUB_TOKEN")
+
+    issues = fetch_issues(args.repo, token)
+    previous, old_setups = _read(args.out, "models"), _read(args.setups_out, "setups")
+    models, rejected = build(issues, previous)
+    setups, bad_setups = build_setups(issues, old_setups)
+    for issue, reason in rejected + bad_setups:
+        print(f"#{issue['number']} left out: {reason}")
+        if token and not _temporary(reason):
+            explain(args.repo, issue["number"], reason, token)
+    _write(args.out, "models", models, previous)
+    _write(args.setups_out, "setups", setups, old_setups)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
