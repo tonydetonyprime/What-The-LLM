@@ -64,7 +64,7 @@ _PAGE = r"""<!DOCTYPE html>
   --pink-fill: linear-gradient(180deg, #ffc9dc 0%, #ffa3c1 48%, #ff7fa8 100%);
   --ok: #30d158; --warn: #ff9f0a; --cool: #64d2ff; --bad: #ff6961;
   --ease: cubic-bezier(.32, .72, 0, 1);
-  --page: none; --thumb: #63636a; --glass: rgba(57,57,60,.82); --shadow: rgba(0,0,0,.34); --hover: rgba(255,255,255,.045);
+  --page: linear-gradient(180deg, #4a1d33 0, #321b28 240px, #231c20 560px, #1c1c1e 900px); --thumb: #63636a; --glass: rgba(57,57,60,.82); --shadow: rgba(0,0,0,.34); --hover: rgba(255,255,255,.045);
   --warn-text: #ffd08a; --bad-text: #ffb3ae; --code: #121214; --petal-color: #ffa3c1;
   --word-1: #ffd3e1; --word-2: #ffa3c1; --word-3: #ff7fa8;
   --meter-1: #ff7fa8; --meter-2: #ffaec9; --meter-3: #ffd9e6; --meter-4: #b4617d; --meter-5: #7d4a5c;
