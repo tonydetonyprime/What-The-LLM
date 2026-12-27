@@ -13,6 +13,7 @@ from typing import Any
 
 from .config import get_config_dir, load_config
 from .reports import advice, agent_matrix
+from .blueprints import clean_blueprint
 from .doctor import TITLES
 from .language import clean_report
 from .setups import clean_setup
@@ -20,6 +21,7 @@ from .setups import clean_setup
 SETUPS_URL = "https://raw.githubusercontent.com/tonydetonyprime/What-The-LLM/main/registry/setups.json"
 TRAPS_URL = "https://raw.githubusercontent.com/tonydetonyprime/What-The-LLM/main/registry/traps.json"
 WORDS_URL = "https://raw.githubusercontent.com/tonydetonyprime/What-The-LLM/main/registry/words.json"
+BLUEPRINTS_URL = "https://raw.githubusercontent.com/tonydetonyprime/What-The-LLM/main/registry/blueprints.json"
 _TTL_SECONDS = 6 * 3600
 _MAX_BYTES = 5_000_000
 
@@ -86,6 +88,20 @@ def load_words(offline: bool = False, timeout: float = 4.0) -> list[dict[str, An
     for raw in entries if isinstance(entries, list) else []:
         try:
             out.append({**clean_report(raw), "people": int(raw["people"])})
+        except (KeyError, TypeError, ValueError):
+            continue
+    return out
+
+
+def load_blueprints(offline: bool = False, timeout: float = 4.0) -> list[dict[str, Any]]:
+    """Blueprints others shared, each checked again here."""
+    payload = _shared(BLUEPRINTS_URL, "shared_blueprints.json", offline, timeout)
+    entries = payload.get("blueprints") if isinstance(payload, dict) else None
+    out = []
+    for raw in entries if isinstance(entries, list) else []:
+        try:
+            out.append({"blueprint": clean_blueprint(raw["blueprint"]), "author": str(raw.get("author") or "")[:60],
+                        "up": int(raw.get("up") or 0)})
         except (KeyError, TypeError, ValueError):
             continue
     return out

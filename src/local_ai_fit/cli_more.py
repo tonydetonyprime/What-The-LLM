@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import json
+import urllib.request
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -10,9 +13,9 @@ from rich import box
 from rich.table import Table
 from rich.text import Text
 
-from . import language
+from . import blueprints, language
 from .agent_check import ServerError, find_server, measure_speed
-from .community_data import load_words
+from .community_data import load_blueprints, load_words
 
 
 def _out() -> tuple[Any, Any]:
@@ -99,7 +102,116 @@ def _cmd_words(args: argparse.Namespace) -> int:
     return 0
 
 
-def register(sub: Any) -> None:
+def _all_blueprints(shared: bool = True) -> dict[str, tuple[str, dict[str, Any]]]:
+    """``{name: (where it comes from, blueprint)}``: yours win over shared ones, built-in names are reserved."""
+    out: dict[str, tuple[str, dict[str, Any]]] = {}
+    for entry in load_blueprints() if shared else []:
+        out[entry["blueprint"]["name"]] = (f"shared by {entry['author']}", entry["blueprint"])
+    out.update({name: ("yours", b) for name, b in blueprints.imported().items()})
+    out.update({name: ("built in", b) for name, b in blueprints.BUILTIN.items()})
+    return out
+
+
+def _find_blueprint(name: str) -> dict[str, Any]:
+    known = _all_blueprints()
+    if name not in known:
+        raise ValueError(f"No blueprint named '{name}'. Known: {', '.join(known)}")
+    return known[name][1]
+
+
+def _cmd_blueprint_list(args: argparse.Namespace) -> int:
+    console, print_json = _out()
+    known = _all_blueprints()
+    if args.json:
+        print_json({"blueprints": [{**b, "from": origin} for origin, b in known.values()]})
+        return 0
+    table = Table(box=box.SIMPLE_HEAD)
+    for column in ("Name", "What it is for", "From"):
+        table.add_column(column, overflow="fold")
+    for name, (origin, b) in known.items():
+        table.add_row(name, Text(f"{b['title']}. {b['about']}"), Text(origin))
+    console.print(table)
+    console.print("Use one on this PC: wtl blueprint use <name>")
+    return 0
+
+
+def _cmd_blueprint_use(args: argparse.Namespace) -> int:
+    console, print_json = _out()
+    from .cli import _resolve_hw
+
+    blueprint = _find_blueprint(args.name)
+    values = {}
+    for item in args.set or []:
+        key, separator, value = item.partition("=")
+        if not separator:
+            raise ValueError(f"Write inputs as name=value, not '{item}'.")
+        values[key.strip()] = value.strip()
+    resolved = blueprints.resolve(blueprint, _resolve_hw(args), values)
+    before = blueprints.last_applied(blueprint["name"])
+    simulated = any(getattr(args, a, None) for a in ("gpu_name", "gpu_vram", "gpu_bw", "ram", "ram_bw", "cpu_cores", "cpu_only"))
+    changes = blueprints.diff(before["summary"], blueprints.summary(resolved)) if before else []
+    written, kept = blueprints.write_files(resolved, Path(args.out), args.force) if args.out else ([], [])
+    if not simulated:
+        blueprints.remember(blueprint["name"], resolved)
+    if args.json:
+        print_json({**resolved, "changes": changes, "since": before["date"] if before else None, "written": written, "kept": kept})
+        return 0
+
+    model = resolved["model"]
+    console.print(Text.assemble((blueprint["title"], "bold"), " on this PC: ", (f"{model['name']} {model['quant']}", "bold #ff7fa8")))
+    facts = (f"{resolved['app']}, context {resolved['context']:,}, {resolved['gpu_layers']} layers on the graphics card, "
+             f"{resolved['memory_gib']} GiB, {resolved['tokens_per_second']} tokens a second")
+    if resolved["pages"]:
+        facts += f", about {resolved['pages']} pages of {language.NAMES[resolved['inputs']['language']]}"
+    console.print(Text(facts + "."))
+    if model["repo"] and model["file"]:
+        console.print(Text(f"File: {model['file']} from https://huggingface.co/{model['repo']}", style="dim"))
+    console.print(Text("Sampling: " + ", ".join(f"{k} {v}" for k, v in resolved["sampling"].items())))
+    console.print()
+    for command in resolved["commands"]:
+        console.print(Text(command), soft_wrap=True)
+    for warning in resolved["warnings"]:
+        console.print(Text(warning, style="yellow"))
+    if before:
+        console.print(Text(f"\nSince you applied it on {before['date']}:", style="bold"))
+        for line in changes or ["nothing changed."]:
+            console.print(Text(f"  {line}"))
+    if written:
+        console.print(Text("\nWritten: " + ", ".join(written)))
+    if kept:
+        console.print(Text("Kept as they were (add --force to replace them): " + ", ".join(kept), style="yellow"))
+    if not args.out:
+        console.print("\n[dim]Add --out <folder> to write the files, then they are yours to edit.[/dim]")
+    return 0
+
+
+def _cmd_blueprint_import(args: argparse.Namespace) -> int:
+    console, _ = _out()
+    if args.source.startswith("https://"):
+        request = urllib.request.Request(args.source, headers={"User-Agent": "wtl-client"})
+        with urllib.request.urlopen(request, timeout=10) as response:
+            text = response.read(50_000).decode("utf-8", "replace")
+    else:
+        text = Path(args.source).read_text(encoding="utf-8")[:50_000]
+    blueprint = blueprints.clean_blueprint(json.loads(text))
+    path = blueprints.save_imported(blueprint)
+    console.print(Text(f"Imported '{blueprint['name']}' ({path}). Use it: wtl blueprint use {blueprint['name']}"))
+    return 0
+
+
+def _cmd_blueprint_share(args: argparse.Namespace) -> int:
+    console, print_json = _out()
+    blueprint = _find_blueprint(args.name)
+    url = blueprints.share_url(blueprint)
+    if args.json:
+        print_json({"blueprint": blueprint, "share_url": url})
+        return 0
+    console.print("It holds no file, path or command of yours. Nothing is sent until you submit the form:")
+    console.print(Text(url, style="dim"), soft_wrap=True)
+    return 0
+
+
+def register(sub: Any, cli_hw: Callable[[argparse.ArgumentParser], None]) -> None:
     """Add these commands to the parser built by :mod:`local_ai_fit.cli`."""
     words = sub.add_parser("words", help="How many words and pages fit, in your language, counted with your model")
     words.add_argument("--lang", help="One language (en, fr, de, es, ...); default: all of them")
@@ -113,3 +225,25 @@ def register(sub: Any) -> None:
     words.add_argument("--all", action="store_true", help="Every language with a published count")
     words.add_argument("--json", action="store_true", help="Output as JSON")
     words.set_defaults(func=_cmd_words)
+
+    blueprint = sub.add_parser("blueprint", help="Ready setups that are computed again for each PC")
+    blueprint.set_defaults(func=_cmd_blueprint_list, json=False)
+    actions = blueprint.add_subparsers(dest="action")
+    listing = actions.add_parser("list", help="Built-in, shared and imported blueprints")
+    listing.add_argument("--json", action="store_true", help="Output as JSON")
+    listing.set_defaults(func=_cmd_blueprint_list)
+    use = actions.add_parser("use", help="Compute a blueprint for this PC")
+    use.add_argument("name")
+    use.add_argument("--set", action="append", metavar="NAME=VALUE", help="Change an input (context=65536, app=ollama, ...)")
+    use.add_argument("--out", help="Folder where to write the configuration files")
+    use.add_argument("--force", action="store_true", help="Replace files that are already in --out")
+    use.add_argument("--json", action="store_true", help="Output as JSON")
+    cli_hw(use)
+    use.set_defaults(func=_cmd_blueprint_use)
+    bring = actions.add_parser("import", help="Keep a blueprint from a file or an https address")
+    bring.add_argument("source")
+    bring.set_defaults(func=_cmd_blueprint_import, json=False)
+    share = actions.add_parser("share", help="Offer a blueprint to others")
+    share.add_argument("name")
+    share.add_argument("--json", action="store_true", help="Output as JSON")
+    share.set_defaults(func=_cmd_blueprint_share)

@@ -1,0 +1,17 @@
+name: Share a blueprint
+description: A ready setup that is computed again for each PC.
+title: "[Blueprint] "
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        This form is filled in by `wtl blueprint share`. Only known fields are kept; a blueprint holds no file
+        path or command. Others vote with 👍. Close the issue to remove it.
+  - type: textarea
+    id: blueprint
+    attributes:
+      label: Blueprint
+      description: Filled in by What The LLM.
+      render: json
+    validations:
+      required: true

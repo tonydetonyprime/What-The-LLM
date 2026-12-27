@@ -2135,7 +2135,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_doc.add_argument("--json", action="store_true", help="Output as JSON")
     p_doc.set_defaults(func=_cmd_doctor)
 
-    cli_more.register(sub)
+    cli_more.register(sub, _add_hw_override_args)
 
     return parser
 
