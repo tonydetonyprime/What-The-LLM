@@ -14,9 +14,10 @@ from rich import box
 from rich.table import Table
 from rich.text import Text
 
-from . import __version__, blueprints, doctor, language, lockfile, migrate, planner
+from . import __version__, blueprints, doctor, egress, language, lockfile, migrate, planner
 from .agent_check import ServerError, find_server, measure_speed
 from .community_data import load_blueprints, load_words
+from .config import load_config
 
 
 def _out() -> tuple[Any, Any]:
@@ -388,6 +389,44 @@ def _cmd_migrate(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_egress(args: argparse.Namespace) -> int:
+    console, print_json = _out()
+    result = egress.scan()
+    ports = egress.listening()
+    since, changes = egress.diff_since(result, ports)
+    checks = egress.checklist(result, ports, load_config().auto_sync_hf)
+    if args.json:
+        print_json({**result, "ports": ports, "since": since, "changes": changes,
+                    "checklist": [{"ok": ok, "text": text} for ok, text in checks]})
+        return 0
+    console.print("Where your AI programs can send data. Keys are never read, only whether one is set.\n")
+    if result["entries"]:
+        table = Table(box=box.SIMPLE_HEAD)
+        for column in ("From", "Name", "What", "Leaves this PC"):
+            table.add_column(column, overflow="fold")
+        words = {True: ("yes", "yellow"), False: ("no", "green"), None: ("cannot tell", "dim")}
+        for e in result["entries"]:
+            what = {"key": "a key is set", "address": e["detail"], "program": f"runs {e['detail']}", "setting": "set"}[e["kind"]]
+            table.add_row(Text(e["where"]), Text(e["name"]), Text(what), Text(*words[e["leaves"]]))
+        console.print(table)
+    else:
+        console.print("No key, address or connector found in the files looked at.")
+    for port in ports or []:
+        reach = "reachable from your network" if port["from_network"] else "this PC only"
+        console.print(Text(f"Port {port['port']} open ({port['program']}): {reach}.", style="yellow" if port["from_network"] else ""))
+    console.print(Text("\nBefore working without a network:", style="bold"))
+    for ok, text in checks:
+        mark = {True: ("done ", "green"), False: ("to do", "yellow"), None: ("check", "dim")}[ok]
+        console.print(Text.assemble("  ", mark, "  ", text))
+    if since:
+        console.print(Text(f"\nSince the scan of {since}:", style="bold"))
+        for line in changes or ["nothing changed."]:
+            console.print(Text(f"  {line}"))
+    console.print(Text(f"\n{len(result['looked_at'])} settings file(s) read; --json lists them. Not covered: what each program "
+                       "sends on its own (updates, telemetry).", style="dim"))
+    return 0
+
+
 def register(sub: Any, cli_hw: Callable[[argparse.ArgumentParser], None]) -> None:
     """Add these commands to the parser built by :mod:`local_ai_fit.cli`."""
     words = sub.add_parser("words", help="How many words and pages fit, in your language, counted with your model")
@@ -455,6 +494,10 @@ def register(sub: Any, cli_hw: Callable[[argparse.ArgumentParser], None]) -> Non
         action.add_argument("--json", action="store_true", help="Output as JSON")
     for action in (write, checking):
         cli_hw(action)
+
+    outward = sub.add_parser("egress", help="Where your AI programs can send data, without reading any secret")
+    outward.add_argument("--json", action="store_true", help="Output as JSON")
+    outward.set_defaults(func=_cmd_egress)
 
     moving = sub.add_parser("migrate", help="Move an Ollama or llama.cpp setup to another program, line by line")
     moving.add_argument("source", nargs="?", help="A Modelfile, or a file holding a llama-server command")
