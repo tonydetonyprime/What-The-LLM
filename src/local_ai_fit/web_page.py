@@ -603,7 +603,18 @@ a.btn:not(.primary) { color: var(--text); }
       <input type="search" id="sQ" autocomplete="off" spellcheck="false" placeholder="Model name or Hugging Face link" aria-label="Search models">
       <button class="btn primary" type="submit">Search</button>
     </form>
-    <div id="searchOut" aria-live="polite"><p class="empty">Any GGUF model published on Hugging Face works.</p></div>
+    <div id="searchOut" aria-live="polite"></div>
+    <div id="explore">
+      <h2>Or browse everything on Hugging Face</h2>
+      <div class="center"><div class="seg chips" id="xKind" role="tablist" aria-label="Kind of model to browse">
+        <button role="tab" data-v="text">Text</button><button role="tab" data-v="vision">Image to text</button><button role="tab" data-v="image">Images</button>
+        <button role="tab" data-v="video">Video</button><button role="tab" data-v="speech">Speech to text</button><button role="tab" data-v="voice">Text to speech</button>
+        <button role="tab" data-v="search">Search</button></div></div>
+      <div class="center"><div class="seg" id="xSort" role="tablist" aria-label="Order of the list">
+        <button role="tab" data-v="trending">Trending</button><button role="tab" data-v="new">New</button><button role="tab" data-v="downloads">Most downloaded</button></div></div>
+      <p class="small center">Hugging Face's own list, in its order. We have not checked these models.</p>
+      <div id="xOut" aria-live="polite"></div>
+    </div>
   </section>
 
   <section class="panel" id="community" aria-label="Community" hidden>
@@ -821,6 +832,7 @@ function segmented(el, onChange) {
     // Transitions start after the first placement, so nothing slides in from the edge on load.
     if (!el.classList.contains('ready')) { void thumb.offsetWidth; el.classList.add('ready'); }
   };
+  el.place = place;  // For a selector that was hidden when its choice was made.
   el.pick = (value, notify) => {
     if (!el.querySelector('.thumb')) el.insertAdjacentHTML('afterbegin', '<i class="thumb"></i>');
     const buttons = [...el.querySelectorAll('button')];
@@ -907,6 +919,7 @@ function go(name) {
   if (name === 'model') loadModelPage();
   if (name === 'pc') loadPc();
   if (name === 'community') loadCommunity();
+  if (name === 'search') { $$('#explore .seg').forEach(el => el.place?.()); if (!S.explored) loadExplore(); }
   if (name === 'compare' && !S.compared) compare();
 }
 
@@ -1606,6 +1619,7 @@ function renderCommunity() {
 let searchSeq = 0;
 async function search(query) {
   const out = $('#searchOut'), mine = ++searchSeq;
+  $('#explore').hidden = true;
   out.innerHTML = '<p class="empty">Searching Hugging Face</p>';
   try {
     if (!query.includes('/')) {
@@ -1629,6 +1643,8 @@ async function search(query) {
 
 async function openRepo(ref, mine = ++searchSeq) {
   const out = $('#searchOut');
+  $('#explore').hidden = true;
+  scrollTo({ top: 0 });
   out.innerHTML = '<p class="empty">Reading the published files</p>';
   try {
     const d = await api('/api/hf', params({ repo: ref }));
@@ -1663,6 +1679,29 @@ async function openRepo(ref, mine = ++searchSeq) {
     }
   } catch (e) {
     if (mine === searchSeq) out.innerHTML = note(e.message, 'bad');
+  }
+}
+
+/* ---- Browse Hugging Face ---- */
+let exploreSeq = 0;
+const many = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1000 ? Math.round(n / 1000) + 'k' : String(n);
+
+async function loadExplore() {
+  const out = $('#xOut'), mine = ++exploreSeq, kind = $('#xKind').value(), sort = $('#xSort').value();
+  if (!kind || !sort) return;
+  S.explored = true;
+  out.innerHTML = '<p class="empty">Reading Hugging Face</p>';
+  try {
+    if (O.static) await window.wtlBrowser.ready;
+    const d = await api('/api/explore', new URLSearchParams({ kind, sort }));
+    if (mine !== exploreSeq) return;
+    out.innerHTML = d.models.length ? `<div class="list">${d.models.map(m => `<div class="row setup"><span class="grow">
+        <span class="title">${esc(m.repo)}</span><span class="sub">${many(Number(m.downloads))} downloads, ${many(Number(m.likes))} likes, created ${esc(m.created)}</span>
+        ${trustLine(m.provenance)}</span><span class="pair">${m.gguf ? `<button class="btn mini" data-try="${esc(m.repo)}">Check on my PC</button>` : ''}
+        ${outside(HF + hfPath(m.repo), 'Open')}</span></div>`).join('')}</div>`
+      : '<p class="empty">Nothing found.</p>';
+  } catch (e) {
+    if (mine === exploreSeq) out.innerHTML = note(e.message, 'bad');
   }
 }
 
@@ -2031,11 +2070,20 @@ function init() {
   segmented($('#cSort'), renderCommunity).pick('top');
   segmented($('#cKind'), renderCommunity).pick('all');
   segmented($('#cNear'), renderCommunitySetups).pick('all');
+  segmented($('#xKind'), loadExplore).pick('text');
+  segmented($('#xSort'), loadExplore).pick('trending');
+  // A typed search takes the page; emptying the field brings the list back.
+  $('#sQ').addEventListener('input', () => {
+    if ($('#sQ').value.trim()) return;
+    ++searchSeq;
+    $('#searchOut').innerHTML = '';
+    $('#explore').hidden = false;
+  });
   segmented($('#cPart'), () => {
     const works = $('#cPart').value() === 'works';
     $('#cSetupsBox').hidden = !works;
     $('#cModelsBox').hidden = works;
-    $$('#cModelsBox .seg').forEach(place);
+    $$('#cModelsBox .seg').forEach(el => el.place?.());
   }).pick('works');
   segmented($('#simMode'), mode => {
     S.sim.mode = mode;

@@ -5,7 +5,7 @@
 <br/>
 
 [![Release](https://img.shields.io/badge/Release-v1.2.0-FF7FA8?style=for-the-badge)](https://github.com/tonydetonyprime/What-The-LLM/releases)
-[![Tests](https://img.shields.io/badge/Tests-143%20passed-10B981?style=for-the-badge)](#development)
+[![Tests](https://img.shields.io/badge/Tests-145%20passed-10B981?style=for-the-badge)](#development)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-22C55E?style=for-the-badge)](https://github.com/tonydetonyprime/What-The-LLM/blob/main/LICENSE)
 
@@ -136,6 +136,16 @@ Commands that take a model accept all of these:
 
 For gated models, accept the license on the model page and set the `HF_TOKEN` environment variable.
 
+## Every model on Hugging Face
+
+The **Search** tab of the dashboard, and `wtl explore`, browse the whole Hub through its public API (no account needed): text, image to text, image, video, speech and search models, trending, new or most downloaded. Each line says who published it and under which license, and *Check on my PC* sizes every file of a GGUF repository for your hardware.
+
+```powershell
+wtl explore --kind vision --sort new
+```
+
+This is Hugging Face's own list, in its order. `wtl` has not checked those models; only the list on the first page is chosen by hand.
+
 ## Commands
 
 **Choose a model**
@@ -144,6 +154,7 @@ For gated models, accept the license on the model page and set the `HF_TOKEN` en
 | :--- | :--- |
 | `wtl` | Shows your hardware and the best models for it |
 | `wtl hf <repo or text>` | Checks every file of a Hugging Face repository, or searches by text |
+| `wtl explore` | Browses every model on Hugging Face by kind: trending, new or most downloaded |
 | `wtl research "gemma 4"` | Finds models by name and tells you whether they fit |
 | `wtl check <model>` | Gives the full memory and speed breakdown of one model |
 | `wtl compare <model>` | Compares every file with every KV cache type |
@@ -412,7 +423,7 @@ cd What-The-LLM
 uv run --with pytest pytest
 ```
 
-The 143 tests run offline. The core uses only the Python standard library plus Rich, so please keep new code free of extra dependencies.
+The 145 tests run offline. The core uses only the Python standard library plus Rich, so please keep new code free of extra dependencies.
 
 Bug reports and ideas are welcome in the [issues](https://github.com/tonydetonyprime/What-The-LLM/issues). For a wrong estimate, include the output of `wtl check <model> --json` and the speed you measured. Remove personal folder names from the paths first.
 

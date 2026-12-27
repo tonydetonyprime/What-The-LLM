@@ -52,7 +52,7 @@ from .hf_sync import (
 )
 from .models import FitResult, HardwareInfo, ModelSpec
 from .quant import validate_quant_label
-from .hf_hub import parse_repo_ref, suggest_repositories
+from .hf_hub import EXPLORE_KINDS, EXPLORE_SORTS, explore, parse_repo_ref, suggest_repositories
 from . import provenance
 from .service import (
     analyze_catalog,
@@ -1643,6 +1643,27 @@ def _cmd_news(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_explore(args: argparse.Namespace) -> int:
+    models = explore(args.kind, args.sort, args.query or "", args.limit)
+    if args.json:
+        _print_json({"kind": args.kind, "sort": args.sort, "models": models})
+        return 0
+    table = Table(title=f"Hugging Face, {args.kind} models, {args.sort}", box=box.ROUNDED)
+    table.add_column("Repository", overflow="fold")
+    table.add_column("Publisher and license", overflow="fold")
+    table.add_column("Downloads", justify="right")
+    table.add_column("Created")
+    for m in models:
+        table.add_row(Text(m["repo"]), provenance.describe(m["provenance"]), f"{m['downloads']:,}", m["created"])
+    console.print(table)
+    if not models:
+        console.print("Nothing found.")
+    console.print("This is Hugging Face's own list: we have not checked these models.")
+    if models and models[0]["gguf"]:
+        console.print("See whether one runs on this PC: wtl hf <repository>")
+    return 0
+
+
 def _cmd_verify(args: argparse.Namespace) -> int:
     """Load a model, check that it can use tools, time it, and prepare what others could reuse."""
     cfg = load_config()
@@ -2010,6 +2031,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_verify.add_argument("--open", action="store_true", help="Open the sharing form in the browser")
     p_verify.add_argument("--json", action="store_true", help="JSON output")
     p_verify.set_defaults(func=_cmd_verify)
+
+    p_explore = sub.add_parser("explore", help="Browse every model on Hugging Face by kind: trending, new or most downloaded")
+    p_explore.add_argument("query", nargs="?", help="Only repositories matching this text")
+    p_explore.add_argument("--kind", choices=list(EXPLORE_KINDS), default="text")
+    p_explore.add_argument("--sort", choices=list(EXPLORE_SORTS), default="trending")
+    p_explore.add_argument("--limit", type=int, default=20, help="How many (up to 100)")
+    p_explore.add_argument("--json", action="store_true", help="Output as JSON")
+    p_explore.set_defaults(func=_cmd_explore)
 
     p_follow = sub.add_parser("follow", help="Keep track of the models you use")
     p_follow.add_argument("model", nargs="?", help="Catalog name or Hugging Face repository; omit to list")

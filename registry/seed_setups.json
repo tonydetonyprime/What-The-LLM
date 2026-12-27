@@ -29,6 +29,36 @@
       "harness": "",
       "speculative": null,
       "author": "tonydetonyprime"
+    },
+    {
+      "schema": 1,
+      "gpu": "NVIDIA GeForce GTX 1660",
+      "gpus": 1,
+      "vram_gib": 6.0,
+      "ram_gib": 32.0,
+      "os": "Windows",
+      "engine": "lmstudio",
+      "uses_gpu": true,
+      "repo": "unsloth/Qwen3.5-9B-GGUF",
+      "file": "Qwen3.5-9B-Q8_0.gguf",
+      "settings": {
+        "context": 32768,
+        "gpu_layers": 11,
+        "total_layers": 32
+      },
+      "passed": 4,
+      "total": 4,
+      "tps": 2.6,
+      "tps_includes_prompt": false,
+      "wtl": "1.2.0",
+      "runtime": "LM Studio llama.cpp 2.90.0",
+      "date": "2026-12-27",
+      "prefill_tps": 88.4,
+      "vram_used_gib": 3.79,
+      "tool_mode": "native",
+      "harness": "",
+      "speculative": null,
+      "author": "tonydetonyprime"
     }
   ]
 }

@@ -17,6 +17,8 @@ _MAKERS = frozenset({
     "huggingfacetb", "ibm-granite", "internlm", "liquidai", "meta-llama", "microsoft", "minimaxai",
     "mistralai", "moonshotai", "nvidia", "openai", "openbmb", "qwen", "stepfun-ai", "tencent", "thudm",
     "tiiuae", "xiaomimimo", "zai-org",
+    # Makers of image, video, speech and search models.
+    "baai", "black-forest-labs", "hexgrad", "intfloat", "lightricks", "nomic-ai", "stabilityai", "wan-ai",
 })
 # Well-known publishers of GGUF conversions of other people's models.
 _CONVERTERS = frozenset({

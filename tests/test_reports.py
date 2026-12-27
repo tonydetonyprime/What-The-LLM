@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 
+from local_ai_fit import hf_hub
 from local_ai_fit.community_data import load_reports
 from local_ai_fit.reports import advice, agent_matrix, hardware_class, model_key, news, regressions, summarize, tier
 from local_ai_fit.setups import clean_setup
@@ -142,3 +143,27 @@ def test_the_weekly_page_only_shows_the_week_and_escapes_what_people_typed(monke
     page = digest.render(today=TODAY)
     assert "Model-4B-Q4_K_M.gguf" in page and "Old-Q4_K_M.gguf" not in page
     assert "&lt;script&gt;" in page and "<script>" not in page and "<img" not in page
+
+
+def test_browsing_hugging_face_keeps_its_order_and_says_whose_each_model_is(monkeypatch: pytest.MonkeyPatch) -> None:
+    asked: list[str] = []
+
+    def fake(url: str, timeout: float = 10.0) -> Any:
+        asked.append(url)
+        return [
+            {"id": "bartowski/Some-GGUF", "cardData": {"license": "other", "license_name": "OpenMDW-1.1"}, "downloads": 5,
+             "createdAt": "2026-12-22T16:14:25.000Z"},
+            {"id": "not a repository"},
+            {"id": "someone/Other-GGUF", "gated": "auto", "cardData": {"license": ["mit"]}},
+        ]
+
+    monkeypatch.setattr(hf_hub, "fetch_json", fake)
+    first, second = hf_hub.explore("text", "new", "gemma", limit=500)
+    assert "filter=gguf" in asked[0] and "sort=createdAt" in asked[0] and "search=gemma" in asked[0] and "limit=100" in asked[0]
+    assert (first["repo"], first["created"], first["provenance"]["publisher"]) == ("bartowski/Some-GGUF", "2026-12-22", "converter")
+    assert first["provenance"]["license"] == "openmdw-1.1" and first["provenance"]["commercial"] == "conditions"
+    assert second["provenance"]["gated"] is True and second["provenance"]["publisher"] == "unknown"
+    hf_hub.explore("video")
+    assert "filter=gguf" not in asked[1] and "pipeline_tag=text-to-video" in asked[1]
+    with pytest.raises(ValueError):
+        hf_hub.explore("everything")

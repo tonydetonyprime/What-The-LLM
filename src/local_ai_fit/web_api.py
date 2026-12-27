@@ -14,7 +14,7 @@ from .community_data import add_report_advice
 from .catalog import get_all_models
 from .config import UserConfig, load_config
 from .harness import recommend_harnesses
-from .hf_hub import HubError, parse_repo_ref, suggest_repositories
+from .hf_hub import HubError, explore, parse_repo_ref, suggest_repositories
 from .hf_sync import get_hf_cache_status, search_huggingface_models, sync_from_registry, sync_huggingface_models
 from .media import analyze_media_models
 from .models import HardwareInfo, KvCacheType
@@ -261,6 +261,9 @@ def _route(path: str, qs: Query, cfg: UserConfig, base_hw: HardwareInfo) -> Any:
             "recommended": best.quant.name if best else None,
             "files": [f.to_dict() for f in fits],
         }
+    if path == "/api/explore":
+        kind, sort = _qstr(qs, "kind", "text") or "text", _qstr(qs, "sort", "trending") or "trending"
+        return {"kind": kind, "sort": sort, "models": explore(kind, sort, _qstr(qs, "q", "") or "", _qint(qs, "limit", 24) or 24)}
     if path == "/api/hf":
         text = _web_reference(_qstr(qs, "repo", "") or "")
         online = not _qbool(qs, "offline", False)

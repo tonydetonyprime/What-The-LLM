@@ -28,6 +28,7 @@ from . import __version__
 from .config import get_config_dir
 from .gguf_reader import has_per_layer_experts, read_gguf_stream, spec_from_metadata, template_capabilities
 from .models import ModelSpec
+from .provenance import badge
 from .quant import base_quant_name, parse_quant_label
 
 HUB = "https://huggingface.co"
@@ -606,6 +607,60 @@ def enrich_models(models: list[ModelSpec], ttl_hours: float = 24.0, workers: int
         return []
     with ThreadPoolExecutor(max_workers=workers) as pool:
         return list(pool.map(lambda m: enrich_catalog_model(m, ttl_hours=ttl_hours, timeout=10.0), models))
+
+
+# What can be browsed: Hugging Face's own task name, and whether only GGUF repositories are wanted
+# (the ones llama.cpp, LM Studio and Ollama can run).
+EXPLORE_KINDS = {
+    "text": ("text-generation", True),
+    "vision": ("image-text-to-text", True),
+    "image": ("text-to-image", False),
+    "video": ("text-to-video", False),
+    "speech": ("automatic-speech-recognition", False),
+    "voice": ("text-to-speech", False),
+    "search": ("feature-extraction", False),
+}
+EXPLORE_SORTS = {"trending": "trendingScore", "new": "createdAt", "downloads": "downloads"}
+
+
+def explore(kind: str = "text", sort: str = "trending", query: str = "", limit: int = 24, timeout: float = 8.0) -> list[dict[str, Any]]:
+    """Every public model of one kind on Hugging Face, in Hugging Face's order.
+
+    Nothing here is chosen or checked by us: each entry only carries what the Hub declares.
+    """
+    if kind not in EXPLORE_KINDS or sort not in EXPLORE_SORTS:
+        raise ValueError(f"Kind is one of {', '.join(EXPLORE_KINDS)} and order one of {', '.join(EXPLORE_SORTS)}.")
+    task, gguf = EXPLORE_KINDS[kind]
+    params = [("pipeline_tag", task), ("sort", EXPLORE_SORTS[sort]), ("direction", "-1"), ("limit", str(max(1, min(limit, 100))))]
+    if gguf:
+        params.append(("filter", "gguf"))
+    if query.strip():
+        params.append(("search", query.strip()[:100]))
+    params += [("expand[]", name) for name in ("cardData", "gated", "downloads", "likes", "createdAt")]
+    try:
+        items = fetch_json(f"{HUB}/api/models?{urllib.parse.urlencode(params)}", timeout=timeout)
+    except urllib.error.HTTPError as exc:
+        raise _hub_error("The model list", exc) from exc
+    except (OSError, ValueError) as exc:
+        raise HubError(f"Hugging Face is unreachable ({exc}).") from exc
+
+    found = []
+    for item in items if isinstance(items, list) else []:
+        repo = item.get("id") if isinstance(item, dict) else None
+        if not isinstance(repo, str) or not _REPO_RE.match(repo):
+            continue
+        card = item.get("cardData") if isinstance(item.get("cardData"), dict) else {}
+        licence = card.get("license_name") if card.get("license") == "other" else card.get("license")
+        licence = licence[0] if isinstance(licence, list) and licence else licence
+        found.append({
+            "repo": repo,
+            "gguf": gguf,
+            "downloads": int(item.get("downloads") or 0),
+            "likes": int(item.get("likes") or 0),
+            "created": str(item.get("createdAt") or "")[:10],
+            "provenance": badge(repo, licence.lower()[:60] if isinstance(licence, str) else None, bool(item.get("gated"))),
+        })
+    return found
 
 
 def suggest_repositories(query: str, limit: int = 5, timeout: float = 6.0) -> list[str]:
