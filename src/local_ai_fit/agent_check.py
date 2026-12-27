@@ -14,8 +14,11 @@ import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable
+from contextlib import nullcontext
 from dataclasses import asdict, dataclass, field
 from typing import Any
+
+from .power import PowerSampler
 
 DEFAULT_SERVERS = ("http://127.0.0.1:8080", "http://127.0.0.1:1234", "http://127.0.0.1:11434")
 _MAX_STEPS = 6
@@ -66,6 +69,7 @@ class Report:
     tokens_per_second: float | None = None
     speed_includes_prompt: bool = False
     prompt_tokens_per_second: float | None = None
+    watts: float | None = None  # Average draw of the graphics card while the speed was timed.
 
     @property
     def passed(self) -> int:
@@ -335,6 +339,7 @@ def run_checks(
     timeout: float = 180.0,
     seed: int | None = None,
     on_check: Callable[[Check], None] | None = None,
+    sampler: PowerSampler | None = None,
 ) -> Report:
     """Run every task on the server; ``on_check`` is told about each one as it finishes."""
     report = Report(server=server.url, model=server.model, context=server.context)
@@ -344,7 +349,9 @@ def run_checks(
         report.checks.append(check)
         if on_check:
             on_check(check)
-    measured, report.prompt_tokens_per_second = measure_speed(server, timeout)
+    with sampler or nullcontext():
+        measured, report.prompt_tokens_per_second = measure_speed(server, timeout)
+    report.watts = sampler.watts if sampler else None
     if measured:
         report.tokens_per_second = measured
     elif usage["seconds"]:

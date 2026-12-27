@@ -13,7 +13,7 @@ from rich import box
 from rich.table import Table
 from rich.text import Text
 
-from . import blueprints, language
+from . import blueprints, doctor, language, planner
 from .agent_check import ServerError, find_server, measure_speed
 from .community_data import load_blueprints, load_words
 
@@ -211,6 +211,63 @@ def _cmd_blueprint_share(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_plan(args: argparse.Namespace) -> int:
+    console, print_json = _out()
+    from .cli import _resolve_hw
+
+    hw = _resolve_hw(args)
+    roles = [r for r in ("chat", "code", "search") if r in args.roles] or ["chat", "code", "search"]
+    result = planner.plan(hw, roles, {"chat": args.chat_context, "code": args.code_context}, args.lang)
+    picks = result[result["recommended"]]
+    read_mbs = drive = None
+    if args.measure_disk:
+        with console.status("Timing the drive that holds your models"):
+            drives, _ = doctor.measured_drives(doctor.model_files())
+        best = max((d for d in drives if d.get("read_mbs")), key=lambda d: len(d["models"]), default=None)
+        if best:
+            read_mbs, drive = best["read_mbs"], best["drive"]
+    lines, warnings = planner.commands(hw, picks, args.app)
+    if args.json:
+        print_json({
+            "recommended": result["recommended"], "graphics_budget_gib": result["budget_gib"],
+            "together": None if result["together"] is None else [p.to_dict() for p in result["together"]],
+            "swap": [p.to_dict() for p in result["swap"]], "commands": lines,
+            "warnings": warnings, "drive": drive, "read_mbs": read_mbs,
+        })
+        return 0
+
+    def show(title: str, layout: list[planner.Pick]) -> None:
+        table = Table(title=title, box=box.SIMPLE_HEAD, title_justify="left")
+        for column in ("For", "Model", "On the card", "In RAM", "Before it runs"):
+            table.add_column(column, overflow="fold")
+        for p in layout:
+            table.add_row(p.role, f"{p.name} {p.quant}, {p.context:,} context", f"{p.gpu_gib:.1f} GiB",
+                          f"{p.ram_gib:.1f} GiB", "; ".join(p.steps()))
+        console.print(table)
+
+    budget = result["budget_gib"]
+    if result["together"]:
+        used = sum(p.gpu_gib for p in result["together"])
+        show(f"Loaded together: {used:.1f} of {budget:.1f} GiB of graphics memory", result["together"])
+    else:
+        console.print(f"They do not fit together in {budget:.1f} GiB of graphics memory.")
+    show("Taking turns, each the best this PC can run", result["swap"])
+    if read_mbs:
+        for p in result["swap"]:
+            if p.file_gib:
+                console.print(Text(f"Changing to the {p.role} model reads {p.file_gib:.1f} GiB: "
+                                   f"{doctor.duration(p.file_gib, read_mbs)} on {drive} ({read_mbs:,} MB/s, measured now)."))
+    else:
+        console.print("[dim]Each change of model reads its file again. Add --measure-disk to see how long that takes here.[/dim]")
+    console.print(Text(f"\nProposed: {'all together' if result['recommended'] == 'together' else 'taking turns'}. Commands:", style="bold"))
+    for line in lines:
+        console.print(Text(line), soft_wrap=True)
+    for warning in warnings:
+        console.print(Text(warning, style="yellow"))
+    console.print("[dim]Memory and speed are estimates.[/dim]")
+    return 0
+
+
 def register(sub: Any, cli_hw: Callable[[argparse.ArgumentParser], None]) -> None:
     """Add these commands to the parser built by :mod:`local_ai_fit.cli`."""
     words = sub.add_parser("words", help="How many words and pages fit, in your language, counted with your model")
@@ -247,3 +304,14 @@ def register(sub: Any, cli_hw: Callable[[argparse.ArgumentParser], None]) -> Non
     share.add_argument("name")
     share.add_argument("--json", action="store_true", help="Output as JSON")
     share.set_defaults(func=_cmd_blueprint_share)
+
+    plan = sub.add_parser("plan", help="Chat, code and document search on one PC: together or in turns")
+    plan.add_argument("roles", nargs="*", choices=["chat", "code", "search", []], help="Default: all three")
+    plan.add_argument("--chat-context", type=int, default=8192, help="Context of the chat model (default: 8192)")
+    plan.add_argument("--code-context", type=int, default=32768, help="Context of the code model (default: 32768)")
+    plan.add_argument("--lang", default="en", help="Language of your documents (default: en)")
+    plan.add_argument("--app", choices=["llama.cpp", "ollama"], default="llama.cpp", help="Program to write commands for")
+    plan.add_argument("--measure-disk", action="store_true", help="Time your drive to say how long each change takes")
+    plan.add_argument("--json", action="store_true", help="Output as JSON")
+    cli_hw(plan)
+    plan.set_defaults(func=_cmd_plan)

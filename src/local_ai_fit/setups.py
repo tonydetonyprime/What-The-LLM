@@ -117,6 +117,7 @@ def clean_setup(raw: Any) -> dict[str, Any]:
         "date": raw["date"] if isinstance(raw.get("date"), str) and _DATE.fullmatch(raw["date"]) else "",
         "prefill_tps": _number(raw.get("prefill_tps"), float, 0, 1_000_000),
         "vram_used_gib": _number(raw.get("vram_used_gib"), float, 0, 2048),
+        "gpu_watts": _number(raw.get("gpu_watts"), float, 5, 3000),
         "tool_mode": raw["tool_mode"] if raw.get("tool_mode") in _TOOL_MODES else "",
         "harness": raw["harness"] if isinstance(raw.get("harness"), str) and raw["harness"] in HARNESS_NEEDS else "",
         "speculative": raw["speculative"] if isinstance(raw.get("speculative"), bool) else None,

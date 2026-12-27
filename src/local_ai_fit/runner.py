@@ -480,12 +480,12 @@ class Runner:
                 server = find_server(f"http://127.0.0.1:{port}", _IDENTIFIER)
             else:
                 server = find_server(state["url"])
-            report = run_checks(server, on_check=done)
+            report = run_checks(server, on_check=done, sampler=PowerSampler() if self._card_memory_used() is not None else None)
             used, before = self._card_memory_used(), self._vram_before
             result = {
                 "running": False, "checks": checks, "passed": report.passed, "total": len(report.checks),
                 "tps": report.tokens_per_second, "tps_includes_prompt": report.speed_includes_prompt,
-                "prefill_tps": report.prompt_tokens_per_second, "harness": harness,
+                "prefill_tps": report.prompt_tokens_per_second, "harness": harness, "gpu_watts": report.watts,
                 # What the model added, measured on the card while it was loaded.
                 "vram_used_gib": round(used - before, 2) if used is not None and before is not None and used > before else None,
                 "tool_mode": "broken" if report.verdict == "no_tools" else self._tool_mode(state["engine"]),
@@ -563,7 +563,7 @@ class Runner:
                 "os": hw.os_name, "engine": state["engine"], "uses_gpu": uses_gpu, "repo": model.repo, "file": model.file,
                 "settings": applied, "passed": result["passed"], "total": result["total"],
                 "tps": result["tps"], "tps_includes_prompt": result["tps_includes_prompt"], "wtl": __version__,
-                **{k: result.get(k) for k in ("prefill_tps", "vram_used_gib", "tool_mode", "harness", "runtime")},
+                **{k: result.get(k) for k in ("prefill_tps", "vram_used_gib", "tool_mode", "harness", "runtime", "gpu_watts")},
                 "date": date.today().isoformat(),
                 # llama.cpp only guesses ahead when asked to; what LM Studio did cannot be read.
                 "speculative": False if state["engine"] == "llama.cpp" else None,

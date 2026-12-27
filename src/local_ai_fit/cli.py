@@ -1573,7 +1573,10 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
         console.print(f"\nMemory copy measured on {measurement['date']}: [bold]{measurement['memory_gbs']:g} GB/s[/bold]")
         timed = measurement["model"]
         if timed:
-            console.print(Text(f"{timed['name']}: {timed.get('tps') or '?'} tokens a second writing, {timed.get('prefill_tps') or '?'} reading."))
+            line = f"{timed['name']}: {timed.get('tps') or '?'} tokens a second writing, {timed.get('prefill_tps') or '?'} reading."
+            if timed.get("tps") and timed.get("gpu_watts"):
+                line += f" Graphics card: {timed['gpu_watts']:g} W, {timed['tps'] / timed['gpu_watts']:.3f} tokens a second per watt."
+            console.print(Text(line))
         for line in changes:
             console.print(Text(f"Since {before['date']}. {line}"))
         if not before:
@@ -1613,7 +1616,8 @@ def _time_model(hw: HardwareInfo, wanted: str, engine: str, quiet: bool) -> dict
     test = state.get("test") or {}
     if test.get("error"):
         raise RuntimeError(test["error"])
-    return {"name": model.name, "engine": state.get("engine") or engine, "tps": test.get("tps"), "prefill_tps": test.get("prefill_tps")}
+    return {"name": model.name, "engine": state.get("engine") or engine, "tps": test.get("tps"), "prefill_tps": test.get("prefill_tps"),
+            "gpu_watts": test.get("gpu_watts")}
 
 
 def _cmd_test(args: argparse.Namespace) -> int:
@@ -1804,6 +1808,8 @@ def _cmd_verify(args: argparse.Namespace) -> int:
     if test["tps"]:
         speed = f"{test['tps']} tokens a second" + (", prompt reading included" if test["tps_includes_prompt"] else " while writing")
     console.print(Text.assemble((f"\n{test['passed']} of {test['total']} checks passed", "bold"), f", {speed}."))
+    if test["tps"] and test.get("gpu_watts"):
+        console.print(f"The graphics card drew {test['gpu_watts']:g} W on average: {test['tps'] / test['gpu_watts']:.3f} tokens a second per watt.")
     if share.get("url"):
         table = Table(title="To help people with the same card, this is everything that would be public", box=box.SIMPLE, show_header=False)
         table.add_column(style="dim")
