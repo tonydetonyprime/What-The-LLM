@@ -106,23 +106,27 @@ def _guess_use_cases(repo_id: str, pipeline_tag: str | None) -> list[str]:
     return uc
 
 
-def _estimate_quality_rank(params_b: float, active_b: float, release_date: str | None, downloads: int) -> float:
-    """Estimate rough modern capability tier (0..100) from scale + recency + adoption."""
+def _estimate_quality_rank(params_b: float, active_b: float, release_date: str | None, downloads: int | None) -> float:
+    """Guess a capability score (0..100) for a model that has no benchmark result.
+
+    The guess comes from size, recency and adoption only, so it stays below the
+    measured models of the same size: an untested upload must not be recommended
+    over one that was evaluated. Wide adoption raises the ceiling a little.
+    """
     import math
 
     # Effective intelligence scales with both active and total params (MoE bonus).
     eff = (active_b ** 0.45) * (params_b ** 0.55)
-    base = 42.0 + 14.5 * math.log2(max(1.0, eff + 0.5))
-    # Modest bonus for 2026 releases and strong adoption
+    base = 44.0 + 9.0 * math.log2(max(1.0, eff) + 1.0)
     if release_date and release_date >= "2026-06":
-        base += 5.5
+        base += 4.0
     elif release_date and release_date >= "2026-01":
-        base += 3.5
+        base += 3.0
     elif release_date and release_date >= "2025-06":
-        base += 1.5
-    if downloads >= 1_000_000:
-        base += 2.0
-    return round(min(99.0, max(40.0, base)), 1)
+        base += 1.0
+    adoption = downloads or 0
+    ceiling = 90.0 if adoption >= 1_000_000 else 87.0 if adoption >= 100_000 else 84.0
+    return round(min(ceiling, max(40.0, base)), 1)
 
 
 def _guess_base_repo(gguf_repo: str) -> str | None:
@@ -420,7 +424,13 @@ def load_hf_cache(section: str = "models") -> list[ModelSpec]:
         for entry in items:
             if isinstance(entry, dict) and "id" in entry:
                 filtered = {k: v for k, v in entry.items() if k in valid_fields}
-                out.append(ModelSpec(**filtered))
+                spec = ModelSpec(**filtered)
+                if spec.score_source == "estimated" and section == "models":
+                    # Recomputed here so lists cached or published earlier follow the current rule.
+                    spec.quality_rank = _estimate_quality_rank(
+                        spec.params_b, spec.eff_active_params_b, spec.release_date, spec.downloads
+                    )
+                out.append(spec)
         return out
     except (OSError, json.JSONDecodeError, TypeError):
         return []

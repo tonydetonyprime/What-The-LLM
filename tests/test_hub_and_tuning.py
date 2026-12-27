@@ -513,3 +513,28 @@ def test_web_page_tune_and_hf_endpoints() -> None:
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_untested_model_is_never_ranked_above_measured_ones() -> None:
+    from local_ai_fit.hf_sync import _estimate_quality_rank, load_hf_cache
+
+    # A 20B upload nobody measured stays below the 20B-27B models that were (92 to 96.5),
+    # however recent or popular it is.
+    assert _estimate_quality_rank(20.4, 20.4, "2026-12", 10_000) <= 84.0
+    assert _estimate_quality_rank(20.4, 20.4, "2026-12", 5_000_000) <= 90.0
+    assert _estimate_quality_rank(2.0, 2.0, "2026-12", 10_000) < 70.0
+
+    # Lists written with the older, higher guesses are corrected when they are read.
+    stale = _spec_dict(id="hf-unknown-20b", quality_rank=99.0, score_source="estimated", params_b=20.4)
+    measured = _spec_dict(id="hf-measured-20b", quality_rank=92.0, score_source="benchmark", params_b=20.4)
+    path = get_hf_cache_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"models": [stale, measured]}), encoding="utf-8")
+    ranks = {m.id: m.quality_rank for m in load_hf_cache()}
+    assert ranks["hf-unknown-20b"] <= 84.0
+    assert ranks["hf-measured-20b"] == 92.0
+
+
+def _spec_dict(**over: Any) -> dict[str, Any]:
+    spec = replace(get_all_models()[0], **over)
+    return spec.to_dict()
