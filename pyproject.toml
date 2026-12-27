@@ -50,6 +50,9 @@ laf = "local_ai_fit.cli:main"
 [tool.hatch.build.targets.wheel]
 packages = ["src/local_ai_fit"]
 
+[tool.hatch.build.targets.wheel.force-include]
+"assets/sakura-logo.svg" = "local_ai_fit/sakura-logo.svg"
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]

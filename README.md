@@ -5,7 +5,7 @@
 <br/>
 
 [![Release](https://img.shields.io/badge/Release-v1.2.0-FF7FA8?style=for-the-badge)](https://github.com/tonydetonyprime/localaifit/releases)
-[![Tests](https://img.shields.io/badge/Tests-67%20passed-10B981?style=for-the-badge)](#development)
+[![Tests](https://img.shields.io/badge/Tests-68%20passed-10B981?style=for-the-badge)](#development)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-22C55E?style=for-the-badge)](LICENSE)
 
@@ -190,10 +190,10 @@ wtl web
 ```
 
 <div align="center">
-  <img src="assets/dashboard.png" alt="The What The LLM dashboard with hardware, recommended models and a VRAM breakdown" width="100%"/>
+  <img src="assets/dashboard.png" alt="The What The LLM dashboard: a tab bar, the speed, video memory and context of the best model, and the list of models that fit" width="80%"/>
 </div>
 
-The dashboard runs locally at `http://127.0.0.1:8765`. It shows your hardware, recommended models, a quantization heatmap and side-by-side comparisons, and can simulate other PCs. `wtl tune` and `wtl hf` are only available in the terminal for now.
+The dashboard runs locally at `http://127.0.0.1:8765` and has five tabs: **Models** (what fits your PC), **Tune** (the settings of `wtl tune` for your app and agent), **Search** (any Hugging Face repository, like `wtl hf`), **Compare**, and **My PC** (your hardware, or another PC you want to simulate).
 
 ## Privacy and network
 
@@ -292,7 +292,7 @@ cd localaifit
 uv run --with pytest pytest
 ```
 
-The 67 tests run offline. The core uses only the Python standard library plus Rich, so please keep new code free of extra dependencies.
+The 68 tests run offline. The core uses only the Python standard library plus Rich, so please keep new code free of extra dependencies.
 
 Bug reports and ideas are welcome in the [issues](https://github.com/tonydetonyprime/localaifit/issues). For a wrong estimate, include the output of `wtl check <model> --json` and the speed you measured. Remove personal folder names from the paths first.
 

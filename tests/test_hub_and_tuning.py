@@ -470,3 +470,46 @@ def test_tune_writes_files_and_keeps_a_backup(run_cli: Any, tmp_path: Path) -> N
     run_cli(*argv)
     assert (out_dir / "opencode.json.bak").read_text(encoding="utf-8") == '{"mine": true}'
     assert "provider" in json.loads(config.read_text(encoding="utf-8"))
+
+
+def test_web_page_tune_and_hf_endpoints() -> None:
+    import json
+    import threading
+    import urllib.error
+    import urllib.request
+
+    from local_ai_fit.web import create_server
+
+    server = create_server(host="127.0.0.1", port=0)
+    base = f"http://127.0.0.1:{server.server_address[1]}"
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    def get(path: str) -> tuple[int, str]:
+        try:
+            with urllib.request.urlopen(base + path, timeout=15) as response:
+                return response.status, response.read().decode("utf-8")
+        except urllib.error.HTTPError as exc:
+            return exc.code, exc.read().decode("utf-8")
+
+    try:
+        page = get("/")[1]
+        assert 'role="tablist"' in page and "claude-code" in page
+        assert not any(mark in page for mark in ("__LOGO__", "__FAVICON__", "__OPTIONS__"))
+
+        status, body = get("/api/tune?model=qwen3.5-4b&app=ollama&harness=claude-code&offline=1&gpu_vram=12&ram=32")
+        profile = json.loads(body)
+        assert status == 200
+        assert (profile["app"], profile["harness"]) == ("ollama", "claude-code")
+        assert profile["commands"] and profile["harness_setup"]["run"] and "OLLAMA_" in profile["env_script"]
+
+        # The browser must not be able to make the server read files of this computer.
+        for reference in ("../secret.gguf", "C:/models/x.gguf", "%5C%5Chost%5Cshare%5Cx.gguf", "model.gguf"):
+            status, body = get(f"/api/tune?model={reference}&offline=1")
+            assert status == 400 and "Local files" in json.loads(body)["error"]
+
+        status, body = get("/api/tune?model=no-such-model&offline=1")
+        assert status == 400 and "no-such-model" in json.loads(body)["error"]
+        assert json.loads(get("/api/hf?repo=gemma&offline=1")[1]) == {"repositories": []}
+    finally:
+        server.shutdown()
+        server.server_close()
