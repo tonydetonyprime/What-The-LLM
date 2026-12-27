@@ -1,5 +1,5 @@
 {
-  "updated_at_iso": "2026-12-27T13:18:29Z",
+  "updated_at_iso": "2026-12-27T13:59:44Z",
   "models": [
     {
       "asked": "sensenova/SenseNova-Decision-4B-GGUF-Q4",
@@ -14,6 +14,13 @@
       "size": "smallest",
       "license": "apache-2.0",
       "gated": false,
+      "provenance": {
+        "publisher": "unknown",
+        "owner": "sensenova",
+        "license": "apache-2.0",
+        "commercial": "yes",
+        "gated": false
+      },
       "good_at": "Vision",
       "why": "Independent local test by Her.st Bot (Dec 24) on 600 public SST-2, AG News and Yelp questions: 95.5% yes/no and 86.0% topic accuracy for this Q4 build.",
       "hardware": "",
@@ -37,6 +44,13 @@
       "size": "smallest",
       "license": "apache-2.0",
       "gated": false,
+      "provenance": {
+        "publisher": "unknown",
+        "owner": "llm-jp",
+        "license": "apache-2.0",
+        "commercial": "yes",
+        "gated": false
+      },
       "good_at": "Reasoning",
       "why": "Three independent local runs reported Dec 26-27 (NeoTeo roundup) passed their Japanese summarization, coding and math checks; strong Japanese/English reasoning in a small GGUF.",
       "hardware": "",
@@ -60,6 +74,13 @@
       "size": "smallest",
       "license": "apache-2.0",
       "gated": false,
+      "provenance": {
+        "publisher": "unknown",
+        "owner": "third-intelligence",
+        "license": "apache-2.0",
+        "commercial": "yes",
+        "gated": false
+      },
       "good_at": "Reasoning",
       "why": "Community GGUF test by Gaym measured 214/256 on English Global-MMLU and 56/64 on MGSM with thinking on; from-scratch Japanese/English MoE, research preview.",
       "hardware": "",
@@ -83,6 +104,13 @@
       "size": "smallest",
       "license": "apache-2.0",
       "gated": false,
+      "provenance": {
+        "publisher": "unknown",
+        "owner": "Nanbeige",
+        "license": "apache-2.0",
+        "commercial": "yes",
+        "gated": false
+      },
       "good_at": "Reasoning",
       "why": "Artificial Analysis scores it 15 on its Intelligence Index, the highest open-weights result under 20B total parameters; official GGUFs include a 2.60 GiB Q4_K_M.",
       "hardware": "",
@@ -106,6 +134,13 @@
       "size": "smallest",
       "license": "apache-2.0",
       "gated": false,
+      "provenance": {
+        "publisher": "official",
+        "owner": "openbmb",
+        "license": "apache-2.0",
+        "commercial": "yes",
+        "gated": false
+      },
       "good_at": "Reasoning",
       "why": "Artificial Analysis scores MiniCPM5-15B-A2.5B 11 on its Intelligence Index; official GGUFs for this 15B-total/2.5B-active MoE target on-device agents.",
       "hardware": "",
@@ -129,6 +164,13 @@
       "size": "smallest",
       "license": "apache-2.0",
       "gated": false,
+      "provenance": {
+        "publisher": "unknown",
+        "owner": "handy-computer",
+        "license": "apache-2.0",
+        "commercial": "yes",
+        "gated": false
+      },
       "good_at": "Small and fast",
       "why": "HF Open ASR Leaderboard places Cohere Transcribe 2 first among open models at 4.39% WER on seven public English sets; 14 languages with word timestamps.",
       "hardware": "",
@@ -152,6 +194,13 @@
       "size": "smallest",
       "license": "apache-2.0",
       "gated": false,
+      "provenance": {
+        "publisher": "unknown",
+        "owner": "PaddlePaddle",
+        "license": "apache-2.0",
+        "commercial": "yes",
+        "gated": false
+      },
       "good_at": "Vision",
       "why": "AMD-AIM independently reproduced 97.39 on OmniDocBench v1.6 and 90.55 on MDPBench for PaddleOCR-VL-1.8 document parsing.",
       "hardware": "",
@@ -175,6 +224,13 @@
       "size": "smallest",
       "license": "",
       "gated": false,
+      "provenance": {
+        "publisher": "unknown",
+        "owner": "Zyphra",
+        "license": "not stated",
+        "commercial": "unknown",
+        "gated": false
+      },
       "good_at": "Coding",
       "why": "Independent MakoBench 4.5 testing scored ZAYA1.5-8B-Diffusion 8.9 overall, rank 87/154; official GGUFs include a 5.61 GB Q4_K_M.",
       "hardware": "",
