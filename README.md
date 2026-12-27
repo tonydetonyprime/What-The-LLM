@@ -5,7 +5,7 @@
 <br/>
 
 [![Release](https://img.shields.io/badge/Release-v1.2.0-FF7FA8?style=for-the-badge)](https://github.com/tonydetonyprime/What-The-LLM/releases)
-[![Tests](https://img.shields.io/badge/Tests-284%20passed-10B981?style=for-the-badge)](#development)
+[![Tests](https://img.shields.io/badge/Tests-285%20passed-10B981?style=for-the-badge)](#development)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-22C55E?style=for-the-badge)](https://github.com/tonydetonyprime/What-The-LLM/blob/main/LICENSE)
 
@@ -541,7 +541,7 @@ cd What-The-LLM
 uv run --with pytest pytest
 ```
 
-The 284 tests run offline. The core uses only the Python standard library plus Rich, so please keep new code free of extra dependencies.
+The 285 tests run offline. The core uses only the Python standard library plus Rich, so please keep new code free of extra dependencies.
 
 Bug reports and ideas are welcome in the [issues](https://github.com/tonydetonyprime/What-The-LLM/issues). For a wrong estimate, include the output of `wtl check <model> --json` and the speed you measured. Remove personal folder names from the paths first.
 

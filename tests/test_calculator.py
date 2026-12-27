@@ -238,6 +238,15 @@ def test_proposals_and_compare_matrix() -> None:
     props = build_proposals(hw=hw, results=results, use_total_vram=True)
     assert len(props) >= 2
     assert props[0]["key"] == "overall"
+    coding = next((p for p in props if p["key"] == "coding"), None)
+    assert coding is None or "coding" in coding["fit"]["model"]["use_cases"]
+
+    small = _make_hw(vram_total=6.0, vram_free=5.2, bw_gbps=190.0, ram_total=32.0, ram_avail=24.0, has_tc=True)
+    _, found = analyze_catalog(hw=small)
+    by_key = {p["key"]: p["fit"] for p in build_proposals(hw=small, results=found)}
+    smarter = by_key["quality"]  # A small card gets a second choice: stronger, slower, still readable.
+    assert smarter["model"]["quality_rank"] > by_key["overall"]["model"]["quality_rank"]
+    assert smarter["speed"]["decode_tps"] >= 8
 
     matrix = compare_matrix("qwen3-4b", hw=hw, ctx_size=8192, use_total_vram=True)
     assert len(matrix["cells"]) == len(matrix["quants"]) * len(matrix["kv_types"])

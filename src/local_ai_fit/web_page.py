@@ -112,7 +112,7 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
 .top .theme { position: absolute; top: 12px; left: 16px; z-index: 1; width: 40px; height: 40px; border-radius: 50%; transition: transform .25s var(--ease); }
 .top .theme:hover { transform: scale(1.12); }
 .top .theme:active { transform: scale(.92); }
-.theme svg { display: block; width: 100%; height: 100%; transition: rotate .7s var(--ease); fill: #ffe4ec; stroke: #ff7fa8; }
+.theme svg { display: block; width: 100%; height: 100%; transition: rotate 1.4s var(--ease); fill: #ffe4ec; stroke: #ff7fa8; }
 .theme svg circle { stroke: none; fill: #d9447a; }
 :root[data-theme="light"] .theme svg { fill: #ff9dbd; stroke: #b4235a; }
 :root[data-theme="light"] .theme svg circle { fill: #8c1d46; }
@@ -137,6 +137,10 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
   to { translate: calc(var(--dx) * .4) calc(100vh + 60px); rotate: calc(var(--r) + 420deg); opacity: 0; }
 }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .9s; animation-timing-function: ease-in-out; }
+/* The switch is left out of the cross-fade: it stays live, so the blossom is seen turning. */
+.top .theme { view-transition-name: theme-switch; }
+::view-transition-old(theme-switch) { display: none; }
+::view-transition-new(theme-switch) { animation: none; }
 @keyframes fall {
   from { translate: 0 calc(-28px - var(--y)); rotate: var(--r); }
   50% { translate: 22px calc(72px - var(--y)); }
@@ -304,6 +308,17 @@ button.row.on { background: rgba(255,127,168,.11); }
 .more > :not(summary) { text-align: left; margin-top: 12px; }
 .more h2 { text-align: left; }
 .seg.chips { flex-wrap: wrap; justify-content: center; border-radius: 20px; margin: 16px 0 10px; }
+/* The kinds of work: a grid that takes the width it is given, one column beside the rest on a wide window. */
+.seg.chips.side { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); width: 100%; padding: 6px; margin: 0; overflow: visible; }
+.seg.side .thumb, .seg.side button { border-radius: 14px; }
+.seg.side button { height: auto; min-height: 36px; padding: 6px 12px; text-align: left; white-space: normal; }
+.seg.side .group { grid-column: 1 / -1; padding: 8px 12px 2px; color: var(--dim); font-size: .76rem; font-weight: 600; }
+@media (min-width: 900px) {
+  .wrap:has(#work:not([hidden])) { max-width: 1100px; }
+  .work { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 32px; align-items: start; }
+  .work-side { position: sticky; top: 66px; }
+  .seg.chips.side { grid-template-columns: 1fr; }
+}
 .toggles { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 12px 0; }
 .toggles .btn[aria-pressed="true"] { background: var(--pink-fill); color: var(--plum); box-shadow: inset 0 1px 0 rgba(255,255,255,.55); }
 .request { display: flex; gap: 8px; align-items: flex-start; margin-top: 10px; }
@@ -314,6 +329,7 @@ button.row.on { background: rgba(255,127,168,.11); }
 .row.chosen { box-shadow: inset 3px 0 0 var(--pink); }
 .row .btn[aria-pressed="true"] { background: var(--pink-fill); color: var(--plum); }
 .asked { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 120px; overflow: auto; }
+.row .sub.why { color: inherit; font-weight: 550; }
 .intro { text-align: center; color: var(--dim); margin: 14px auto 16px; max-width: 46ch; }
 .empty { text-align: center; color: var(--dim); padding: 48px 12px; margin: 0; }
 .small { font-size: .82rem; color: var(--dim); }
@@ -365,6 +381,7 @@ a.btn:not(.primary) { color: var(--text); }
   .top .theme { top: 8px; left: 8px; }
   .navbar { padding-left: 10px; padding-right: 10px; }
   .seg.main { display: flex; width: 100%; }
+  #picks { flex-wrap: wrap; justify-content: center; border-radius: 20px; }
   .seg.main button { flex: 1 0 auto; padding: 0 8px; font-size: .84rem; }
   .entry { flex-wrap: wrap; }
   .entry .grow { flex-basis: calc(100% - 1.4em - 12px); }
@@ -520,7 +537,7 @@ a.btn:not(.primary) { color: var(--text); }
       <p class="small center">Choosing for a computer instead? <button class="link" id="phoneOff">Enter its hardware</button></p>
     </div>
     <p class="intro">Models that run well on your PC. Pick one to see how to get it.</p>
-    <div class="center"><div class="seg" id="picks" role="tablist" aria-label="Suggestions"></div></div>
+    <div class="center"><div class="seg" id="picks" role="tablist" aria-label="Suggestions"></div><p class="small" id="pickWhy"></p></div>
     <div class="hero center" aria-live="polite">
       <div class="readout" id="mReadout"></div>
       <h1 class="name" id="mName">Reading your hardware</h1>
@@ -574,27 +591,35 @@ a.btn:not(.primary) { color: var(--text); }
   </section>
 
   <section class="panel" id="work" role="tabpanel" hidden>
-    <p class="intro">Which model is best at your work? Your own requests, tried on your own models.</p>
-    <div class="center"><div class="seg chips" id="wTask" role="tablist" aria-label="Kind of work"></div></div>
-    <div id="wText" hidden>
-      <div id="wTry">
-        <h2>Your requests</h2>
-        <p class="small">Paste things you really ask. Leave it empty to use ours.</p>
-        <div id="wRequests"></div>
-        <div class="actions" id="wImageRow" hidden><label class="field">Your picture<input type="file" id="wImage" accept="image/png,image/jpeg,image/webp"></label></div>
-        <div class="actions"><button class="btn" id="wAdd">Add a request</button></div>
+    <p class="intro">Find the model that is best at what you do, by trying it on your own PC.</p>
+    <div class="work">
+      <div class="work-side">
+        <h2>1. What do you do with it?</h2>
+        <div class="seg chips side" id="wTask" role="tablist" aria-label="Kind of work"></div>
       </div>
-      <div class="actions"><label class="field">Language of our requests<select id="wLang" style="width:180px"></select></label></div>
-      <details class="more" id="wOursBox"><summary class="btn small">See our requests</summary><div id="wOurs"></div></details>
-      <div id="wLocal">
-        <h2>Models to try</h2>
-        <div class="toggles" id="wModels"></div>
-        <p class="small center" id="wModelsNote"></p>
-        <div class="actions"><button class="btn primary" id="wStart">Start the test</button><button class="btn" id="wStop" hidden>Stop</button></div>
-        <div id="wOut" aria-live="polite"></div>
+      <div class="work-main">
+        <div id="wText" hidden>
+          <div id="wTry">
+            <h2>2. Your requests</h2>
+            <p class="small">Paste things you really ask an AI. Leave it empty to use our examples.</p>
+            <div id="wRequests"></div>
+            <div class="actions" id="wImageRow" hidden><label class="field">Your picture<input type="file" id="wImage" accept="image/png,image/jpeg,image/webp"></label></div>
+            <div class="actions"><button class="btn" id="wAdd">Add a request</button></div>
+          </div>
+          <div class="actions"><label class="field">Our examples are in<select id="wLang" style="width:180px"></select></label></div>
+          <details class="more" id="wOursBox"><summary class="btn small">See our examples</summary><div id="wOurs"></div></details>
+          <div id="wLocal">
+            <h2>3. Models to compare</h2>
+            <p class="small">Each one answers in turn. Then you choose the best answer without knowing which model wrote it.</p>
+            <div class="toggles" id="wModels"></div>
+            <p class="small center" id="wModelsNote"></p>
+            <div class="actions"><button class="btn primary" id="wStart">Start the test</button><button class="btn" id="wStop" hidden>Stop</button></div>
+            <div id="wOut" aria-live="polite"></div>
+          </div>
+        </div>
+        <div id="wIdeas" aria-live="polite"></div>
       </div>
     </div>
-    <div id="wIdeas" aria-live="polite"></div>
   </section>
 
   <section class="panel" id="model" role="tabpanel" hidden>
@@ -831,7 +856,14 @@ const TIERS = {
   optimal_gpu: ['ok', 'Runs well'], tight_gpu: ['warn', 'Runs, just fits'],
   hybrid: ['cool', 'Runs, a bit slower'], cpu_only: ['pink', 'Slow, without graphics card'], too_large: ['bad', 'Too big for this PC'],
 };
-const PICKS = { 'Best Overall': 'Best', 'Fastest Response': 'Fastest', 'Best for Coding': 'For code', 'Max Context': 'Long texts' };
+const PICKS = { 'Best Overall': 'Best', 'Higher Quality': 'Smarter, slower', 'Fastest Response': 'Fastest', 'Best for Coding': 'For code', 'Max Context': 'Long texts' };
+const PICK_WHY = {
+  'Best Overall': 'The best balance here: good answers at a comfortable speed.',
+  'Higher Quality': 'A stronger model. It answers more slowly on this PC.',
+  'Fastest Response': 'The quickest to answer.',
+  'Best for Coding': 'The pick for writing code.',
+  'Max Context': 'Remembers the longest conversations and documents.',
+};
 const PRESETS = {
   rtx3060: { gpu_name: 'RTX 3060', gpu_vram: 12, gpu_bw: 360, ram: 32, cpu_cores: 6 },
   rtx4060ti: { gpu_name: 'RTX 4060 Ti', gpu_vram: 16, gpu_bw: 288, ram: 32, cpu_cores: 8 },
@@ -940,7 +972,7 @@ function segmented(el, onChange) {
   el.value = () => el.querySelector('[aria-selected="true"]')?.dataset.v;
   el.addEventListener('click', e => { const b = e.target.closest('button'); if (b) el.pick(b.dataset.v, true); });
   el.addEventListener('keydown', e => {
-    const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: el.matches('.side') ? 1 : 0, ArrowUp: el.matches('.side') ? -1 : 0 }[e.key];
     if (!step) return;
     e.preventDefault();
     const all = [...el.querySelectorAll('button')];
@@ -1026,7 +1058,10 @@ async function loadWork() {
   try {
     const d = await api('/api/best', params());
     work.tasks = d.tasks;
-    $('#wTask').innerHTML = d.tasks.map(t => `<button role="tab" data-v="${esc(t.id)}">${esc(t.title)}</button>`).join('');
+    // Said before the click: which kinds are really tried, and which only get a list of models.
+    const group = (title, list) => `<span class="group">${title}</span>` + list.map(t => `<button role="tab" data-v="${esc(t.id)}">${esc(t.title)}</button>`).join('');
+    $('#wTask').innerHTML = group(O.runToken ? 'Tried on your PC' : 'With a chat model', d.tasks.filter(t => t.kind !== 'media'))
+      + group('Suggestions only', d.tasks.filter(t => t.kind === 'media'));
     $('#wLang').innerHTML = Object.entries(d.languages).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join('');
     const lang = (navigator.language || 'en').slice(0, 2);
     $('#wLang').value = lang in d.languages ? lang : 'en';
@@ -1076,7 +1111,7 @@ async function pickWork(id) {
     }
     $('#wOurs').innerHTML = `<div class="list">${d.examples.map(e => `<div class="row"><span class="grow"><span class="title">${esc(e.title)}</span><span class="sub asked">${esc(e.prompt)}</span></span></div>`).join('')}</div>`;
     $('#wIdeas').innerHTML = d.suggestions.length ? `<h2>${O.runToken ? 'Not on your PC, worth a try' : 'Models to try for this'}</h2><div class="list">${d.suggestions.map(m => `
-      <button class="row" data-try="${esc(m.repo)}"><span class="grow"><span class="title">${esc(m.name)}</span><span class="sub">${esc(m.gib)} GiB at ${esc(m.quant)}, ${esc(GIB_FIT[m.fit] || m.fit)}, about ${esc(m.tps)} tokens/s (estimate)</span></span><span class="chev"></span></button>`).join('')}</div>` : '';
+      <button class="row" data-try="${esc(m.repo)}"><span class="grow"><span class="title">${esc(m.name)}</span><span class="sub why">${esc(m.why)}</span><span class="sub">${esc(m.gib)} GiB at ${esc(m.quant)}, about ${esc(m.tps)} tokens/s (estimate)</span></span><span class="chev"></span></button>`).join('')}</div>` : '';
   } catch (e) { if (mine === work.seq) $('#wIdeas').innerHTML = note(e.message, 'bad'); }
 }
 
@@ -1867,6 +1902,9 @@ function show(fit) {
   const same = p => p?.fit.model.id === fit.model.id && p.fit.quant.name === fit.quant.name && p.fit.ctx_size === fit.ctx_size;
   const current = $('#picks').value();
   $('#picks').pick(same(S.data.proposals[current]) ? current : String(S.data.proposals.findIndex(same)));
+  const picked = S.data.proposals[$('#picks').value()]?.label;
+  // An app that cannot keep part of a mixture-of-experts model in RAM is much slower at it.
+  $('#pickWhy').textContent = (PICK_WHY[picked] || '') + (picked === 'Higher Quality' && fit.n_cpu_moe ? ' This speed needs llama.cpp.' : '');
   readout($('#mReadout'), speedItems(fit));
   $('#mName').textContent = fit.model.name;
   $('#mMeta').innerHTML = `${dot(fit.fit_tier)}${tierName(fit.fit_tier)}, ${tokRange(fit.speed)} estimated${untested(fit.model)}`;
@@ -2590,7 +2628,7 @@ function petalShower(theme) {
 }
 let petalTurn = 0, showerEnd = 0;
 $('#themeBtn').addEventListener('click', () => {
-  petalTurn += 72;
+  petalTurn += 432;  // A whole turn and one petal, so it ends looking the same.
   $('#themeBtn svg').style.rotate = petalTurn + 'deg';
   const theme = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;

@@ -201,8 +201,15 @@ def test_media_and_suggestions_fit_this_pc() -> None:
     assert images and all(m["fit"] != "too_large" for m in images)
     assert all("Whisper" in m["name"] for m in trial.media_models(hw, "transcribe"))
     ideas = trial.suggestions(hw, "code", [])
-    assert ideas and all(i["repo"] and i["gib"] > 0 for i in ideas)
+    assert ideas and all(i["repo"] and i["gib"] > 0 and i["why"] for i in ideas)
     assert ideas[0]["name"] not in [i["name"] for i in trial.suggestions(hw, "code", [ideas[0]["name"]])]
+
+
+def test_an_older_release_of_an_owned_model_is_not_suggested() -> None:
+    mine = ["unsloth/Qwen3.6-35B-A3B-GGUF", "gemma-3-12b-it"]
+    assert trial._owned("Qwen3.5 35B-A3B (MoE)", mine) and trial._owned("Gemma 3 12B", mine)
+    assert not trial._owned("Gemma 4 12B", mine) and not trial._owned("Qwen3.5 9B", mine)
+    assert not trial._owned("Qwen2.5-Coder 3B Instruct", ["Qwen3.5 3B"])
 
 
 def test_command_without_a_work_lists_them(capsys) -> None:

@@ -18,7 +18,7 @@ from .gpu_db import lookup_gpu_specs
 from .hardware import detect_hardware as _detect_hardware
 from .hf_hub import enrich_catalog_model, enrich_models, parse_repo_ref, resolve_hf_model, suggest_repositories
 from .models import FitResult, GpuInfo, HardwareInfo, KvCacheType, ModelSpec
-from .quant import find_model_file, get_quant, quants_for_model
+from .quant import QUANTS, find_model_file, get_quant, quants_for_model
 from .recommender import PriorityMode, build_engine_commands, optimize_for_model
 from .sampling import compute_max_gpu_context, recommend_sampling
 
@@ -324,6 +324,26 @@ def analyze_gguf(
     return hardware, fit
 
 
+_READABLE_TPS = 8.0  # About as fast as one reads: slower than this, waiting spoils the better answer.
+
+
+def slower_but_better(results: list[FitResult], than: FitResult, hw: HardwareInfo) -> FitResult | None:
+    """A clearly stronger model than the top pick that still writes fast enough to read along.
+
+    The score favours what fits on the graphics card, so on a small card it keeps naming the
+    same tiny models. This is the other honest choice.
+    """
+    def bits(fit: FitResult) -> float:
+        return QUANTS[fit.quant.base].bpw if fit.quant.base in QUANTS else fit.quant.bpw
+
+    # It must leave room for the system and the apps. Shared memory is counted once.
+    memory = hw.ram.total_gib + sum(g.vram_total_gib for g in hw.gpus if not g.unified_memory)
+    pool = [r for r in results if r.fit_tier != "too_large" and r.speed.decode_tps >= _READABLE_TPS
+            and r.model.quality_rank >= than.model.quality_rank + 5 and bits(r) >= 3.0
+            and r.memory.weights_gib <= 0.6 * memory]
+    return max(pool, key=lambda r: (r.model.quality_rank, r.score), default=None)
+
+
 def build_proposals(
     hw: HardwareInfo,
     results: list[FitResult],
@@ -334,7 +354,7 @@ def build_proposals(
     n_parallel: int = 1,
     calibration_factor: float = 1.0,
 ) -> list[dict[str, Any]]:
-    """Build up to 4 distinct curated proposals: Best Overall, Fastest, Coding, Max Context."""
+    """Build up to 5 distinct proposals: Best Overall, Higher Quality, Fastest, Coding, Max Context."""
     usable = [r for r in results if r.fit_tier != "too_large"]
     if not usable:
         return []
@@ -363,6 +383,15 @@ def build_proposals(
         best,
     )
 
+    smarter = slower_but_better(usable, best, hw)
+    if smarter:
+        _add(
+            "Higher Quality",
+            "quality",
+            f"A stronger model than {best.model.name}, at about {smarter.speed.decode_tps:.0f} tok/s (estimate).",
+            smarter,
+        )
+
     # 2. Fastest (highest decode TPS among good-quality >= 4.0 bpw GPU fits, fallback to all usable)
     gpu_fast_pool = [r for r in usable if r.fit_tier in ("optimal_gpu", "tight_gpu") and r.quant.bpw >= 4.0] or usable
     fastest = max(gpu_fast_pool, key=lambda r: r.speed.decode_tps)
@@ -373,9 +402,10 @@ def build_proposals(
         fastest,
     )
 
-    # 3. Best for Coding / Reasoning
-    coding_pool = [r for r in usable if "coding" in r.model.use_cases or "reasoning" in r.model.use_cases] or usable
-    coder = max(coding_pool, key=lambda r: r.score * (1.05 if "coding" in r.model.use_cases else 1.0))
+    # 3. Best for Coding: a model made for code first, a general one that reasons only without any
+    coding_pool = ([r for r in usable if "coding" in r.model.use_cases]
+                   or [r for r in usable if "reasoning" in r.model.use_cases] or usable)
+    coder = max(coding_pool, key=lambda r: r.score)
     _add(
         "Best for Coding",
         "coding",

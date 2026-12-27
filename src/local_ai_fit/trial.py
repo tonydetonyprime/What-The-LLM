@@ -33,7 +33,7 @@ from .media import analyze_media_models
 from .models import HardwareInfo
 from .runner import _IDENTIFIER, LocalModel, Runner
 from .sampling import reasoning_level, recommend_sampling
-from .service import analyze_catalog, resolve_model
+from .service import analyze_catalog, resolve_model, slower_but_better
 
 LANGUAGES = {"en": "English", "fr": "French", "es": "Spanish", "de": "German", "it": "Italian", "pt": "Portuguese"}
 MAX_EXAMPLES, MAX_PROMPT, MAX_ANSWER = 8, 8000, 20000
@@ -55,19 +55,19 @@ class Task:
 
 
 TASKS = {t.id: t for t in (
-    Task("chat", "Answer everyday questions"),
-    Task("code", "Write and fix code", use="coding", catalog="coding"),
+    Task("chat", "Everyday questions"),
+    Task("code", "Code", use="coding", catalog="coding"),
     Task("translate", "Translate", use="translation"),
-    Task("write", "Write and rewrite texts", use="writing"),
-    Task("summarize", "Summarize documents", use="documents"),
-    Task("extract", "Pull information out of text", use="documents"),
-    Task("reason", "Think through a problem", use="reasoning", catalog="reasoning"),
-    Task("vision", "Understand images", "vision", catalog="vision"),
+    Task("write", "Write texts", use="writing"),
+    Task("summarize", "Summarize", use="documents"),
+    Task("extract", "Extract information", use="documents"),
+    Task("reason", "Solve a problem", use="reasoning", catalog="reasoning"),
+    Task("vision", "Read images", "vision", catalog="vision"),
     Task("images", "Create images", "media", media="image"),
     Task("video", "Create video", "media", media="video"),
-    Task("transcribe", "Turn speech into text", "media", media="audio", ids=("whisper",)),
-    Task("voice", "Turn text into speech", "media", media="audio", ids=("kokoro", "chatterbox")),
-    Task("search", "Search your documents", "media", media="embedding"),
+    Task("transcribe", "Speech to text", "media", media="audio", ids=("whisper",)),
+    Task("voice", "Text to speech", "media", media="audio", ids=("kokoro", "chatterbox")),
+    Task("search", "Search my documents", "media", media="embedding"),
 )}
 
 
@@ -326,20 +326,50 @@ def pick_default(found: list[dict[str, Any]], task: str, count: int = 3) -> list
     return list(chosen.values())[:count]
 
 
+def _release(name: str) -> tuple[str, str, float]:
+    """What a model is and which release: "Qwen3.5 35B-A3B" gives ("qwen", "35b", 3.5)."""
+    text = re.sub(r"^nvidia[- ]", "", name.lower().split("/")[-1].replace("_", "-"))
+    found = re.match(r"([a-z]+)[- ]?(\d+(?:\.\d+)?)?.*?\b(e?\d+(?:\.\d+)?b)\b", text)
+    if not found:
+        return re.sub(r"[^a-z0-9]", "", text), "", 0.0
+    family, version, size = found.groups()
+    return family + ("-coder" if "coder" in text else ""), size, float(version or 0)
+
+
+def _owned(name: str, have: list[str]) -> bool:
+    """True when this model, or a later release of the same one, is already on the PC."""
+    family, size, version = _release(name)
+    plain = re.sub(r"[^a-z0-9]", "", name.lower())
+    for other in filter(None, have):
+        if plain in re.sub(r"[^a-z0-9]", "", other.lower()):
+            return True
+        theirs = _release(other)
+        if size and theirs[:2] == (family, size) and theirs[2] >= version:
+            return True
+    return False
+
+
 def suggestions(hw: HardwareInfo, task: str, have: list[str], count: int = 3) -> list[dict[str, Any]]:
-    """Models worth downloading for this work, from the catalog."""
-    owned = {re.sub(r"[^a-z0-9]", "", h.lower()) for h in have if h}
+    """Models worth downloading for this work, from the catalog, each with why it is named."""
     _, results = analyze_catalog(hw=hw, use_case=TASKS[task].catalog)
-    out = []
-    for fit in results:
-        model = fit.model
-        if not model.hf_gguf_repo or any(re.sub(r"[^a-z0-9]", "", model.name.lower()) in o for o in owned):
-            continue
-        out.append({"name": model.name, "repo": model.hf_gguf_repo, "quant": fit.quant.name, "fit": fit.fit_tier,
-                    "gib": round(fit.memory.weights_gib, 1), "tps": round(fit.speed.decode_tps)})
-        if len(out) == count:
+    usable = [r for r in results if r.model.hf_gguf_repo and r.fit_tier != "too_large" and not _owned(r.model.name, have)]
+    if not usable:
+        return []
+    on_card = [r for r in usable if r.fit_tier in ("optimal_gpu", "tight_gpu")]
+    first = (on_card or usable)[0]
+    picks = [(first, "Fast: runs on your graphics card" if on_card else "Best balance for this PC")]
+    smarter = slower_but_better(usable, first, hw)
+    if smarter:
+        llama = ", needs llama.cpp for this speed" if smarter.n_cpu_moe else ""
+        picks.append((smarter, "Better answers, slower" + llama))
+    for fit in usable:
+        if len(picks) >= count:
             break
-    return out
+        if _release(fit.model.name)[0] not in {_release(p.model.name)[0] for p, _ in picks}:
+            picks.append((fit, "Another one to compare" if fit in on_card else "Another one, slower"))
+    return [{"name": fit.model.name, "repo": fit.model.hf_gguf_repo, "quant": fit.quant.name, "fit": fit.fit_tier,
+             "gib": round(fit.memory.weights_gib, 1), "tps": round(fit.speed.decode_tps), "why": why}
+            for fit, why in picks[:count]]
 
 
 def media_models(hw: HardwareInfo, task: str) -> list[dict[str, Any]]:
