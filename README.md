@@ -253,6 +253,8 @@ Click a model field to see the models that run on your PC first. Type to narrow 
 
 It is also online at **[tonydetonyprime.github.io/What-The-LLM](https://tonydetonyprime.github.io/What-The-LLM/)**. The same Python engine runs inside the page, with no server, and everything works except **Chat**, which needs your own computer. A browser only reveals the name of your graphics card and the number of processor threads, so check your video memory and RAM under *My PC*.
 
+On a phone or a tablet the page shows something else: you choose how much memory your device has, and it lists the models whose Q4_K_M file fits in half of it, with the apps that can run them. It shows no speed, which depends on a chip the page cannot see.
+
 ### Chat in one click
 
 The **Chat** tab lists the models already on your PC (LM Studio's library and, for llama.cpp, GGUF files in the Hugging Face cache). Press **Chat** and the model starts with settings worked out for your hardware:

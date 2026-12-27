@@ -47,6 +47,32 @@ def test_api_answers_without_a_server() -> None:
     assert "Local files" in json.loads(browser.api("/api/tune?model=C:%5Cmodels%5Ca.gguf"))["error"]
 
 
+def test_a_phone_is_not_taken_for_a_computer() -> None:
+    android = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 Chrome/130 Mobile Safari/537.36"
+    phone = browser.describe({"renderer": "Adreno (TM) 740", "memory": 8, "cores": 8, "agent": android, "touch": 5})
+    assert (phone["kind"], phone["os"], phone["gpu"], phone["vram"]) == ("phone", "Android", "", 0.0)
+    assert browser.describe({"agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)", "touch": 5})["kind"] == "phone"
+    # An iPad calls itself a Mac; a real Mac has no touch screen.
+    mac = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"
+    assert browser.describe({"agent": mac, "touch": 5})["kind"] == "phone"
+    assert browser.describe({"renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)", "agent": mac})["kind"] == "apple"
+
+
+def test_phone_models_fit_in_half_the_memory(monkeypatch) -> None:
+    # The website reads the published list: only it says which files exist.
+    published = json.loads((ROOT / "registry" / "models.json").read_text(encoding="utf-8"))
+    monkeypatch.setattr("local_ai_fit.hf_sync._fetch_json", lambda *args, **kwargs: published)
+    assert browser.load_models("registry")
+    small, large = browser.phone_models(6), browser.phone_models(12)
+    for answer in (small, large):
+        assert answer["models"] and all(m["memory_gib"] <= answer["budget_gib"] for m in answer["models"])
+        assert not any("tps" in key for m in answer["models"] for key in m)  # no speed is claimed
+    assert max(m["memory_gib"] for m in large["models"]) > max(m["memory_gib"] for m in small["models"])
+    profile = browser.describe({"agent": "Android", "memory": 8})
+    browser.configure(json.dumps(profile))
+    assert json.loads(browser.api("/api/phone?ram=8"))["budget_gib"] == 4.0
+
+
 def test_site_build(tmp_path: Path) -> None:
     sys.path.insert(0, str(ROOT / "scripts"))
     try:

@@ -32,6 +32,7 @@ window.wtlBrowser = (() => {
     return {
       renderer: info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : '',
       memory: navigator.deviceMemory || null, cores: navigator.hardwareConcurrency || null, agent: navigator.userAgent,
+      touch: navigator.maxTouchPoints || 0,
     };
   }
   // What the visitor typed stays in their browser.

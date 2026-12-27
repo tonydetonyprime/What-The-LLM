@@ -21,9 +21,12 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from . import hf_hub
+from .calculator import estimate_fit
+from .catalog import get_all_models
 from .gpu_db import estimate_ram_bandwidth_gbps, lookup_gpu_specs
 from .hf_sync import sync_from_registry
 from .models import CpuInfo, DetectedRuntimes, DiskInfo, GpuInfo, HardwareInfo, RamInfo
+from .quant import get_quant
 from .web_api import dispatch, options
 
 # Video memory per model, in the matching order of gpu_db (longer names first).
@@ -56,6 +59,14 @@ _VRAM_GIB: tuple[tuple[str, int, bool], ...] = (
 _INTEGRATED = re.compile(r"uhd|iris|hd graphics|radeon graphics|radeon \d{3}m|vega \d+ graphics|arc graphics")
 _SOFTWARE = re.compile(r"swiftshader|llvmpipe|basic render|software")
 
+# A phone shares one memory between its system and the model. Counting half of it for the
+# model is wtl's own cautious assumption, shown to the visitor.
+PHONE_SHARE = 0.5
+_PHONE_CTX = 4096
+_PHONE_QUANT = "Q4_K_M"
+# Families that phone apps built on llama.cpp can be expected to open.
+_PHONE_FAMILIES = frozenset({"llama", "qwen2", "qwen3", "qwen35", "gemma", "gemma3", "gemma4", "phi3", "mistral"})
+
 _hardware: HardwareInfo | None = None
 
 
@@ -80,6 +91,9 @@ def gpu_name(renderer: str) -> str:
 def describe(seen: dict[str, Any]) -> dict[str, Any]:
     """Turn what a browser reports into a hardware profile, naming every assumption."""
     renderer = str(seen.get("renderer") or "")
+    agent = str(seen.get("agent") or "")
+    if phone := _phone_system(agent, int(seen.get("touch") or 0)):
+        return _describe_phone(phone, seen)
     name = gpu_name(renderer)
     low = name.lower()
     notes: list[str] = []
@@ -117,15 +131,67 @@ def describe(seen: dict[str, Any]) -> dict[str, Any]:
     if "or similar" in renderer:
         notes.append("This browser only gives an approximate graphics card name. Check it.")
 
-    agent = str(seen.get("agent") or "")
     os_name = next((label for key, label in (("Windows", "Windows"), ("Mac OS", "Darwin"), ("Linux", "Linux")) if key in agent), "Unknown")
     return {"gpu": gpu, "vram": vram, "ram": ram, "cores": threads, "kind": kind, "os": os_name, "notes": notes}
+
+
+def _phone_system(agent: str, touch: int) -> str:
+    """``Android`` or ``iOS`` for a phone or a tablet, else an empty string."""
+    if "Android" in agent:
+        return "Android"
+    # An iPad asks for the desktop site and calls itself a Mac, but it has a touch screen.
+    if re.search(r"iPhone|iPad|iPod", agent) or ("Macintosh" in agent and touch > 1):
+        return "iOS"
+    return ""
+
+
+def _describe_phone(system: str, seen: dict[str, Any]) -> dict[str, Any]:
+    """A phone: no video card to guess, and a memory only its owner really knows."""
+    # Browsers round this figure and cap it; never start above 8 on a phone.
+    memory = min(8.0, float(seen.get("memory") or 0))
+    note = (
+        f"Your browser reports about {memory:g} GiB of memory, a rounded figure that can be far from the truth. Choose yours."
+        if memory else "This phone does not tell web pages its memory: 4 GiB is assumed until you choose."
+    )
+    return {"gpu": "", "vram": 0.0, "ram": memory or 4.0, "cores": int(seen.get("cores") or 8),
+            "kind": "phone", "os": system, "notes": [note]}
+
+
+def phone_models(ram_gib: float) -> dict[str, Any]:
+    """The models on our list that fit in the share of a phone's memory left to them.
+
+    No speed is given: it depends on the phone's chip, which a page cannot see.
+    """
+    ram = min(64.0, max(1.0, ram_gib))
+    budget = ram * PHONE_SHARE
+    hardware = build_hardware({"kind": "phone", "ram": ram})
+    quant = get_quant(_PHONE_QUANT)
+    found = []
+    for model in get_all_models():
+        if model.family not in _PHONE_FAMILIES or not model.hf_gguf_repo or model.score_source == "estimated":
+            continue
+        # Only a file the publisher really lists: some repositories have no Q4_K_M at all.
+        published = next((f for f in model.files or [] if f.get("quant") == _PHONE_QUANT), None)
+        if not published:
+            continue
+        memory = estimate_fit(hardware, model, quant, ctx_size=_PHONE_CTX, kv_cache_type="f16", include_vision=False).memory
+        if memory.total_gib > budget:
+            continue
+        found.append({
+            "name": model.name, "repo": model.hf_gguf_repo, "quant": _PHONE_QUANT, "rank": model.quality_rank,
+            "memory_gib": round(memory.total_gib, 1), "file_gib": round(published.get("size_gib") or memory.weights_gib, 1),
+        })
+    found.sort(key=lambda m: (-m["rank"], -m["memory_gib"]))
+    return {"ram_gib": ram, "budget_gib": budget, "models": found[:8]}
 
 
 def build_hardware(profile: dict[str, Any]) -> HardwareInfo:
     """A :class:`HardwareInfo` for the profile the visitor confirmed."""
     ram = max(2.0, float(profile.get("ram") or 16))
     threads = max(1, int(profile.get("cores") or 8))
+    if profile.get("kind") == "phone":
+        profile = {**profile, "gpu": "", "vram": 0}
+    phone = profile.get("kind") == "phone"
     name = str(profile.get("gpu") or "").strip()
     apple = "apple" in name.lower() or bool(re.match(r"m\d\b", name.lower()))
     # macOS lets Metal use about three quarters of unified memory, as in native detection.
@@ -144,8 +210,8 @@ def build_hardware(profile: dict[str, Any]) -> HardwareInfo:
         os_name=str(profile.get("os") or "Unknown"),
         os_version="",
         # AVX2 is not readable from a page; every x86 processor of the last decade has it.
-        cpu=CpuInfo(f"Processor with {threads} threads", max(1, threads // 2), threads, avx2=not apple),
-        ram=RamInfo(total_gib=ram, available_gib=round(ram * 0.85, 2), bandwidth_gbps=bandwidth, bandwidth_estimated=estimated),
+        cpu=CpuInfo(f"Processor with {threads} threads", max(1, threads // 2), threads, avx2=not (apple or phone)),
+        ram=RamInfo(total_gib=ram, available_gib=round(ram * (PHONE_SHARE if phone else 0.85), 2), bandwidth_gbps=bandwidth, bandwidth_estimated=estimated),
         gpus=gpus,
         disk=DiskInfo(path="", total_gib=0.0, free_gib=0.0),
         runtimes=DetectedRuntimes(),
@@ -181,7 +247,14 @@ def api(url: str) -> str:
     if _hardware is None:
         return json.dumps({"error": "The page is still starting."})
     parsed = urlparse(url)
-    _, payload = dispatch(parsed.path, parse_qs(parsed.query), _hardware)
+    query = parse_qs(parsed.query)
+    if parsed.path == "/api/phone":
+        try:
+            ram = float(query.get("ram", ["4"])[0])
+        except ValueError:
+            ram = 4.0
+        return json.dumps(phone_models(ram), ensure_ascii=False)
+    _, payload = dispatch(parsed.path, query, _hardware)
     return json.dumps(payload, ensure_ascii=False)
 
 

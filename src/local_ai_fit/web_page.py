@@ -275,6 +275,11 @@ button.row.on { background: rgba(255,127,168,.11); }
 .note.warn { background: rgba(255,159,10,.14); color: var(--warn-text); }
 .note.bad { background: rgba(255,105,97,.13); color: var(--bad-text); }
 .note.pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* A phone gets its own short page: the models tab of a computer does not apply to it. */
+.phone #models > :not(#phone), .phone #tabs button:not([data-v="models"]) { display: none; }
+#phone .seg { flex-wrap: nowrap; margin: 0 auto; }
+#phone .list + h2, #phone .note + h2 { margin-top: 22px; }
+#phone a.row { color: inherit; text-decoration: none; }
 .btn.back { margin-top: 20px; height: 38px; padding: 0 18px 0 16px; gap: 10px; }
 .btn.back::before { content: ""; width: 8px; height: 8px; border-left: 2px solid var(--pink); border-bottom: 2px solid var(--pink); transform: rotate(45deg); }
 .more { text-align: center; margin-top: 18px; }
@@ -471,6 +476,16 @@ a.btn:not(.primary) { color: var(--text); }
 
 <main class="wrap">
   <section class="panel" id="models" role="tabpanel">
+    <div id="phone" hidden>
+      <p class="intro">Models small enough for your phone. A web page cannot read a phone's memory exactly, so choose yours.</p>
+      <div class="center"><div class="seg" id="phoneRam" role="tablist" aria-label="Memory of your phone, in GiB">
+        <button role="tab" data-v="4">4 GB</button><button role="tab" data-v="6">6 GB</button><button role="tab" data-v="8">8 GB</button>
+        <button role="tab" data-v="12">12 GB</button><button role="tab" data-v="16">16 GB</button>
+      </div></div>
+      <p class="small center" id="phoneNote"></p>
+      <div id="phoneOut" aria-live="polite"><p class="empty">Reading your phone</p></div>
+      <p class="small center">Choosing for a computer instead? <button class="link" id="phoneOff">Enter its hardware</button></p>
+    </div>
     <p class="intro">Models that run well on your PC. Pick one to see how to get it.</p>
     <div class="center"><div class="seg" id="picks" role="tablist" aria-label="Suggestions"></div></div>
     <div class="hero center" aria-live="polite">
@@ -839,6 +854,8 @@ const speedItems = f => [
 function go(name) {
   if (name.startsWith('model=')) { S.modelId = decodeURIComponent(name.slice(6)); name = 'model'; }
   if (!TABS.includes(name) || (name === 'run' && !O.runToken) || (name === 'model' && !S.modelId)) name = 'models';
+  // The other tabs estimate a computer: on a phone their figures would mean nothing.
+  if (document.documentElement.classList.contains('phone') && name !== 'community') name = 'models';
   const direction = TABS.indexOf(name) >= TABS.indexOf(S.tab) ? 1 : -1;
   const changed = name !== S.tab;
   S.tab = name;
@@ -1135,6 +1152,10 @@ async function load() {
   const mine = ++loadSeq;
   $('#models').classList.add('loading');
   try {
+    if (O.static) {
+      await window.wtlBrowser.ready;
+      if (document.documentElement.classList.contains('phone')) return;
+    }
     const data = await api('/api/recommend', params());
     if (mine !== loadSeq) return;
     S.data = data;
@@ -1560,6 +1581,45 @@ function scan() {
   source.onerror = finish;
 }
 
+/* ---- Public website on a phone ---- */
+const PHONE_APPS = {
+  Android: [['PocketPal AI', 'Free, works offline, downloads GGUF files from Hugging Face', 'https://play.google.com/store/apps/details?id=com.pocketpalai'],
+    ['Google AI Edge Gallery', "Google's own app, with its own versions of Gemma", 'https://play.google.com/store/apps/details?id=com.google.ai.edge.gallery']],
+  iOS: [['PocketPal AI', 'Free, works offline, downloads GGUF files from Hugging Face', 'https://apps.apple.com/us/app/pocketpal-ai/id6502579498'],
+    ['Google AI Edge Gallery', "Google's own app, with its own versions of Gemma", 'https://apps.apple.com/us/app/google-ai-edge-gallery/id6749645337']],
+};
+
+function startOnPhone(web) {
+  const profile = web.profile(), sizes = [4, 6, 8, 12, 16];
+  // The browser's figure is rounded and capped, so the nearest offered size is only a starting point.
+  const nearest = sizes.reduce((a, b) => Math.abs(b - profile.ram) < Math.abs(a - profile.ram) ? b : a);
+  const saved = web.saved();
+  document.documentElement.classList.add('phone');
+  $('#phone').hidden = false;
+  go(S.tab);
+  const draw = async ram => {
+    try {
+      const data = await web.api('/api/phone', 'ram=' + ram);
+      $('#phoneOut').innerHTML = `
+        <h2>1. Install an app</h2>
+        <div class="list">${PHONE_APPS[profile.os].map(([name, sub, url]) => `
+          <a class="row" href="${url}" target="_blank" rel="noopener"><span class="grow"><span class="title">${name}</span><span class="sub">${sub}</span></span><span class="chev"></span></a>`).join('')}</div>
+        <h2>2. In PocketPal, search for one of these and download its ${esc(data.models[0]?.quant || 'Q4_K_M')} file</h2>
+        <div class="list">${data.models.map(m => `
+          <div class="row"><span class="grow"><span class="title">${esc(m.name)}</span><span class="sub">${esc(m.repo)}</span>
+            <span class="sub">${m.file_gib.toFixed(1)} GiB to download, about ${m.memory_gib.toFixed(1)} GiB of memory to run</span></span>
+            <button class="btn mini" data-copy="${esc(m.repo)}">Copy</button></div>`).join('') || '<p class="empty">No model whose file we could check is small enough for this much memory.</p>'}</div>
+        <p class="note">These fit in ${data.budget_gib.toFixed(0)} GiB, half of your memory: your phone needs the rest. That share is our own cautious choice. No speed is shown: it depends on your phone's chip and we have not measured it. A bigger model answers more slowly, so start with a small one.</p>`;
+    } catch (e) {
+      $('#phoneOut').innerHTML = `<p class="empty">${esc(e.message)}</p>`;
+    }
+  };
+  if (!$('#phoneRam').pick) segmented($('#phoneRam'), v => { web.use({ kind: 'phone', ram: Number(v) }).then(() => draw(v)); });
+  $('#phoneRam').pick(String(nearest));
+  $('#phoneNote').textContent = saved?.ram ? '' : profile.notes.join(' ');
+  draw(nearest);
+}
+
 /* ---- Public website: the visitor's own hardware ---- */
 function startInBrowser() {
   const web = window.wtlBrowser;
@@ -1587,10 +1647,17 @@ function startInBrowser() {
     $('#catalog').innerHTML = O.models.map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('');
     $('#gpus').innerHTML = O.gpus.map(g => `<option value="${esc(g.name)}"></option>`).join('');
     fill();
+    if (web.profile().kind === 'phone') startOnPhone(web);
   }, () => {});  // load() shows the reason.
+  $('#phoneOff').addEventListener('click', () => web.use({ kind: 'computer', gpu: '', vram: 0, ram: 16, cores: 8 }).then(() => {
+    document.documentElement.classList.remove('phone');
+    $('#phone').hidden = true;
+    refresh();
+    go('pc');
+  }));
 
   const apply = () => web.use({
-    gpu: $('#myGpu').value.trim(), vram: Number($('#myVram').value) || 0,
+    kind: 'computer', gpu: $('#myGpu').value.trim(), vram: Number($('#myVram').value) || 0,
     ram: Number($('#myRam').value) || 16, cores: Number($('#myCores').value) || 8,
   }).then(refresh);
   $('#myGpu').addEventListener('change', e => {
@@ -1599,7 +1666,7 @@ function startInBrowser() {
     apply();
   });
   ['#myVram', '#myRam', '#myCores'].forEach(id => $(id).addEventListener('change', apply));
-  $('#myReset').addEventListener('click', () => web.use(null).then(refresh));
+  $('#myReset').addEventListener('click', () => web.use(null).then(() => web.profile().kind === 'phone' ? startOnPhone(web) : refresh()));
 }
 
 /* ---- Suggestions under a field: everything on click, then what matches the typing ---- */
@@ -1859,7 +1926,7 @@ function init() {
       const r = S.agents[d.agent];
       $('#agentCode').innerHTML = code(`Install ${r.harness.name}`, r.harness.install_cmd) + code('Run', r.setup_cmd);
     } else {
-      navigator.clipboard.writeText(t.closest('.code').querySelector('pre').textContent)
+      navigator.clipboard.writeText(d.copy || t.closest('.code').querySelector('pre').textContent)
         .then(() => { t.textContent = 'Copied'; }, () => { t.textContent = 'Select the text'; });
       setTimeout(() => { t.textContent = 'Copy'; }, 1400);
     }
