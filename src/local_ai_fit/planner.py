@@ -7,13 +7,14 @@ cost of each change is the reading of the file from disk.
 
 from __future__ import annotations
 
+import shlex
 from dataclasses import dataclass, field
 from typing import Any
 
 from .models import FitResult, HardwareInfo, ModelSpec
 from .provenance import badge
 from .service import analyze_catalog
-from .tuning import build_tuning
+from .tuning import build_tuning, env_script
 
 # Embedding models used to search documents. File sizes read from Hugging Face on 2026-12-27;
 # vector size and input length from the model cards.
@@ -26,6 +27,7 @@ EMBEDDERS: dict[str, dict[str, Any]] = {
               "languages": "many languages"},
 }
 PROCESS_GIB = 0.5  # What each running server takes beyond the model file.
+SYSTEM_GIB = 4.0  # RAM left to the system and your programs on a PC without a graphics card.
 ROLES = {"chat": ("general", 8192), "code": ("coding", 32768)}
 PORTS = {"chat": 8080, "code": 8081, "search": 8082}
 
@@ -82,7 +84,10 @@ def _embedder(language: str, on_card: bool) -> Pick:
 def plan(
     hw: HardwareInfo, roles: list[str], contexts: dict[str, int] | None = None, language: str = "en",
 ) -> dict[str, Any]:
-    """``{"together": layout or None, "swap": layout, "recommended", "budget_gib"}``."""
+    """``{"together": layout or None, "swap": layout, "recommended", "budget_gib", "memory"}``.
+
+    ``memory`` says what the budget is made of: the graphics memory, or the RAM of a PC without a card.
+    """
     contexts = {**{k: v[1] for k, v in ROLES.items()}, **(contexts or {})}
     wanted = [r for r in roles if r in ROLES]
     fits: dict[str, list[FitResult]] = {}
@@ -95,29 +100,33 @@ def plan(
             raise ValueError(f"No model of the list fits this PC for {role} with {contexts[role]:,} tokens of context.")
 
     search = "search" in roles
-    budget = max((f[0].vram_budget_gib for f in fits.values()), default=0.0)
-    if not wanted:
-        budget = max(0.0, hw.total_vram_gib - 0.6)
+    no_card = not hw.gpus
+    if no_card:
+        budget = max(0.0, hw.ram.total_gib - SYSTEM_GIB)
+    else:
+        budget = max((f[0].vram_budget_gib for f in fits.values()), default=0.0) or max(0.0, hw.total_vram_gib - 0.6)
+
+    def takes(pick: Pick) -> float:
+        return pick.ram_gib if no_card else pick.gpu_gib
 
     swap = [_pick(role, fits[role][0]) for role in wanted]
     if search:
-        swap.append(_embedder(language, on_card=budget >= EMBEDDERS["multi"]["bytes"] / 1024**3 + PROCESS_GIB))
+        swap.append(_embedder(language, on_card=not no_card and budget >= EMBEDDERS["multi"]["bytes"] / 1024**3 + PROCESS_GIB))
 
     best: tuple[float, list[Pick]] | None = None
     embed_need = 0.0
     if search:
-        embedder = _embedder(language, on_card=True)
-        embed_need = embedder.gpu_gib
-    on_card = {role: [f for f in results if f.memory.ram_total_gib < 0.05][:10] for role, results in fits.items()}
+        embed_need = takes(_embedder(language, on_card=not no_card))
+    on_card = {role: [f for f in results if no_card or f.memory.ram_total_gib < 0.05][:10] for role, results in fits.items()}
 
     def consider(picks: list[Pick], score: float) -> None:
         nonlocal best
-        for with_search_on_card in (True, False) if search else (False,):
-            used = sum(p.gpu_gib for p in picks) + (embed_need if with_search_on_card else 0.0)
+        for with_search_counted in ((True,) if no_card else (True, False)) if search else (False,):
+            used = sum(takes(p) for p in picks) + (embed_need if with_search_counted else 0.0)
             if used > budget + 1e-6:
                 continue
-            chosen = picks + ([_embedder(language, on_card=with_search_on_card)] if search else [])
-            value = score + (1 if with_search_on_card else 0)  # Keep search on the card when it costs no quality.
+            chosen = picks + ([_embedder(language, on_card=with_search_counted and not no_card)] if search else [])
+            value = score + (1 if with_search_counted else 0)  # Keep search on the card when it costs no quality.
             if best is None or value > best[0]:
                 best = (value, chosen)
 
@@ -139,20 +148,24 @@ def plan(
     recommended = "swap"
     if together is not None and (not wanted or quality(together) >= quality(swap) - 10 * len(wanted)):
         recommended = "together"
-    return {"budget_gib": round(budget, 2), "together": together, "swap": swap, "recommended": recommended}
+    return {"budget_gib": round(budget, 2), "memory": "RAM" if no_card else "graphics memory", "together": together,
+            "swap": swap, "recommended": recommended}
 
 
 def commands(hw: HardwareInfo, picks: list[Pick], app: str) -> tuple[list[str], list[str]]:
     """``(commands, warnings)`` to start the models of a layout with llama.cpp or Ollama."""
     if app == "ollama":
         loaded = len(picks)
-        out = [f"$env:OLLAMA_MAX_LOADED_MODELS = '{loaded}'", "$env:OLLAMA_KEEP_ALIVE = '30m'"]
+        variables = {"OLLAMA_MAX_LOADED_MODELS": str(loaded), "OLLAMA_KEEP_ALIVE": "30m"}
+        out = env_script(variables, "powershell" if hw.os_name == "Windows" else "bash").splitlines()
         for p in picks:
             tag = next((e["ollama"] for e in EMBEDDERS.values() if e["repo"] == p.repo), None) or (p.model and p.model.ollama_tag)
             out.append(f"ollama pull {tag or f'hf.co/{p.repo}:{p.quant}'}")
         return [*out, "# Restart Ollama after setting the two variables."], []
     exe = hw.runtimes.llama_server_path
-    program = f'& "{exe}"' if exe and " " in exe else (exe or "llama-server")
+    program = exe or "llama-server"
+    if exe and " " in exe:
+        program = f'& "{exe}"' if hw.os_name == "Windows" else shlex.quote(exe)
     out, warnings = [], []
     for p in picks:
         port = PORTS.get(p.role, PORTS["chat"])

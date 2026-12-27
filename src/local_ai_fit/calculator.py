@@ -455,9 +455,13 @@ def estimate_fit(
     # --- Prefill Speed Estimate (compute bound) ---
     # FLOPs per prompt token ~= 2 * active_params
     eff_tflops = _estimate_compute_tflops(gpu if n_gpu_layers > 0 else None, hw)
-    if n_gpu_layers > 0 and n_gpu_layers < model.n_layers:
+    if n_gpu_layers > 0 and (n_gpu_layers < model.n_layers or n_cpu_moe > 0):
         cpu_tf = _estimate_compute_tflops(None, hw)
-        eff_tflops = (eff_tflops * gpu_frac) + (cpu_tf * (1.0 - gpu_frac))
+        on_card = gpu_frac
+        if n_cpu_moe > 0:  # Every layer is on the card, but the experts left in RAM are not computed there at full speed.
+            in_ram = cpu_expert_bytes * expert_use
+            on_card = 1.0 - in_ram / max(1.0, (weights_bytes - expert_bytes) + expert_bytes * expert_use)
+        eff_tflops = (eff_tflops * on_card) + (cpu_tf * (1.0 - on_card))
         eff_tflops *= 0.65
     prefill_tps = (eff_tflops * 1e12) / max(1.0, 2.0 * model.eff_active_params_b * loop_factor * 1e9)
     if fit_tier == "too_large":

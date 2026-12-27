@@ -691,11 +691,16 @@ a.btn:not(.primary) { color: var(--text); }
         <label class="field wide">Configuration
           <select id="preset">
             <option value="rtx3060">RTX 3060 12 GB, 32 GB RAM</option>
+            <option value="laptop4060">Laptop with RTX 4060 8 GB, 16 GB RAM</option>
+            <option value="rx7800xt">AMD RX 7800 XT 16 GB, 32 GB RAM</option>
+            <option value="arcb580">Intel Arc B580 12 GB, 32 GB RAM</option>
             <option value="rtx4060ti">RTX 4060 Ti 16 GB, 32 GB RAM</option>
             <option value="rtx3090">RTX 3090 24 GB, 64 GB RAM</option>
             <option value="rtx4090">RTX 4090 24 GB, 64 GB RAM</option>
             <option value="rtx5090">RTX 5090 32 GB, 128 GB RAM</option>
             <option value="m4pro">Apple M4 Pro, 24 GB unified</option>
+            <option value="m1">Apple M1, 8 GB unified</option>
+            <option value="cpu16">No GPU, 16 GB RAM</option>
             <option value="cpu32">No GPU, 32 GB RAM</option>
             <option value="custom">Custom</option>
           </select>
@@ -754,10 +759,15 @@ const PICKS = { 'Best Overall': 'Best', 'Fastest Response': 'Fastest', 'Best for
 const PRESETS = {
   rtx3060: { gpu_name: 'RTX 3060', gpu_vram: 12, gpu_bw: 360, ram: 32, cpu_cores: 6 },
   rtx4060ti: { gpu_name: 'RTX 4060 Ti', gpu_vram: 16, gpu_bw: 288, ram: 32, cpu_cores: 8 },
+  laptop4060: { gpu_name: 'RTX 4060 Laptop', gpu_vram: 8, gpu_bw: 256, ram: 16, cpu_cores: 8 },
+  rx7800xt: { gpu_name: 'RX 7800 XT', gpu_vram: 16, gpu_bw: 624, ram: 32, cpu_cores: 8 },
+  arcb580: { gpu_name: 'Arc B580', gpu_vram: 12, gpu_bw: 456, ram: 32, cpu_cores: 8 },
+  m1: { gpu_name: 'M1', gpu_vram: 6, gpu_bw: 68, ram: 8, cpu_cores: 8 },
   rtx3090: { gpu_name: 'RTX 3090', gpu_vram: 24, gpu_bw: 936, ram: 64, cpu_cores: 12 },
   rtx4090: { gpu_name: 'RTX 4090', gpu_vram: 24, gpu_bw: 1008, ram: 64, cpu_cores: 16 },
   rtx5090: { gpu_name: 'RTX 5090', gpu_vram: 32, gpu_bw: 1792, ram: 128, cpu_cores: 16 },
   m4pro: { gpu_name: 'M4 Pro', gpu_vram: 18, gpu_bw: 273, ram: 24, cpu_cores: 12 },
+  cpu16: { cpu_only: true, ram: 16, cpu_cores: 4 },
   cpu32: { cpu_only: true, ram: 32, cpu_cores: 8 },
 };
 const TABS = ['models', 'run', 'tune', 'search', 'compare', 'pc', 'community', 'model'];  // The last two have no tab.

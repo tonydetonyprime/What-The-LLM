@@ -35,6 +35,7 @@ from .agent_check import ServerError, find_server, measure_speed
 from .community_data import load_blueprints, load_wanted, load_words
 from .config import load_config
 from .service import resolve_model
+from .tuning import env_script
 
 
 def _out() -> tuple[Any, Any]:
@@ -248,7 +249,7 @@ def _cmd_plan(args: argparse.Namespace) -> int:
     lines, warnings = planner.commands(hw, picks, args.app)
     if args.json:
         print_json({
-            "recommended": result["recommended"], "graphics_budget_gib": result["budget_gib"],
+            "recommended": result["recommended"], "budget_gib": result["budget_gib"], "memory": result["memory"],
             "together": None if result["together"] is None else [p.to_dict() for p in result["together"]],
             "swap": [p.to_dict() for p in result["swap"]], "commands": lines,
             "warnings": warnings, "drive": drive, "read_mbs": read_mbs,
@@ -264,12 +265,12 @@ def _cmd_plan(args: argparse.Namespace) -> int:
                           f"{p.ram_gib:.1f} GiB", "; ".join(p.steps()))
         console.print(table)
 
-    budget = result["budget_gib"]
+    budget, memory = result["budget_gib"], result["memory"]
     if result["together"]:
-        used = sum(p.gpu_gib for p in result["together"])
-        show(f"Loaded together: {used:.1f} of {budget:.1f} GiB of graphics memory", result["together"])
+        used = sum(p.ram_gib if memory == "RAM" else p.gpu_gib for p in result["together"])
+        show(f"Loaded together: {used:.1f} of {budget:.1f} GiB of {memory}", result["together"])
     else:
-        console.print(f"They do not fit together in {budget:.1f} GiB of graphics memory.")
+        console.print(f"They do not fit together in {budget:.1f} GiB of {memory}.")
     show("Taking turns, each the best this PC can run", result["swap"])
     if read_mbs:
         for p in result["swap"]:
@@ -392,8 +393,8 @@ def _cmd_migrate(args: argparse.Namespace) -> int:
         console.print(table)
         console.print(Text(", ".join(f"{n} {status}" for status, n in result["counts"].items() if n) + "."))
         console.print()
-        for name, value in result["env"].items():
-            console.print(Text(f"$env:{name} = '{value}'"))
+        if result["env"]:
+            console.print(Text(env_script(result["env"], "powershell" if sys.platform == "win32" else "bash")))
         for line in result["output"]:
             console.print(Text(line), soft_wrap=True)
         if args.out:

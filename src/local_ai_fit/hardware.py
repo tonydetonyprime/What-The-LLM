@@ -10,6 +10,7 @@ import ctypes
 import json
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -165,6 +166,72 @@ def _detect_apple_gpu(ram_total_gib: float, ram_avail_gib: float) -> list[GpuInf
     ]
 
 
+# Graphics built into the processor: models are planned on the processor instead.
+_INTEGRATED_GPU = re.compile(
+    r"uhd|iris|hd graphics|radeon(\(tm\))? graphics|radeon(\(tm\))? \d{3}m\b|radeon(\(tm\))? (rx )?vega \d+ graphics|"
+    r"radeon(\(tm\))? vega|arc(\(tm\))? graphics", re.IGNORECASE)
+
+
+def is_integrated(name: str, vram_gib: float) -> bool:
+    """True for built-in graphics with little memory of its own (8 GiB or more is worth using)."""
+    return vram_gib < 8 and bool(_INTEGRATED_GPU.search(name))
+
+
+def _windows_video_memory() -> dict[str, float]:
+    """Memory of each graphics adapter in GiB, from the registry: WMI cannot report more than 4 GiB."""
+    if sys.platform != "win32":
+        return {}
+    import winreg
+
+    out: dict[str, float] = {}
+    path = r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}"
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, path) as root:
+            for index in range(winreg.QueryInfoKey(root)[0]):
+                try:
+                    with winreg.OpenKey(root, winreg.EnumKey(root, index)) as key:
+                        name = str(winreg.QueryValueEx(key, "DriverDesc")[0])
+                        size = winreg.QueryValueEx(key, "HardwareInformation.qwMemorySize")[0]
+                except OSError:
+                    continue
+                size = int.from_bytes(size, "little") if isinstance(size, bytes) else int(size)
+                out[name] = max(out.get(name, 0.0), size * _BYTES_TO_GIB)
+    except OSError:
+        pass
+    return out
+
+
+def _detect_linux_amd_gpus(drm: Path = Path("/sys/class/drm")) -> list[GpuInfo]:
+    """AMD cards as the Linux driver describes them, for PCs without the ROCm tools."""
+    gpus: list[GpuInfo] = []
+    for device in sorted(drm.glob("card[0-9]*/device")):
+        try:
+            if (device / "vendor").read_text(encoding="utf-8").strip() != "0x1002":
+                continue
+            total = int((device / "mem_info_vram_total").read_text(encoding="utf-8")) * _BYTES_TO_GIB
+            used_file = device / "mem_info_vram_used"
+            used = int(used_file.read_text(encoding="utf-8")) * _BYTES_TO_GIB if used_file.is_file() else 0.0
+        except (OSError, ValueError):
+            continue
+        if total < 3.5:  # The small share a processor reserves for its own graphics.
+            continue
+        name = ""
+        product = device / "product_name"
+        if product.is_file():
+            name = product.read_text(encoding="utf-8", errors="replace").strip()
+        if not name and shutil.which("lspci"):
+            found = re.findall(r"\[([^\[\]]*Radeon[^\[\]]*)\]", _run_cmd(["lspci", "-s", device.resolve().name]))
+            name = found[-1] if found else ""
+        name = name or "AMD Radeon"
+        specs, estimated = lookup_gpu_specs(name, total)
+        gpus.append(GpuInfo(
+            index=len(gpus), name=name, vendor="amd", vram_total_gib=round(total, 2), vram_free_gib=round(total - used, 2),
+            vram_used_gib=round(used, 2), bandwidth_gbps=specs.bandwidth_gbps, bandwidth_estimated=estimated,
+            has_tensor_cores=specs.has_tensor_cores, supports_flash_attn=specs.supports_flash_attn, source_tool="sysfs",
+        ))
+    return gpus
+
+
 def _detect_windows_fallback_gpus() -> list[GpuInfo]:
     if sys.platform != "win32":
         return []
@@ -183,12 +250,15 @@ def _detect_windows_fallback_gpus() -> list[GpuInfo]:
 
     gpus: list[GpuInfo] = []
     idx = 0
+    exact = _windows_video_memory()
     for item in items:
         name = str(item.get("Name") or "").strip()
         if not name or any(skip in name.lower() for skip in ("virtual", "basic display", "rdp", "parsec")):
             continue
         raw_ram = item.get("AdapterRAM") or 0
-        vram_gib = (float(raw_ram) * _BYTES_TO_GIB) if raw_ram else 0.0
+        vram_gib = exact.get(name) or ((float(raw_ram) * _BYTES_TO_GIB) if raw_ram else 0.0)
+        if is_integrated(name, vram_gib):
+            continue
         vendor = (
             "amd" if any(k in name.lower() for k in ("amd", "radeon")) else
             "intel" if "intel" in name.lower() else
@@ -196,7 +266,7 @@ def _detect_windows_fallback_gpus() -> list[GpuInfo]:
         )
         specs, is_est = lookup_gpu_specs(name, vram_gib)
         notes = [specs.note] if specs.note else []
-        if vram_gib >= 3.9 and vendor in ("amd", "intel"):
+        if name not in exact and vram_gib >= 3.9 and vendor in ("amd", "intel"):
             notes.append("Note: Windows WMI caps AdapterRAM at 4 GiB for some GPUs; verify actual VRAM")
         gpus.append(
             GpuInfo(
@@ -586,7 +656,8 @@ def _detect_vulkan_gpus() -> list[GpuInfo]:
             cur_name = s.split("=", 1)[-1].strip()
         elif s.startswith("deviceType"):
             cur_type = s.split("=", 1)[-1].strip()
-            if cur_name and "CPU" not in cur_type.upper() and "VIRTUAL" not in cur_type.upper():
+            # Built-in graphics report no memory size here: planned on the processor.
+            if cur_name and not any(kind in cur_type.upper() for kind in ("CPU", "VIRTUAL", "INTEGRATED")):
                 lowered = cur_name.lower()
                 vendor = (
                     "amd" if any(k in lowered for k in ("amd", "radeon")) else
@@ -636,6 +707,8 @@ def detect_hardware_steps(disk_path: str | None = None):
         gpus = _detect_intel_xpu_gpus()
     if not gpus:
         gpus = _detect_windows_fallback_gpus()
+    if not gpus and sys.platform.startswith("linux"):
+        gpus = _detect_linux_amd_gpus()
     if not gpus:
         gpus = _detect_vulkan_gpus()
     if gpus:

@@ -19,6 +19,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+from .blueprints import start_script
 from .doctor import model_files
 from .hf_hub import fetch_json
 from .runner import llama_cpp_version, lmstudio_home, lmstudio_runtime
@@ -86,8 +87,7 @@ def entry_from_blueprint(resolved: dict[str, Any], llama_server: str | None = No
         "repo": model["repo"], "file": model["file"], **upstream(model["repo"] or "", model["file"] or "", offline),
         "context": resolved["context"], "kv": resolved["kv"], "sampling": resolved["sampling"],
         "env": resolved["env"], "commands": resolved["commands"],
-        "files": [{"name": Path(f["name"]).name, "content": f["content"]}
-                  for f in [*resolved["files"], {"name": "start.ps1", "content": "\n".join(resolved["commands"]) + "\n"}]],
+        "files": [{"name": Path(f["name"]).name, "content": f["content"]} for f in [*resolved["files"], start_script(resolved)]],
     }
 
 

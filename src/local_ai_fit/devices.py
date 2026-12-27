@@ -56,7 +56,10 @@ def advise(hw: HardwareInfo, npus: list[dict[str, str]]) -> dict[str, Any]:
     """``{"npus", "card", "tasks": [{"task", "use", "why"}], "avoid": [{"text", "source"}]}``."""
     card = next((g for g in hw.gpus if g.vram_total_gib >= 4 and not g.unified_memory), None)
     npu = npus[0] if npus else None
-    main = f"{card.name} ({card.vram_total_gib:g} GiB)" if card else "processor" if not hw.gpus else hw.gpus[0].name
+    main = "processor" if not hw.gpus else hw.gpus[0].name
+    if card:
+        many = sum(g.vram_total_gib >= 4 for g in hw.gpus)
+        main = f"{many} cards ({hw.total_vram_gib:g} GiB)" if many > 1 else f"{card.name} ({card.vram_total_gib:g} GiB)"
     why = "dedicated memory and the widest choice of programs" if card else "the choice every program supports"
     tasks = [{"task": task, "use": main, "why": why} for task in ("chat", "code assistant", "long documents")]
     tasks.append({"task": "document search (embeddings)", "use": main if card else "processor",

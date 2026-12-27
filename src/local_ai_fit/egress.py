@@ -205,7 +205,7 @@ def scan(home: Path | None = None, appdata: Path | None = None, env: Mapping[str
 
 
 def parse_listening(text: str, system: str) -> list[tuple[str, int]]:
-    """``(address, port)`` of listening TCP sockets, from ``netstat -ano`` or ``ss -ltnH``."""
+    """``(address, port)`` of listening TCP sockets, from ``netstat -ano``, ``ss -ltnH`` or ``lsof`` (macOS)."""
     out = []
     for line in text.splitlines():
         parts = line.split()
@@ -213,6 +213,10 @@ def parse_listening(text: str, system: str) -> list[tuple[str, int]]:
             if len(parts) < 4 or parts[0] != "TCP" or parts[2] not in ("0.0.0.0:0", "[::]:0"):
                 continue
             local = parts[1]
+        elif system == "darwin":
+            if len(parts) < 2 or parts[-1] != "(LISTEN)":
+                continue
+            local = parts[-2]
         else:
             if len(parts) < 4:
                 continue
@@ -225,15 +229,15 @@ def parse_listening(text: str, system: str) -> list[tuple[str, int]]:
 
 def listening() -> list[dict[str, Any]] | None:
     """AI server ports open on this PC, and whether other machines can reach them; None when unknown."""
-    command = ["netstat", "-ano", "-p", "TCP"] if sys.platform == "win32" else ["ss", "-ltnH"]
+    command = {"win32": ["netstat", "-ano", "-p", "TCP"], "darwin": ["lsof", "-nP", "-iTCP", "-sTCP:LISTEN"]}.get(sys.platform, ["ss", "-ltnH"])
     try:
         out = subprocess.run(command, capture_output=True, text=True, errors="replace", timeout=30, check=False).stdout
     except (OSError, subprocess.SubprocessError):
         return None
     found: dict[int, bool] = {}
-    for address, port in parse_listening(out, sys.platform if sys.platform == "win32" else "linux"):
+    for address, port in parse_listening(out, sys.platform if sys.platform in ("win32", "darwin") else "linux"):
         if port in PORTS:
-            found[port] = found.get(port, False) or address not in ("127.0.0.1", "::1") and not address.startswith("127.")
+            found[port] = found.get(port, False) or address not in ("::1", "localhost") and not address.startswith("127.")
     return [{"port": p, "program": PORTS[p], "from_network": open_} for p, open_ in sorted(found.items())]
 
 

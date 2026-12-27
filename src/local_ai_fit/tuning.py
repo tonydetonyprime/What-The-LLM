@@ -367,7 +367,7 @@ def _llama_cpp(p: _Plan) -> _AppSetup:
                 setting.why += " (not supported by the installed build: left out)"
         if p.hw.gpus and f.n_gpu_layers > 0 and llama_server_sees_gpu(exe or "") is False:
             notes.append(f"The installed llama-server ({exe}) sees no GPU: install a CUDA or Vulkan build, otherwise this runs on the CPU.")
-    exe_text = f'& "{exe}"' if exe and " " in exe else (exe or "llama-server")
+    exe_text = (f'& "{exe}"' if p.hw.os_name == "Windows" else shlex.quote(exe)) if exe and " " in exe else (exe or "llama-server")
     command = " ".join([exe_text, *(f"{x.name} {x.value}".strip() for x in s if x.emit)])
     lines = [f"{x.name} {x.value}".strip() for x in s if x.emit]
     files = [

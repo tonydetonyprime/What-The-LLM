@@ -29,6 +29,9 @@ def on_battery() -> bool | None:
         if not ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(status)):
             return None
         return {0: True, 1: False}.get(status[0])
+    if sys.platform == "darwin":
+        source = _run(["pmset", "-g", "batt"], timeout=5)
+        return True if "'Battery Power'" in source else False if "'AC Power'" in source else None
     supplies = Path("/sys/class/power_supply")
     for supply in supplies.iterdir() if supplies.is_dir() else []:
         try:

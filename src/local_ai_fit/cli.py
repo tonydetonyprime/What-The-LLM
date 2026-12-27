@@ -1282,7 +1282,10 @@ def _write_tuning_files(profile: Any, out: str) -> list[Path]:
     target.mkdir(parents=True, exist_ok=True)
     contents = {f.name: f.content for f in profile.files}
     if profile.commands and not any(name.startswith("start-") for name in contents):
-        contents["start-model.ps1"] = "\n".join(profile.commands) + "\n"
+        if sys.platform == "win32":
+            contents["start-model.ps1"] = "\n".join(profile.commands) + "\n"
+        else:
+            contents["start-model.sh"] = "#!/usr/bin/env bash\n" + "\n".join(profile.commands) + "\n"
     if profile.env:
         contents["app-env.ps1"] = env_script(profile.env) + "\n"
         contents["app-env.sh"] = env_script(profile.env, "bash") + "\n"

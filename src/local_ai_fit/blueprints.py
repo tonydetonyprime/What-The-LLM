@@ -20,7 +20,7 @@ from .config import get_config_dir, load_config
 from .models import FitResult, HardwareInfo
 from .service import analyze_catalog
 from .setups import REPO_URL
-from .tuning import APPS, build_tuning
+from .tuning import APPS, build_tuning, env_script
 from .wiring import HARNESS_NEEDS
 
 USE_CASES = ("general", "coding", "reasoning", "vision", "fast")
@@ -156,6 +156,10 @@ def resolve(
     fit = profile.fit
     if agent and context < HARNESS_NEEDS[agent].min_ctx:
         warnings.append(f"{agent} asks for at least {HARNESS_NEEDS[agent].min_ctx:,} tokens of context.")
+    read_seconds = context / max(1.0, fit.speed.prefill_tps)
+    if read_seconds > 90:
+        warnings.append(f"Reading a full context takes about {round(read_seconds / 60)} min here (estimate): "
+                        "a shorter context answers much sooner.")
     if blueprint["model"]["tools"] and not fit.model.supports_tools:
         warnings.append("Nothing says this model can call tools: check it with wtl test before relying on it.")
     if fit.fit_tier not in ("optimal_gpu", "tight_gpu"):
@@ -166,14 +170,16 @@ def resolve(
     pages = language.budget(chosen["language"], ratio, fit.ctx_size).pages if ratio else None
     file = next((f["file"] for f in fit.model.files if f.get("quant") == fit.quant.name), None)
     return {
-        "blueprint": blueprint["name"], "inputs": chosen,
+        "blueprint": blueprint["name"], "inputs": chosen, "os": hw.os_name,
         "model": {"id": fit.model.id, "name": fit.model.name, "repo": fit.model.hf_gguf_repo, "quant": fit.quant.name, "file": file},
         "app": profile.app.id, "context": fit.ctx_size, "kv": fit.kv_cache_type,
         "gpu_layers": f"{fit.n_gpu_layers} of {fit.total_layers}", "memory_gib": round(fit.memory.total_gib, 1),
         "tokens_per_second": fit.speed.range_text() + " (estimate)", "pages": pages,
         "sampling": sampling, "settings": [{"name": s.name, "value": s.value, "why": s.why} for s in profile.settings],
         "env": profile.env, "commands": profile.commands,
-        "files": [f.to_dict() for f in profile.files], "warnings": [*warnings, *profile.warnings],
+        # Only the scripts this system can run.
+        "files": [f.to_dict() for f in profile.files if not f.name.endswith(".sh" if hw.os_name == "Windows" else ".ps1")],
+        "warnings": [*warnings, *profile.warnings],
     }
 
 
@@ -242,11 +248,18 @@ def remember(name: str, resolved: dict[str, Any]) -> None:
     (_folder() / f"{name}.applied.json").write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
+def start_script(resolved: dict[str, Any]) -> dict[str, str]:
+    """The commands as a script for the system the setup was computed for."""
+    body = "\n".join([env_script(resolved["env"], "powershell" if resolved["os"] == "Windows" else "bash"), *resolved["commands"]]).strip()
+    if resolved["os"] == "Windows":
+        return {"name": "start.ps1", "content": body + "\n"}
+    return {"name": "start.sh", "content": "#!/usr/bin/env bash\n" + body + "\n"}
+
+
 def write_files(resolved: dict[str, Any], folder: Path, force: bool = False) -> tuple[list[str], list[str]]:
     """Write the configuration files; a file that exists is kept unless ``force``."""
     folder.mkdir(parents=True, exist_ok=True)
-    start = "\n".join(resolved["commands"])
-    files = [*resolved["files"], {"name": "start.ps1", "content": start + "\n"}]
+    files = [*resolved["files"], start_script(resolved)]
     written, kept = [], []
     for item in files:
         target = folder / Path(item["name"]).name
