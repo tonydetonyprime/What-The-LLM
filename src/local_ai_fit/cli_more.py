@@ -6,6 +6,7 @@ import argparse
 import json
 import urllib.request
 from collections.abc import Callable
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
@@ -13,7 +14,7 @@ from rich import box
 from rich.table import Table
 from rich.text import Text
 
-from . import blueprints, doctor, language, planner
+from . import __version__, blueprints, doctor, language, lockfile, migrate, planner
 from .agent_check import ServerError, find_server, measure_speed
 from .community_data import load_blueprints, load_words
 
@@ -268,6 +269,125 @@ def _cmd_plan(args: argparse.Namespace) -> int:
     return 0
 
 
+def _lock_entries(names: list[str], args: argparse.Namespace) -> list[dict[str, Any]]:
+    from .cli import _resolve_hw
+
+    hw = _resolve_hw(args)
+    return [lockfile.entry_from_blueprint(blueprints.resolve(_find_blueprint(name), hw), hw.runtimes.llama_server_path, args.offline)
+            for name in names]
+
+
+def _cmd_lock_write(args: argparse.Namespace) -> int:
+    console, print_json = _out()
+    entries = _lock_entries(args.blueprint, args)
+    path = Path(args.file)
+    lockfile.save(path, entries, __version__)
+    if args.json:
+        print_json(lockfile.load(path))
+        return 0
+    for entry in entries:
+        console.print(Text(f"{entry['name']}: {entry['file']} ({entry['app']} {entry['app_version'] or 'version unknown'})"))
+        if not entry["sha256"]:
+            console.print("[yellow]  Hugging Face could not be read for this file: no checksum recorded.[/yellow]")
+    console.print(Text(f"Written to {path}. Keep it with your project; check it with: wtl lock check"))
+    return 0
+
+
+def _cmd_lock_check(args: argparse.Namespace) -> int:
+    console, print_json = _out()
+    from .cli import _resolve_hw
+
+    path = Path(args.file)
+    lock = lockfile.load(path)
+    server = _resolve_hw(args).runtimes.llama_server_path
+    known = lockfile.local_models()
+    folder = path.parent / "wtl-config"
+    results, written = [], []
+    with console.status("Comparing this PC with the lock") if not args.json else nullcontext():
+        for entry in lock["entries"]:
+            if args.restore:
+                written += lockfile.restore(entry, folder / str(entry["name"]), args.force)
+            checks = lockfile.check_entry(entry, known, folder / str(entry["name"]), args.hash, server)
+            results.append({"name": entry["name"], "checks": checks})
+    bad = any(c["state"] in ("differs", "missing") for r in results for c in r["checks"])
+    if args.json:
+        print_json({"entries": results, "written": written})
+        return 1 if bad else 0
+    colors = {"same": "green", "differs": "yellow", "missing": "red", "unknown": "dim"}
+    for result in results:
+        console.print(Text(result["name"], style="bold"))
+        for c in result["checks"]:
+            console.print(Text.assemble("  ", (f"{c['state']:8}", colors[c["state"]]), f"{c['what']}: {c['detail']}" if c["detail"] else c["what"]))
+    if written:
+        console.print(Text("Written: " + ", ".join(written)))
+    return 1 if bad else 0
+
+
+def _cmd_lock_upgrade(args: argparse.Namespace) -> int:
+    console, print_json = _out()
+    path = Path(args.file)
+    lock = lockfile.load(path)
+    entries, changes = lockfile.upgrades(lock)
+    changed = entries != lock["entries"]
+    if args.yes and changed:
+        lockfile.save(path, entries, __version__)
+    if args.json:
+        print_json({"changes": changes, "written": bool(args.yes and changed)})
+        return 0
+    for line in changes or ["Every locked file is still the one published."]:
+        console.print(Text(line))
+    if changed and not args.yes:
+        console.print("Nothing was written. Add --yes to record the new files.")
+    return 0
+
+
+def _cmd_migrate(args: argparse.Namespace) -> int:
+    console, print_json = _out()
+    from .cli import _resolve_hw
+
+    result = None
+    if args.source:
+        text = Path(args.source).read_text(encoding="utf-8", errors="replace")[:100_000]
+        result = migrate.migrate(text, args.to, _resolve_hw(args).total_vram_gib)
+        if args.out:
+            target = Path(args.out)
+            if target.exists() and not args.force:
+                raise ValueError(f"{target} already exists: choose another name or add --force.")
+            target.write_text("\n".join(result["output"]) + "\n", encoding="utf-8")
+    elif not args.probe:
+        raise ValueError("Give a Modelfile or a llama-server script, or --probe <server address>.")
+    answers = []
+    for url in args.probe or []:
+        server = find_server(url)
+        answers.append({"url": server.url, "model": server.model, "answers": migrate.probe(server)})
+    if args.json:
+        print_json({**(result or {}), "probes": answers})
+        return 0
+    if result:
+        console.print(Text(f"From {result['from']} to {result['to']}", style="bold"))
+        table = Table(box=box.SIMPLE_HEAD)
+        for column in ("Your line", "State", "Becomes", "Why"):
+            table.add_column(column, overflow="fold")
+        colors = {"translated": "green", "approximated": "yellow", "lost": "red", "check": "yellow", "added": "cyan"}
+        for r in result["report"]:
+            table.add_row(Text(r["source"]), Text(r["status"], style=colors[r["status"]]), Text(r["target"]), Text(r["note"]))
+        console.print(table)
+        console.print(Text(", ".join(f"{n} {status}" for status, n in result["counts"].items() if n) + "."))
+        console.print()
+        for name, value in result["env"].items():
+            console.print(Text(f"$env:{name} = '{value}'"))
+        for line in result["output"]:
+            console.print(Text(line), soft_wrap=True)
+        if args.out:
+            console.print(Text(f"Written to {args.out}."))
+    for index, prompt in enumerate(migrate.PROBES if answers else []):
+        console.print(Text(f"\n{prompt}", style="bold"))
+        for a in answers:
+            console.print(Text(f"  {a['url']} ({a['model']}):", style="dim"))
+            console.print(Text(f"  {a['answers'][index]}"))
+    return 0
+
+
 def register(sub: Any, cli_hw: Callable[[argparse.ArgumentParser], None]) -> None:
     """Add these commands to the parser built by :mod:`local_ai_fit.cli`."""
     words = sub.add_parser("words", help="How many words and pages fit, in your language, counted with your model")
@@ -315,3 +435,33 @@ def register(sub: Any, cli_hw: Callable[[argparse.ArgumentParser], None]) -> Non
     plan.add_argument("--json", action="store_true", help="Output as JSON")
     cli_hw(plan)
     plan.set_defaults(func=_cmd_plan)
+
+    lock = sub.add_parser("lock", help="Pin a working setup in wtl.lock, check it, upgrade it")
+    lock_actions = lock.add_subparsers(dest="action", required=True)
+    write = lock_actions.add_parser("write", help="Pin the setup of one or more blueprints on this PC")
+    write.add_argument("--blueprint", action="append", required=True, help="Blueprint name (repeat for several)")
+    write.add_argument("--offline", action="store_true", help="Do not ask Hugging Face for checksums")
+    write.set_defaults(func=_cmd_lock_write)
+    checking = lock_actions.add_parser("check", help="Compare this PC with the lock")
+    checking.add_argument("--hash", action="store_true", help="Read every model file and compare its SHA-256 (slow on large files)")
+    checking.add_argument("--restore", action="store_true", help="Write back the missing configuration files (wtl-config/)")
+    checking.add_argument("--force", action="store_true", help="With --restore, also replace changed files")
+    checking.set_defaults(func=_cmd_lock_check)
+    upgrade = lock_actions.add_parser("upgrade", help="See which locked files changed on Hugging Face")
+    upgrade.add_argument("--yes", action="store_true", help="Record the new files")
+    upgrade.set_defaults(func=_cmd_lock_upgrade)
+    for action in (write, checking, upgrade):
+        action.add_argument("--file", default="wtl.lock", help="Lock file (default: wtl.lock)")
+        action.add_argument("--json", action="store_true", help="Output as JSON")
+    for action in (write, checking):
+        cli_hw(action)
+
+    moving = sub.add_parser("migrate", help="Move an Ollama or llama.cpp setup to another program, line by line")
+    moving.add_argument("source", nargs="?", help="A Modelfile, or a file holding a llama-server command")
+    moving.add_argument("--to", choices=migrate.TARGETS, default="llama.cpp", help="Program to move to (default: llama.cpp)")
+    moving.add_argument("--out", help="Write the result to this file")
+    moving.add_argument("--force", action="store_true", help="Replace --out if it exists")
+    moving.add_argument("--probe", action="append", help="Ask a running server three fixed questions (repeat to compare two)")
+    moving.add_argument("--json", action="store_true", help="Output as JSON")
+    cli_hw(moving)
+    moving.set_defaults(func=_cmd_migrate)
