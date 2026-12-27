@@ -23,13 +23,29 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from local_ai_fit.hf_hub import HubError, parse_repo_ref, resolve_hf_model  # noqa: E402
+from local_ai_fit.hf_hub import HUB, HubError, fetch_json, parse_repo_ref, resolve_hf_model  # noqa: E402
 from local_ai_fit.setups import clean_setup  # noqa: E402
 
 API = "https://api.github.com"
 DEFAULT_REPO = "tonydetonyprime/What-The-LLM"
 MARKER = "<!-- wtl-community-check -->"
-GOOD_AT = ("Chat", "Coding", "Reasoning", "Vision", "Translation", "Small and fast")
+GOOD_AT = (
+    "Chat", "Coding", "Reasoning", "Translation", "Small and fast", "Vision",
+    "Image to text", "Image generation", "Video", "Speech and sound", "Search and memory",
+)
+_KIND_OF_CHOICE = {
+    "Vision": "vision", "Image to text": "vision", "Image generation": "image",
+    "Video": "video", "Speech and sound": "audio", "Search and memory": "search",
+}
+# What Hugging Face says a model does wins over the choice made in the form.
+_KIND_OF_PIPELINE = {
+    "text-to-image": "image", "image-to-image": "image",
+    "text-to-video": "video", "image-to-video": "video", "video-to-video": "video",
+    "automatic-speech-recognition": "audio", "text-to-speech": "audio",
+    "text-to-audio": "audio", "audio-to-audio": "audio",
+    "feature-extraction": "search", "sentence-similarity": "search", "text-ranking": "search",
+}
+_WEIGHTS = (".gguf", ".safetensors", ".onnx", ".bin", ".pt", ".pth", ".ckpt")
 _HEADINGS = {
     "Hugging Face repository": "repo",
     "Good at": "good_at",
@@ -38,6 +54,7 @@ _HEADINGS = {
     "Speed you measured": "speed",
 }
 _CHECKED = ("asked", "repo", "name", "params_b", "max_ctx", "min_gib", "files", "vision")
+_EXTRA = ("kind", "size", "license", "gated")  # Absent from entries listed before sections existed.
 
 
 def parse_body(body: str) -> dict[str, str]:
@@ -56,11 +73,50 @@ def _clean(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 
-def inspect_repository(reference: str) -> dict[str, Any]:
+def repository_info(repo: str) -> dict[str, Any]:
+    try:
+        return fetch_json(f"{HUB}/api/models/{repo}?blobs=true", timeout=20)
+    except (OSError, ValueError) as exc:
+        raise HubError(f"{repo} was not found on Hugging Face, or Hugging Face is unreachable ({exc}).") from exc
+
+
+def _media_facts(repo: str, info: dict[str, Any], kind: str) -> dict[str, Any]:
+    """Published facts about an image, video, audio or search model. No memory claim is made."""
+    weights = {
+        str(f.get("rfilename", "")): int(f.get("size") or 0)
+        for f in info.get("siblings") or []
+        if str(f.get("rfilename", "")).lower().endswith(_WEIGHTS)
+    }
+    if not weights:
+        raise HubError(f"{repo} publishes no model file.")
+    gguf = [n for n, size in weights.items() if n.lower().endswith(".gguf") and size]
+    # GGUF files are usually versions of one model: the smallest counts. Otherwise the biggest file is the model.
+    size_bytes = min((weights[n] for n in gguf), default=0) or max(weights.values())
+    return {
+        "repo": repo,
+        "name": repo.split("/")[-1],
+        "params_b": 0,
+        "max_ctx": 0,
+        "min_gib": round(size_bytes / 1024**3, 2),
+        "files": len(weights),
+        "vision": False,
+        "kind": kind,
+        "size": "smallest" if gguf else "largest",
+    }
+
+
+def inspect_repository(reference: str, choice: str = "") -> dict[str, Any]:
     """The facts Hugging Face publishes about a shared model."""
     ref = parse_repo_ref(reference)
     if ref is None:
         raise HubError(f"'{reference}' is not a Hugging Face repository (expected org/name).")
+    info = repository_info(ref.repo_id)
+    tags = [t for t in info.get("tags") or [] if str(t).startswith("license:")]
+    shared = {"license": tags[0].split(":", 1)[1] if tags else "", "gated": bool(info.get("gated"))}
+    pipeline = info.get("pipeline_tag")
+    kind = _KIND_OF_PIPELINE.get(pipeline) or (_KIND_OF_CHOICE.get(choice) if not pipeline else None)
+    if kind and kind != "vision":
+        return {**_media_facts(ref.repo_id, info, kind), **shared}
     spec = resolve_hf_model(ref)
     if not spec.files or not spec.hf_gguf_repo:
         raise HubError(f"{ref.repo_id} has no GGUF file to run locally.")
@@ -72,13 +128,16 @@ def inspect_repository(reference: str) -> dict[str, Any]:
         "min_gib": round(min(f["size_gib"] for f in spec.files), 2),
         "files": len(spec.files),
         "vision": spec.mmproj_gib > 0,
+        "kind": "vision" if _KIND_OF_CHOICE.get(choice) == "vision" else "text",
+        "size": "smallest",
+        **shared,
     }
 
 
 def build(
     issues: list[dict[str, Any]],
     previous: list[dict[str, Any]],
-    inspect: Callable[[str], dict[str, Any]] = inspect_repository,
+    inspect: Callable[[str, str], dict[str, Any]] = inspect_repository,
 ) -> tuple[list[dict[str, Any]], list[tuple[dict[str, Any], str]]]:
     """Turn issues into ``(listed models, [(issue, why it was left out)])``."""
     known = {m["asked"].lower(): m for m in previous}
@@ -92,10 +151,12 @@ def build(
         asked = _clean(fields.get("repo", ""), 200)
         if not asked:
             continue
+        good_at = fields.get("good_at", "")
+        good_at = good_at if good_at in GOOD_AT else "Chat"
         entry = known.get(asked.lower())  # Already checked: no need to read the files again.
         if entry is None:
             try:
-                entry = {"asked": asked, **inspect(asked)}
+                entry = {"asked": asked, **inspect(asked, good_at)}
             except Exception as exc:  # One broken submission must not block the others.
                 rejected.append((issue, str(exc)))
                 continue
@@ -103,10 +164,10 @@ def build(
         if key in models:
             continue
         reactions = issue.get("reactions") or {}
-        good_at = fields.get("good_at", "")
         models[key] = {
             **{name: entry[name] for name in _CHECKED},
-            "good_at": good_at if good_at in GOOD_AT else "Chat",
+            **{name: entry[name] for name in _EXTRA if name in entry},
+            "good_at": good_at,
             "why": _clean(fields.get("why", ""), 280),
             "hardware": _clean(fields.get("hardware", ""), 60),
             "speed": _clean(fields.get("speed", ""), 60),

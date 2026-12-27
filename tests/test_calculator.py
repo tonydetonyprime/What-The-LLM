@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import struct
+from dataclasses import replace
 from pathlib import Path
 
 from local_ai_fit.calculator import compute_kv_bytes, compute_weights_bytes, estimate_fit
@@ -415,3 +416,13 @@ def test_bogus_hf_shard_rejected_and_mmproj_verified() -> None:
     # Verified HF mmproj sizes
     assert get_model("gemma4-e2b").mmproj_gib == 0.92
     assert get_model("qwen3.5-4b").mmproj_gib == 0.63
+
+
+def test_built_in_predictor_is_announced() -> None:
+    model = get_model("qwen3-4b")
+    plain = estimate_fit(_make_hw(), model, get_quant("Q4_K_M"), ctx_size=8192)
+    ahead = estimate_fit(_make_hw(), replace(model, has_mtp=True), get_quant("Q4_K_M"), ctx_size=8192)
+    assert not any("MTP" in w for w in plain.warnings)
+    assert any("MTP" in w for w in ahead.warnings)
+    assert ahead.speed.decode_tps == plain.speed.decode_tps  # Announced, not guessed.
+

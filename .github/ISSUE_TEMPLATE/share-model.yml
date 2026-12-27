@@ -1,5 +1,5 @@
 name: Share a model
-description: Suggest a local model others should try. It appears on the Community page.
+description: Suggest a local model others should try (text, image, video or sound). It appears on the Community page.
 title: "[Model] "
 body:
   - type: markdown
@@ -11,7 +11,7 @@ body:
     id: repo
     attributes:
       label: Hugging Face repository
-      description: The repository with the GGUF files, or its link.
+      description: The repository with the model files, or its link. Language models need GGUF files.
       placeholder: org/model-GGUF
     validations:
       required: true
@@ -23,9 +23,14 @@ body:
         - Chat
         - Coding
         - Reasoning
-        - Vision
         - Translation
         - Small and fast
+        - Vision
+        - Image to text
+        - Image generation
+        - Video
+        - Speech and sound
+        - Search and memory
     validations:
       required: true
   - type: textarea
@@ -44,4 +49,4 @@ body:
     id: speed
     attributes:
       label: Speed you measured
-      placeholder: 42 tok/s with Q4_K_M
+      placeholder: 42 tok/s with Q4_K_M, or 30 s per image

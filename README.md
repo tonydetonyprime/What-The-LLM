@@ -5,7 +5,7 @@
 <br/>
 
 [![Release](https://img.shields.io/badge/Release-v1.2.0-FF7FA8?style=for-the-badge)](https://github.com/tonydetonyprime/What-The-LLM/releases)
-[![Tests](https://img.shields.io/badge/Tests-111%20passed-10B981?style=for-the-badge)](#development)
+[![Tests](https://img.shields.io/badge/Tests-115%20passed-10B981?style=for-the-badge)](#development)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-22C55E?style=for-the-badge)](LICENSE)
 
@@ -189,7 +189,16 @@ In terminals that can draw it, `wtl`, `wtl scan`, `wtl web` and `wtl doctor` ope
 | Compute buffers and runtime overhead | **Estimated** |
 | Tokens per second | **Estimated** from memory bandwidth |
 
-Speed is the least certain number. It depends on drivers, app version and background load. If it matters to you, measure it once: `--calibrate` then corrects every later estimate.
+Speed is the least certain number. It depends on drivers, app version and background load. As a check, estimates were compared with LM Studio on one PC (GTX 1660 6 GiB, DDR4-2133, 8k context, other apps open):
+
+| File | Estimated | Measured | Memory on the card, estimated / added |
+| :--- | ---: | ---: | ---: |
+| Nemotron 3 Nano 4B, Q8 | 7.9 tok/s | 8.8 tok/s | 3.4 / 3.0 GiB |
+| Qwen3.5 9B, Q8 | 2.1 tok/s | 2.8 tok/s | 3.7 / 3.6 GiB |
+| Gemma 4 12B, Q6 | 1.9 tok/s | 2.2 tok/s | 3.6 / 4.2 GiB |
+| A 9B Q8 with a built-in predictor (MTP) | 1.8 tok/s | 6.2 tok/s | 3.6 / 3.6 GiB |
+
+All four spill into RAM. Without a predictor, speed was 10 to 35% above the estimate. Files with one can be several times faster, and `wtl` says so. This is one PC: treat other machines as unverified until measured. `--calibrate` corrects every later estimate with your own measurement.
 
 ```powershell
 wtl bench --gguf ./models/my-model-Q4_K_M.gguf --calibrate
@@ -240,11 +249,11 @@ Only the dashboard on your own PC can start programs: it is refused to other web
 
 The *Community* button, at the top right of the dashboard, holds what people share: models worth trying, and settings that worked on their graphics card.
 
-**Models**, ranked by votes:
+**Models**, ranked by votes, in sections: **Text**, **Image to text**, **Images**, **Video**, **Sound** and **Search** (embeddings).
 
-- **Share one**: [open the form](https://github.com/tonydetonyprime/What-The-LLM/issues/new?template=share-model.yml). The repository is checked on Hugging Face, and it must hold GGUF files.
+- **Share one**: [open the form](https://github.com/tonydetonyprime/What-The-LLM/issues/new?template=share-model.yml). The repository is checked on Hugging Face. Language models need GGUF files; image, video, sound and search models may use other formats.
 - **Vote**: add 👍 or 👎 on the model's issue.
-- **Try it**: *Check on my PC* sizes every published file for your hardware.
+- **Try it**: for a language model, *Check on my PC* sizes every published file for your hardware. For the other kinds, the card shows the published file sizes and license only: their memory needs depend on the workflow.
 
 **Settings tested by others**:
 
@@ -354,7 +363,7 @@ cd What-The-LLM
 uv run --with pytest pytest
 ```
 
-The 111 tests run offline. The core uses only the Python standard library plus Rich, so please keep new code free of extra dependencies.
+The 115 tests run offline. The core uses only the Python standard library plus Rich, so please keep new code free of extra dependencies.
 
 Bug reports and ideas are welcome in the [issues](https://github.com/tonydetonyprime/What-The-LLM/issues). For a wrong estimate, include the output of `wtl check <model> --json` and the speed you measured. Remove personal folder names from the paths first.
 

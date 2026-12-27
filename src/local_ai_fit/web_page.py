@@ -74,7 +74,7 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
 .link { color: var(--pink-soft); text-decoration: underline; text-underline-offset: 2px; }
 
 /* Header and tab bar */
-.top { position: relative; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; row-gap: 8px; padding: 12px 18px 2px; }
+.top { position: relative; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; row-gap: 8px; padding: 12px 18px 2px; overflow-x: clip; }  /* Drifting petals never widen the page */
 .brand { grid-column: 2; position: relative; display: flex; align-items: center; justify-content: center; width: min(340px, 100%); height: 118px; }
 .brand::before { content: ""; position: absolute; inset: -16px -30px; background: radial-gradient(closest-side, rgba(255,127,168,.17), transparent); pointer-events: none; }
 .top .chip { grid-column: 3; justify-self: end; position: relative; }
@@ -237,6 +237,9 @@ button.row.on { background: rgba(255,127,168,.11); }
 .more > summary::-webkit-details-marker { display: none; }
 .more > :not(summary) { text-align: left; margin-top: 12px; }
 .more h2 { text-align: left; }
+.seg.chips { flex-wrap: wrap; justify-content: center; border-radius: 20px; margin: 16px 0 10px; }
+.seg.chips .thumb { display: none; }
+.seg.chips button[aria-selected="true"] { background: #63636a; }
 .intro { text-align: center; color: var(--dim); margin: 14px auto 16px; max-width: 46ch; }
 .empty { text-align: center; color: var(--dim); padding: 48px 12px; margin: 0; }
 .small { font-size: .82rem; color: var(--dim); }
@@ -290,7 +293,9 @@ a.btn:not(.primary) { color: var(--text); }
   .filters .selects select { flex: 1; min-width: 0; }
 }
 @media (max-width: 430px) {
-  .seg.main button { padding: 0 5px; font-size: .82rem; }  /* Six tabs on a phone */
+  .navbar { padding: 8px 6px; }
+  .seg.main { gap: 0; }
+  .seg.main button { padding: 0 3px; font-size: .79rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -517,13 +522,19 @@ a.btn:not(.primary) { color: var(--text); }
   <section class="panel" id="community" aria-label="Community" hidden>
     <div class="center" style="margin-top:22px"><h1 class="name">Community</h1>
       <p class="meta">Models people share, ranked by their votes on GitHub.</p></div>
-    <div class="actions"><a class="btn primary" href="https://github.com/tonydetonyprime/What-The-LLM/issues/new?template=share-model.yml" target="_blank" rel="noopener">Share a model</a></div>
+    <div class="actions"><a class="btn primary" id="cShare" href="https://github.com/tonydetonyprime/What-The-LLM/issues/new?template=share-model.yml" target="_blank" rel="noopener">Share a model</a></div>
+    <div class="center"><div class="seg chips" id="cKind" role="tablist" aria-label="Kind of model">
+      <button role="tab" data-v="all">All</button><button role="tab" data-v="text">Text</button><button role="tab" data-v="vision">Image to text</button>
+      <button role="tab" data-v="image">Images</button><button role="tab" data-v="video">Video</button><button role="tab" data-v="audio">Sound</button>
+      <button role="tab" data-v="search">Search</button></div></div>
     <div class="center"><div class="seg" id="cSort" role="tablist" aria-label="Order">
       <button role="tab" data-v="top">Top rated</button><button role="tab" data-v="new">New</button></div></div>
     <div id="cOut" aria-live="polite"></div>
-    <h2>Settings tested by others</h2>
-    <p class="small">What people got on their own PC. They report it themselves; nothing here is verified.</p>
-    <div id="cSetups" aria-live="polite"></div>
+    <div id="cSetupsBox">
+      <h2>Settings tested by others</h2>
+      <p class="small">What people got on their own PC. They report it themselves; nothing here is verified.</p>
+      <div id="cSetups" aria-live="polite"></div>
+    </div>
   </section>
 
   <section class="panel" id="compare" role="tabpanel" hidden>
@@ -1188,7 +1199,7 @@ async function loadMedia() {
   try {
     const d = await api('/api/media', params());
     if ($('#kind').value() !== 'media') return;
-    $('#modelList').innerHTML = d.media.map(r => `
+    $('#modelList').innerHTML = '<p class="small" style="padding:12px 18px 0">Rough figures, not measured on your PC. Memory and time change with the workflow.</p>' + d.media.map(r => `
       <div class="row">
         <span class="grow"><span class="title">${esc(r.model.name)}</span>
           <span class="sub">${dot(r.fit_tier)}${tierName(r.fit_tier)}, ${esc(r.model.category)} with ${esc(r.model.recommended_tool)}</span></span>
@@ -1277,24 +1288,36 @@ async function loadCommunity() {
   renderCommunity();
 }
 
+const SECTIONS = {
+  text: { choice: 'Chat' }, vision: { choice: 'Image to text' }, image: { choice: 'Image generation' },
+  video: { choice: 'Video' }, audio: { choice: 'Speech and sound' }, search: { choice: 'Search and memory' },
+};
+
 function renderCommunity() {
   if (!S.community) return;
   const score = m => m.up - m.down, newest = (a, b) => String(b.created_at).localeCompare(String(a.created_at));
   const byVotes = (a, b) => score(b) - score(a) || b.up - a.up || newest(a, b);
-  const list = [...S.community].sort($('#cSort').value() === 'new' ? newest : byVotes);
+  const kind = $('#cKind').value(), section = SECTIONS[kind];
+  $('#cShare').href = `${REPO_URL}/issues/new?template=share-model.yml` + (section ? `&good-at=${encodeURIComponent(section.choice)}` : '');
+  $('#cSetupsBox').hidden = !['all', 'text'].includes(kind);
+  const list = S.community.filter(m => kind === 'all' || (m.kind || 'text') === kind)
+    .sort($('#cSort').value() === 'new' ? newest : byVotes);
   const card = (m, i) => {
-    const facts = [m.good_at, `${Number(m.params_b).toFixed(1)}B parameters`, `files from ${Number(m.min_gib).toFixed(1)} GiB`, m.vision && 'vision'].filter(Boolean);
+    const language = ['text', 'vision'].includes(m.kind || 'text');
+    const facts = [m.good_at, language && `${Number(m.params_b).toFixed(1)} billion parameters`,
+      m.size === 'largest' ? `largest file ${Number(m.min_gib).toFixed(1)} GiB` : `files from ${Number(m.min_gib).toFixed(1)} GiB`,
+      m.license && `license ${m.license}`, m.gated && 'access to request'].filter(Boolean);
     const measured = m.speed ? ` Measured ${m.speed}${m.hardware ? ' on ' + m.hardware : ''}.` : '';
     return `<article class="entry"><span class="rank">${i + 1}</span>
       <div class="grow"><p class="title">${esc(m.name)}</p><p class="small">${esc(facts.join(', '))}</p>
         <p class="why">${esc(m.why)}</p><p class="small">${esc(`Shared by ${m.author}.${measured}`)}</p>
-        <div class="actions"><button class="btn mini" data-try="${esc(m.repo)}">Check on my PC</button>
+        <div class="actions">${language ? `<button class="btn mini" data-try="${esc(m.repo)}">Check on my PC</button>` : outside(HF + hfPath(m.repo), 'Get it on Hugging Face', 'btn mini')}
           <a class="btn mini" href="${REPO_URL}/issues/${Number(m.issue)}" target="_blank" rel="noopener">Vote on GitHub</a></div></div>
       <span class="votes">👍 ${Number(m.up)} 👎 ${Number(m.down)}</span></article>`;
   };
   $('#cOut').innerHTML = list.length
     ? '<div class="list" style="margin-top:18px">' + list.map(card).join('') + '</div>'
-    : '<p class="empty">Nothing shared yet. Be the first to share a model.</p>';
+    : `<p class="empty">Nothing shared ${section ? 'in this section' : 'yet'}. Be the first to share a model.</p>`;
 }
 
 /* ---- Search ---- */
@@ -1624,6 +1647,7 @@ function init() {
   }).pick('chat');
   segmented($('#tThink')).pick('auto');
   segmented($('#cSort'), renderCommunity).pick('top');
+  segmented($('#cKind'), renderCommunity).pick('all');
   segmented($('#simMode'), mode => {
     S.sim.mode = mode;
     $('#simBox').hidden = $('#simChip').hidden = mode === 'this';

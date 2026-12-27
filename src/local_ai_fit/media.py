@@ -78,7 +78,6 @@ def analyze_media_models(
     vram_b = effective_vram_budget(hw, use_total_vram=use_total_vram, vram_reserve_gib=vram_reserve_gib)
     ram_b = effective_ram_budget(hw, use_total_ram=False, ram_reserve_gib=ram_reserve_gib)
     gpu = hw.primary_gpu
-    bw_ratio = (gpu.bandwidth_gbps / 360.0) if gpu else 0.15
     cat = category.lower()
 
     results: list[MediaFitResult] = []
@@ -87,7 +86,9 @@ def analyze_media_models(
             continue
         if gpu and vram_b >= m.vram_required_gib * 1.12:
             tier = "optimal_gpu"
-            est = f"{m.speed_note} (scaled ~{bw_ratio / max(0.1, m.speed_ref_bw_gbps / 360.0):.1f}×)"
+            # The note was written for a reference card; say how this one compares.
+            slower = m.speed_ref_bw_gbps / max(1.0, gpu.bandwidth_gbps)
+            est = f"{m.speed_note} on a faster card, up to {slower:.1f}× longer on yours" if slower > 1.15 else m.speed_note
         elif gpu and vram_b >= m.vram_required_gib * 0.96:
             tier = "tight_gpu"
             est = f"{m.speed_note} (low VRAM margin)"

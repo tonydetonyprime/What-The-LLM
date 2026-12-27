@@ -368,6 +368,8 @@ def estimate_fit(
         warnings.append(
             f"{lookup_bytes / _BYTES_PER_GIB:.1f} GiB of n-gram embedding tables are read from disk on demand: keep this model on an SSD"
         )
+    if model.has_mtp:
+        warnings.append("This file has a built-in predictor (MTP): apps that use it can answer several times faster than estimated")
     if model.compute_multiplier > 1.05:
         warnings.append(f"Looped architecture: about {model.compute_multiplier:.1f}x more compute per token than its size suggests")
     if quant.needs_imatrix:
