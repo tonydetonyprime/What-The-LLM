@@ -219,7 +219,7 @@ wtl web
   <img src="assets/dashboard.png" alt="The What The LLM dashboard: the best model for this PC with its speed in words a second, the memory it uses and how many words it remembers, then the list of models that run" width="80%"/>
 </div>
 
-The dashboard runs locally at `http://127.0.0.1:8765`. It speaks plain words (*Runs well*, *very fast*, *12k words remembered*) and keeps the technical figures behind *Technical details* and *Advanced* buttons.
+The dashboard runs locally at `http://127.0.0.1:8765`. It has a dark theme and a light one, white and blossom pink: it follows your system, and the button at the top left switches it. It speaks plain words (*Runs well*, *very fast*, *12k words remembered*) and keeps the technical figures behind *Technical details* and *Advanced* buttons.
 
 | Tab | What you do there |
 | :--- | :--- |

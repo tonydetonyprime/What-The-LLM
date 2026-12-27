@@ -45,7 +45,14 @@ _PAGE = r"""<!DOCTYPE html>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="dark">
+<meta name="color-scheme" content="dark light">
+<script>
+(() => {
+  let saved;
+  try { saved = localStorage.getItem('wtl-theme'); } catch {}
+  document.documentElement.dataset.theme = saved || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+})();
+</script>
 <title>What The LLM</title>
 <link rel="icon" href="data:image/svg+xml;base64,__FAVICON__">
 <style>
@@ -57,11 +64,29 @@ _PAGE = r"""<!DOCTYPE html>
   --pink-fill: linear-gradient(180deg, #ffc9dc 0%, #ffa3c1 48%, #ff7fa8 100%);
   --ok: #30d158; --warn: #ff9f0a; --cool: #64d2ff; --bad: #ff6961;
   --ease: cubic-bezier(.32, .72, 0, 1);
+  --page: none; --thumb: #63636a; --glass: rgba(57,57,60,.82); --shadow: rgba(0,0,0,.34); --hover: rgba(255,255,255,.045);
+  --warn-text: #ffd08a; --bad-text: #ffb3ae; --code: #121214; --petal-color: #ffa3c1;
+  --word-1: #ffd3e1; --word-2: #ffa3c1; --word-3: #ff7fa8;
+  --meter-1: #ff7fa8; --meter-2: #ffaec9; --meter-3: #ffd9e6; --meter-4: #b4617d; --meter-5: #7d4a5c;
+}
+/* Light: white blushing into blossom pink, with the deep plum of the flower's heart for text */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #ffffff; --surface: #fff2f6; --control: #ffe3ed; --control-hi: #ffd2e1;
+  --line: rgba(125,25,65,.11); --text: #3d0f20; --dim: #86596a;
+  --pink: #e0457a; --pink-soft: #b4235a;
+  --pink-fill: linear-gradient(180deg, #ffd9e6 0%, #ffb3cc 48%, #ff92b6 100%);
+  --ok: #1d8a3c; --warn: #b26a00; --cool: #0f74a8; --bad: #c5342c;
+  --page: linear-gradient(180deg, #ffd5e5 0, #ffe8f0 220px, #fff6f9 520px, #ffffff 900px);
+  --thumb: #ffffff; --glass: rgba(255,255,255,.76); --shadow: rgba(150,35,80,.14); --hover: rgba(180,35,90,.05);
+  --warn-text: #875000; --bad-text: #9c1f18; --code: #fff8fa; --petal-color: #ff9dbd;
+  --word-1: #ff6f9e; --word-2: #e8507f; --word-3: #b4235a;
+  --meter-1: #f0568a; --meter-2: #ff94b8; --meter-3: #f9b9d0; --meter-4: #a94f6d; --meter-5: #6e3347;
 }
 * { box-sizing: border-box; }
 html { scrollbar-gutter: stable; }
 body {
-  margin: 0; background: var(--bg); color: var(--text); line-height: 1.45; font-size: 15px;
+  margin: 0; background: var(--page) no-repeat var(--bg); color: var(--text); min-height: 100vh; line-height: 1.45; font-size: 15px;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", Roboto, system-ui, sans-serif;
   -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent;
 }
@@ -83,12 +108,18 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
 .top .community:active { transform: scale(.95); }
 .top .community[aria-current="page"] { background: var(--pink-fill); color: var(--plum); font-weight: 650; }
 .community svg { width: 17px; height: 17px; fill: currentColor; }
+.top .theme { position: absolute; top: 14px; left: 18px; z-index: 1; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 99px; background: var(--control); transition: background .25s, transform .2s var(--ease); }
+.top .theme:hover { background: var(--control-hi); }
+.top .theme:active { transform: scale(.92); }
+.theme svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.theme .moon, :root[data-theme="light"] .theme .sun { display: none; }
+:root[data-theme="light"] .theme .moon { display: block; }
 
 /* A few petals drifting across the header; the far ones are smaller and soft */
 .petals { position: absolute; inset: 0; overflow: hidden; pointer-events: none;
   -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
 .petals i { position: absolute; left: var(--x); top: var(--y); width: var(--s); height: var(--s); opacity: var(--o); filter: blur(var(--b, 0px)); animation: fall var(--t) linear var(--w) infinite; }
-.petals i::before { content: ""; display: block; width: 100%; height: 100%; background: #ffa3c1;
+.petals i::before { content: ""; display: block; width: 100%; height: 100%; background: var(--petal-color);
   -webkit-mask: var(--petal) center / contain no-repeat; mask: var(--petal) center / contain no-repeat; }
 .petals { --petal: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M50 96C20 76 4 46 20 22C30 7 44 8 50 24C56 8 70 7 80 22C96 46 80 76 50 96Z'/%3E%3C/svg%3E"); }
 @keyframes fall {
@@ -117,14 +148,14 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
 .seg::-webkit-scrollbar { display: none; }
 .seg .thumb {
   position: absolute; top: 3px; bottom: 3px; left: 0; border-radius: 99px; pointer-events: none;
-  background: #63636a; box-shadow: 0 1px 4px rgba(0,0,0,.28); opacity: 0;
+  background: var(--thumb); box-shadow: 0 1px 4px var(--shadow); opacity: 0;
 }
 .seg.ready .thumb { transition: transform .48s var(--ease), width .48s var(--ease), opacity .2s; }
 .seg button {
   position: relative; z-index: 1; flex: 0 0 auto; height: 30px; padding: 0 15px; border-radius: 99px;
   font-size: .86rem; font-weight: 550; white-space: nowrap; transition: color .3s;
 }
-.seg.main { background: rgba(57,57,60,.82); backdrop-filter: blur(22px) saturate(1.6); -webkit-backdrop-filter: blur(22px) saturate(1.6); box-shadow: 0 6px 24px rgba(0,0,0,.28); }
+.seg.main { background: var(--glass); backdrop-filter: blur(22px) saturate(1.6); -webkit-backdrop-filter: blur(22px) saturate(1.6); box-shadow: 0 6px 24px var(--shadow); }
 .seg.main button { height: 34px; padding: 0 19px; font-size: .9rem; }
 .seg.main .thumb { background: var(--pink-fill); box-shadow: inset 0 1px 0 rgba(255,255,255,.55), 0 2px 10px rgba(255,127,168,.34); }
 .seg.main button[aria-selected="true"] { color: var(--plum); font-weight: 650; }
@@ -155,7 +186,7 @@ select {
   background-position: right 19px center, right 14px center; background-size: 5px 5px; background-repeat: no-repeat;
 }
 option { background: var(--surface); }
-.options { position: absolute; z-index: 20; max-height: min(330px, 50vh); overflow-y: auto; overscroll-behavior: contain; padding: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 20px; box-shadow: 0 18px 44px rgba(0,0,0,.5); }
+.options { position: absolute; z-index: 20; max-height: min(330px, 50vh); overflow-y: auto; overscroll-behavior: contain; padding: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 20px; box-shadow: 0 18px 44px var(--shadow); }
 .options button { display: block; width: 100%; padding: 8px 12px; border-radius: 13px; text-align: left; font-size: .92rem; overflow-wrap: anywhere; }
 .options button small { display: block; color: var(--dim); font-size: .78rem; }
 .options button:hover, .options button[aria-selected="true"] { background: var(--control); }
@@ -172,7 +203,7 @@ h2 { font-size: 1.06rem; font-weight: 650; letter-spacing: -.01em; margin: 34px 
 .row { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: 52px; padding: 11px 18px; text-align: left; }
 .row + .row::before { content: ""; position: absolute; top: 0; left: 18px; right: 0; border-top: 1px solid var(--line); }
 button.row { transition: background .18s; }
-button.row:hover { background: rgba(255,255,255,.045); }
+button.row:hover { background: var(--hover); }
 button.row:focus-visible { outline-offset: -3px; }
 button.row.on { background: rgba(255,127,168,.11); }
 .row .grow { flex: 1; min-width: 0; }
@@ -226,8 +257,8 @@ button.row.on { background: rgba(255,127,168,.11); }
 .field .seg button { height: 34px; }
 .searchbar { display: flex; gap: 10px; margin-top: 20px; }
 .note { background: var(--surface); border-radius: 16px; padding: 13px 18px; margin-top: 16px; font-size: .9rem; }
-.note.warn { background: rgba(255,159,10,.12); color: #ffd08a; }
-.note.bad { background: rgba(255,105,97,.13); color: #ffb3ae; }
+.note.warn { background: rgba(255,159,10,.14); color: var(--warn-text); }
+.note.bad { background: rgba(255,105,97,.13); color: var(--bad-text); }
 .note.pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .btn.back { margin-top: 20px; height: 38px; padding: 0 18px 0 16px; gap: 10px; }
 .btn.back::before { content: ""; width: 8px; height: 8px; border-left: 2px solid var(--pink); border-bottom: 2px solid var(--pink); transform: rotate(45deg); }
@@ -239,11 +270,11 @@ button.row.on { background: rgba(255,127,168,.11); }
 .more h2 { text-align: left; }
 .seg.chips { flex-wrap: wrap; justify-content: center; border-radius: 20px; margin: 16px 0 10px; }
 .seg.chips .thumb { display: none; }
-.seg.chips button[aria-selected="true"] { background: #63636a; }
+.seg.chips button[aria-selected="true"] { background: var(--thumb); box-shadow: 0 1px 4px var(--shadow); }
 .intro { text-align: center; color: var(--dim); margin: 14px auto 16px; max-width: 46ch; }
 .empty { text-align: center; color: var(--dim); padding: 48px 12px; margin: 0; }
 .small { font-size: .82rem; color: var(--dim); }
-.code { margin: 0 0 12px; background: #121214; border-radius: 18px; overflow: hidden; }
+.code { margin: 0 0 12px; background: var(--code); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; }
 .code figcaption { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 10px 0 18px; color: var(--dim); font-size: .8rem; overflow-wrap: anywhere; }
 .code pre { margin: 0; padding: 10px 18px 16px; font: .8rem/1.6 ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .heat { width: 100%; border-collapse: separate; border-spacing: 4px; font-size: .8rem; font-variant-numeric: tabular-nums; }
@@ -280,6 +311,7 @@ a.btn:not(.primary) { color: var(--text); }
   .top { padding-left: 14px; padding-right: 14px; }
   .top .community { top: 10px; right: 10px; width: 36px; padding: 0; }
   .community span { display: none; }
+  .top .theme { top: 10px; left: 10px; }
   .navbar { padding-left: 10px; padding-right: 10px; }
   .seg.main { display: flex; width: 100%; }
   .seg.main button { flex: 1 0 auto; padding: 0 8px; font-size: .84rem; }
@@ -305,7 +337,7 @@ a.btn:not(.primary) { color: var(--text); }
 <body>
 <header class="top">
   <div class="petals" aria-hidden="true">
-    <i style="--x:5%;--y:22px;--s:22px;--r:-30deg;--o:0.85;--b:0px;--t:11s;--w:-2s"></i>
+    <i style="--x:13%;--y:22px;--s:22px;--r:-30deg;--o:0.85;--b:0px;--t:11s;--w:-2s"></i>
     <i style="--x:14%;--y:86px;--s:12px;--r:40deg;--o:0.5;--b:1.5px;--t:14s;--w:-9s"></i>
     <i style="--x:22%;--y:30px;--s:9px;--r:120deg;--o:0.35;--b:2.5px;--t:17s;--w:-5s"></i>
     <i style="--x:28%;--y:104px;--s:17px;--r:-70deg;--o:0.65;--b:0px;--t:12s;--w:-7s"></i>
@@ -321,7 +353,7 @@ a.btn:not(.primary) { color: var(--text); }
     <span class="bloom" aria-hidden="true">__LOGO__</span>
     <svg class="wordmark" viewBox="0 0 545 104" role="img" aria-label="What The LLM">
       <defs><linearGradient id="wordmarkFill" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="545" y2="0">
-        <stop offset="0" stop-color="#ffd3e1"/><stop offset=".5" stop-color="#ffa3c1"/><stop offset="1" stop-color="#ff7fa8"/>
+        <stop offset="0" style="stop-color: var(--word-1)"/><stop offset=".5" style="stop-color: var(--word-2)"/><stop offset="1" style="stop-color: var(--word-3)"/>
       </linearGradient></defs>
       <g transform="translate(20 0) skewX(-11)">
         <path pathLength="1" d="M10 72C14 62 19 53 25 53C31 54 27 66 26 76C25 86 28 92 34 92C43 92 49 76 52 56C50 72 47 92 59 92C69 92 76 76 76 66C76 59 74 55 72 54C71 61 77 65 88 63C101 57 113 39 116 25C119 12 114 8 109 12C103 17 101 34 100 52L97 92C99 75 106 54 118 54C128 54 125 68 123 79C121 89 125 93 131 91C138 89 141 80 145 72C151 60 162 52 174 56C168 51 154 52 148 65C142 78 143 92 154 92C165 92 172 73 175 54L170 80C168 90 173 94 179 91C188 86 196 62 209 22L199 74C196 86 200 92 207 92C214 92 219 85 223 78"/>
@@ -333,6 +365,7 @@ a.btn:not(.primary) { color: var(--text); }
     </svg>
   </div>
   <button class="chip" id="simChip" data-go="pc" hidden>Simulated PC</button>
+  <button class="theme" id="themeBtn" type="button" aria-label="Switch theme" title="Light or dark"><svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3 7 7M17 17l1.7 1.7M18.7 5.3 17 7M7 17l-1.7 1.7"/></svg><svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg></button>
   <button class="community" id="communityBtn" data-go="community" aria-label="Community"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.6"/><path d="M2.5 19.5c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6z"/><circle cx="17" cy="9" r="2.8"/><path d="M16.6 13.6c3 .1 5 2.1 5 5.4h-4.5c-.1-2.1-.8-3.9-2.1-5.1.5-.2 1-.3 1.6-.3z"/></svg><span>Community</span></button>
 </header>
 <script>
@@ -1131,11 +1164,11 @@ function show(fit) {
 
   const m = fit.memory, gpu = fit.n_gpu_layers > 0;
   const parts = [
-    ['Weights', gpu ? m.gpu_weights_gib : m.weights_gib, '#ff7fa8'],
-    ['KV cache', gpu ? m.gpu_kv_gib : m.kv_cache_gib, '#ffaec9'],
-    ['Vision encoder', gpu ? m.mmproj_gib || 0 : 0, '#ffd9e6'],
-    ['Compute', m.compute_buffer_gib, '#b4617d'],
-    ['Overhead', m.runtime_overhead_gib, '#7d4a5c'],
+    ['Weights', gpu ? m.gpu_weights_gib : m.weights_gib, 'var(--meter-1)'],
+    ['KV cache', gpu ? m.gpu_kv_gib : m.kv_cache_gib, 'var(--meter-2)'],
+    ['Vision encoder', gpu ? m.mmproj_gib || 0 : 0, 'var(--meter-3)'],
+    ['Compute', m.compute_buffer_gib, 'var(--meter-4)'],
+    ['Overhead', m.runtime_overhead_gib, 'var(--meter-5)'],
   ].filter(([, v]) => v > 0);
   const used = parts.reduce((sum, p) => sum + p[1], 0);
   const budget = Math.max(gpu ? fit.vram_budget_gib : fit.ram_budget_gib, used, 0.1);
@@ -1629,6 +1662,19 @@ function closeOptions() {
 $('#options').addEventListener('mousedown', e => e.preventDefault());  // The field keeps the focus.
 $('#options').addEventListener('click', e => { const row = e.target.closest('[data-n]'); if (row) pickOption(Number(row.dataset.n)); });
 addEventListener('resize', closeOptions);
+
+/* ---- Light or dark ---- */
+const lightSystem = matchMedia('(prefers-color-scheme: light)');
+const useTheme = theme => { document.documentElement.dataset.theme = theme; };
+$('#themeBtn').addEventListener('click', () => {
+  const theme = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+  useTheme(theme);
+  try { localStorage.setItem('wtl-theme', theme); } catch {}  // Private windows may refuse: it lasts the visit.
+});
+lightSystem.addEventListener('change', () => {
+  try { if (localStorage.getItem('wtl-theme')) return; } catch {}
+  useTheme(lightSystem.matches ? 'light' : 'dark');
+});
 
 /* ---- Start ---- */
 function init() {
