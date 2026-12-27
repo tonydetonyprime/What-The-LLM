@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Rebuild the community lists from what people share as GitHub issues.
 
-``registry/community.json`` holds shared models, ``registry/setups.json`` tested setups.
+``registry/community.json`` holds shared models, ``registry/setups.json`` tested setups and
+``registry/traps.json`` how many people with each computer found each silent loss.
 Every submission is checked against Hugging Face: a repository or file that does not
 exist is left out, and a setup keeps only known, bounded values. Votes are the thumbs
 up and down on the issue. Issue text is only ever read as data, never executed.
@@ -23,6 +24,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from local_ai_fit.doctor import clean_trap  # noqa: E402
 from local_ai_fit.hf_hub import HUB, HubError, fetch_json, parse_repo_ref, resolve_hf_model  # noqa: E402
 from local_ai_fit.provenance import badge  # noqa: E402
 from local_ai_fit.reports import TIER_RULES, agent_matrix, hardware_class, regressions, summarize, tier  # noqa: E402
@@ -236,6 +238,41 @@ def build_setups(
     return list(setups.values()), rejected
 
 
+def parse_traps(body: str) -> dict[str, Any] | None:
+    """The report in a "Share what the doctor found" issue; None for any other issue."""
+    match = re.search(r"^###[ \t]+Traps report[ \t]*\r?\n\s*```(?:json)?[ \t]*\r?\n(.*?)^```", body or "", flags=re.MULTILINE | re.DOTALL)
+    if not match:
+        return None
+    if len(match.group(1)) > 2000:
+        raise ValueError("The report is too long.")
+    return clean_trap(json.loads(match.group(1)))
+
+
+def build_traps(issues: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[tuple[dict[str, Any], str]]]:
+    """Turn issues into ``(counts per computer and system, [(issue, why it was left out)])``."""
+    latest: dict[tuple[str, str, str], dict[str, Any]] = {}  # One report per person and computer: the newest.
+    rejected: list[tuple[dict[str, Any], str]] = []
+    for issue in sorted(issues, key=lambda i: i["number"]):
+        if "pull_request" in issue:
+            continue
+        try:
+            report = parse_traps(issue.get("body") or "")
+        except Exception as exc:  # One broken submission must not block the others.
+            rejected.append((issue, str(exc)))
+            continue
+        if report is None:
+            continue
+        author = str((issue.get("user") or {}).get("login") or "")
+        latest[(author, report["board"].lower(), report["os"])] = report
+    boards: dict[tuple[str, str], dict[str, Any]] = {}
+    for (_, board, system), report in latest.items():
+        entry = boards.setdefault((board, system), {"board": report["board"], "os": system, "people": 0, "losses": {}})
+        entry["people"] += 1
+        for loss in report["losses"]:
+            entry["losses"][loss] = entry["losses"].get(loss, 0) + 1
+    return sorted(boards.values(), key=lambda b: (-b["people"], b["board"].lower(), b["os"])), rejected
+
+
 def read_seeds(path: Path) -> list[dict[str, Any]]:
     """Setups the maintainers measured and committed themselves, checked like any other."""
     seeds = []
@@ -307,6 +344,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", type=Path, default=ROOT / "registry" / "community.json")
     parser.add_argument("--setups-out", type=Path, default=ROOT / "registry" / "setups.json")
     parser.add_argument("--seeds", type=Path, default=ROOT / "registry" / "seed_setups.json")
+    parser.add_argument("--traps-out", type=Path, default=ROOT / "registry" / "traps.json")
     args = parser.parse_args(argv)
     token = os.environ.get("GITHUB_TOKEN")
 
@@ -314,11 +352,13 @@ def main(argv: list[str] | None = None) -> int:
     previous, old_setups = _read(args.out, "models"), _read(args.setups_out, "setups")
     models, rejected = build(issues, previous)
     setups, bad_setups = build_setups(issues, old_setups)
-    for issue, reason in rejected + bad_setups:
+    traps, bad_traps = build_traps(issues)
+    for issue, reason in rejected + bad_setups + bad_traps:
         print(f"#{issue['number']} left out: {reason}")
         if token and not _temporary(reason):
             explain(args.repo, issue["number"], reason, token)
     _write(args.out, "models", models, previous)
+    _write(args.traps_out, "boards", traps, _read(args.traps_out, "boards"))
     setups = rate(read_seeds(args.seeds) + setups, args.repo.split("/")[0])
     _write(args.setups_out, "setups", setups, old_setups, {
         "summaries": [{**x, "provenance": badge(x["repo"])} for x in summarize(setups)], "matrix": agent_matrix(setups), "regressions": regressions(setups), "rules": TIER_RULES,

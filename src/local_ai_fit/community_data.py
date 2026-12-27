@@ -13,9 +13,11 @@ from typing import Any
 
 from .config import get_config_dir, load_config
 from .reports import advice, agent_matrix
+from .doctor import TITLES
 from .setups import clean_setup
 
 SETUPS_URL = "https://raw.githubusercontent.com/tonydetonyprime/What-The-LLM/main/registry/setups.json"
+TRAPS_URL = "https://raw.githubusercontent.com/tonydetonyprime/What-The-LLM/main/registry/traps.json"
 _TTL_SECONDS = 6 * 3600
 _MAX_BYTES = 5_000_000
 
@@ -32,16 +34,17 @@ def _clean(payload: Any) -> list[dict[str, Any]]:
     return out
 
 
-def load_reports(offline: bool = False, timeout: float = 4.0) -> list[dict[str, Any]]:
-    cache = get_config_dir() / "reports.json"
+def _shared(url: str, name: str, offline: bool, timeout: float) -> Any:
+    """A published list, read from the copy kept on this PC and refreshed every few hours."""
+    cache = get_config_dir() / name
     try:
         fresh = time.time() - cache.stat().st_mtime < _TTL_SECONDS
     except OSError:
         fresh = False
-    # Turning off automatic updates also turns off reading shared reports.
+    # Turning off automatic updates also turns off reading what others shared.
     if not offline and not fresh and load_config().auto_sync_hf:
         try:
-            request = urllib.request.Request(SETUPS_URL, headers={"User-Agent": "wtl-client"})
+            request = urllib.request.Request(url, headers={"User-Agent": "wtl-client"})
             with urllib.request.urlopen(request, timeout=timeout) as response:
                 body = response.read(_MAX_BYTES)
             json.loads(body)  # Never overwrite a good copy with something unreadable.
@@ -50,9 +53,27 @@ def load_reports(offline: bool = False, timeout: float = 4.0) -> list[dict[str, 
         except (OSError, ValueError):
             pass
     try:
-        return _clean(json.loads(cache.read_bytes()))
+        return json.loads(cache.read_bytes())
     except (OSError, ValueError):
-        return []
+        return None
+
+
+def load_reports(offline: bool = False, timeout: float = 4.0) -> list[dict[str, Any]]:
+    return _clean(_shared(SETUPS_URL, "reports.json", offline, timeout))
+
+
+def load_traps(offline: bool = False, timeout: float = 4.0) -> list[dict[str, Any]]:
+    """How many people with each computer found each silent loss."""
+    payload = _shared(TRAPS_URL, "traps.json", offline, timeout)
+    entries = payload.get("boards") if isinstance(payload, dict) else None
+    out = []
+    for raw in entries if isinstance(entries, list) else []:
+        try:
+            counts = {k: int(v) for k, v in raw["losses"].items() if k in TITLES}
+            out.append({"board": str(raw["board"])[:80], "os": str(raw["os"])[:10], "people": int(raw["people"]), "losses": counts})
+        except (KeyError, TypeError, ValueError, AttributeError):
+            continue
+    return out
 
 
 def load_followed() -> dict[str, Any]:

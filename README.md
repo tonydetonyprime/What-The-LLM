@@ -5,7 +5,7 @@
 <br/>
 
 [![Release](https://img.shields.io/badge/Release-v1.2.0-FF7FA8?style=for-the-badge)](https://github.com/tonydetonyprime/What-The-LLM/releases)
-[![Tests](https://img.shields.io/badge/Tests-145%20passed-10B981?style=for-the-badge)](#development)
+[![Tests](https://img.shields.io/badge/Tests-166%20passed-10B981?style=for-the-badge)](#development)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-22C55E?style=for-the-badge)](https://github.com/tonydetonyprime/What-The-LLM/blob/main/LICENSE)
 
@@ -121,6 +121,27 @@ wtl test --agent opencode
 
 It finds llama.cpp, LM Studio or Ollama on this PC (or takes `--url`), asks the model to read, edit and fix a few files that exist only in memory, and reports what passed and how fast it answered. Nothing on your disk is touched and no generated code is run. It is a short check of tool use, not a measure of code quality.
 
+## Find what slows your PC down
+
+Some losses show no error message. `wtl doctor` looks for them and **changes nothing**: every fix is an instruction for you to apply.
+
+```powershell
+wtl doctor
+```
+
+| It looks at | For example |
+| :--- | :--- |
+| Memory | modules running below the speed they are sold for, two channels holding different amounts |
+| Graphics card | fewer PCIe lanes than it has, an old NVIDIA driver, a lowered power limit |
+| Engines | a llama.cpp or LM Studio engine that only uses the processor |
+| Drives | models stored on a hard disk or a network drive |
+| Power | running on battery, a power saving plan |
+| Shared memory | the graphics part of a Ryzen AI Max, the macOS graphics limit |
+
+What cannot be read is shown as not readable, never guessed, and no speed gain is promised. Measure it instead: run `wtl doctor --measure`, apply one fix, and run it again. It times a memory copy (add `--model <name>` to time a model too) and shows what changed on your PC. The same check is in the *My PC* tab of `wtl web`.
+
+If something is found, you can share the name of your computer or board and the kinds of problem through a prefilled GitHub form, so owners of the same one know what to look for.
+
 ## Use any model
 
 Commands that take a model accept all of these:
@@ -180,7 +201,8 @@ Under its own short list, the first page of the dashboard also shows what is tre
 
 | Command | What it does |
 | :--- | :--- |
-| `wtl doctor` | Finds common problems: GPU access, RAM speed, disk space, PATH |
+| `wtl doctor` | Finds silent losses (memory, card, drives, power) and checks the setup; changes nothing |
+| `wtl doctor --measure` | Times a memory copy, to compare before and after a fix |
 | `wtl web` | Opens the dashboard in your browser |
 | `wtl sync` | Updates the model list |
 | `wtl add-model` / `wtl remove-model` | Manages your own catalog entries |
@@ -328,7 +350,7 @@ A [scheduled job](https://github.com/tonydetonyprime/What-The-LLM/blob/main/.git
 
 ## Privacy and network
 
-There is no account and no telemetry. `wtl` contacts Hugging Face to read model data, and GitHub to download the daily [model list](https://github.com/tonydetonyprime/What-The-LLM/blob/main/registry/models.json), which is built from Hugging Face, OpenRouter and Ollama. Results are cached for 24 hours, and an old cache is used when you are offline. Typing in a model field of the dashboard searches Hugging Face for that text, and the community lists and reports are read from GitHub (kept 6 hours). The models you follow are stored on your PC or in your browser and are never sent.
+There is no account and no telemetry. `wtl` contacts Hugging Face to read model data, and GitHub to download the daily [model list](https://github.com/tonydetonyprime/What-The-LLM/blob/main/registry/models.json), which is built from Hugging Face, OpenRouter and Ollama. Results are cached for 24 hours, and an old cache is used when you are offline. Typing in a model field of the dashboard searches Hugging Face for that text, and the community lists, reports and doctor findings are read from GitHub (kept 6 hours). The models you follow and your doctor measurements are stored on your PC or in your browser and are never sent.
 
 The online dashboard loads Python (Pyodide) from the jsDelivr CDN and makes the same requests to Hugging Face and GitHub from your browser. What you type under *My PC* stays in your browser.
 
@@ -356,7 +378,7 @@ Run `uv tool update-shell`, then open a new terminal.
 
 <br/>
 
-Run `wtl doctor`. Two common causes are a `llama-server` build that cannot see the GPU (install a CUDA or Vulkan build) and RAM running below its rated speed (enable XMP or DOCP in the BIOS). Also check that other apps are not using your VRAM.
+Run [`wtl doctor`](#find-what-slows-your-pc-down): it finds, among other things, a `llama.cpp` build that cannot see the graphics card and memory running below its rated speed. Also check that other apps are not using your video memory.
 
 </details>
 
@@ -425,7 +447,7 @@ cd What-The-LLM
 uv run --with pytest pytest
 ```
 
-The 145 tests run offline. The core uses only the Python standard library plus Rich, so please keep new code free of extra dependencies.
+The 166 tests run offline. The core uses only the Python standard library plus Rich, so please keep new code free of extra dependencies.
 
 Bug reports and ideas are welcome in the [issues](https://github.com/tonydetonyprime/What-The-LLM/issues). For a wrong estimate, include the output of `wtl check <model> --json` and the speed you measured. Remove personal folder names from the paths first.
 

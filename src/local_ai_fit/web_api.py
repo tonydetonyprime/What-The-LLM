@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import Any
 
 from .apps import recommend_apps
-from .community_data import add_report_advice
+from .community_data import add_report_advice, load_traps
 from .catalog import get_all_models
 from .config import UserConfig, load_config
 from .harness import recommend_harnesses
@@ -261,6 +261,8 @@ def _route(path: str, qs: Query, cfg: UserConfig, base_hw: HardwareInfo) -> Any:
             "recommended": best.quant.name if best else None,
             "files": [f.to_dict() for f in fits],
         }
+    if path == "/api/traps":
+        return {"boards": load_traps()}
     if path == "/api/explore":
         kind, sort = _qstr(qs, "kind", "text") or "text", _qstr(qs, "sort", "trending") or "trending"
         return {"kind": kind, "sort": sort, "models": explore(kind, sort, _qstr(qs, "q", "") or "", _qint(qs, "limit", 24) or 24)}

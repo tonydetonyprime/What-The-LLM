@@ -1,0 +1,17 @@
+name: Share what the doctor found
+description: Silent losses found on your computer, for people who own the same one.
+title: "[Traps] "
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        This form is filled in by `wtl doctor`. Only the name of the computer or board, the system and the
+        kinds of problem found are kept, and they appear as counts. Close the issue to remove yours.
+  - type: textarea
+    id: report
+    attributes:
+      label: Traps report
+      description: Filled in by What The LLM.
+      render: json
+    validations:
+      required: true

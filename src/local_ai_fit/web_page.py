@@ -276,6 +276,7 @@ button.row.on { background: rgba(255,127,168,.11); }
 .note.warn { background: rgba(255,159,10,.14); color: var(--warn-text); }
 .note.bad { background: rgba(255,105,97,.13); color: var(--bad-text); }
 .note.pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.tag.loss { background: rgba(255,105,97,.22); color: var(--bad-text); }
 .trust.unknown { color: var(--warn-text); }
 #mTrust { margin: 2px 0 0; }
 /* A phone gets its own short page: the models tab of a computer does not apply to it. */
@@ -676,6 +677,11 @@ a.btn:not(.primary) { color: var(--text); }
     <div class="actions"><button class="btn" id="scanBtn">Scan again</button></div>
     <div class="list" id="scanList" style="margin-top:14px" hidden></div>
 
+    <h2>What slows this PC down</h2>
+    <p class="small" id="docIntro">Problems that show no error message: slow memory, models on a hard disk, an app using only the processor. The check changes nothing.</p>
+    <div class="actions" id="docActions"><button class="btn" id="docBtn">Run the check</button><button class="btn" id="docMeasure" hidden>Measure memory speed</button></div>
+    <div id="docOut" aria-live="polite"></div>
+
     <h2>Try another computer</h2>
     <div class="center"><div class="seg" id="simMode" role="tablist" aria-label="Which PC">
       <button role="tab" data-v="this">This PC</button><button role="tab" data-v="other">Another PC</button>
@@ -922,6 +928,64 @@ function go(name) {
   if (name === 'community') loadCommunity();
   if (name === 'search') { $$('#explore .seg').forEach(el => el.place?.()); if (!S.explored) loadExplore(); }
   if (name === 'compare' && !S.compared) compare();
+}
+
+/* ---- What slows this PC down (wtl doctor) ---- */
+const DOC_TAG = { loss: ['loss', 'Loss'], unknown: ['plain', 'Not readable'], info: ['plain', 'Note'] };
+const docRow = f => `<div class="row"><span class="grow"><span class="title">${esc(f.title)}<span class="tag ${DOC_TAG[f.state][0]}">${DOC_TAG[f.state][1]}</span></span>
+  <span class="sub">${esc(f.found)}</span>${f.matters ? `<span class="sub">Affects: ${esc(f.matters)}</span>` : ''}
+  ${f.fix ? `<span class="sub">What to do: ${esc(f.fix)}</span>` : ''}
+  ${f.source ? `<a class="sub" href="${esc(f.source)}" target="_blank" rel="noopener">Source</a>` : ''}</span></div>`;
+const trapLine = t => `${t.people} shared result${t.people > 1 ? 's' : ''} on ${esc({ Darwin: 'macOS' }[t.os] || t.os)}: ${esc(Object.entries(t.losses).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${DOC_NAMES[k] || k} (${n})`).join(', '))}.`;
+const DOC_NAMES = { 'ram-speed': 'Memory speed', 'ram-channels': 'Memory channels', 'pcie-width': 'Graphics card slot', 'gpu-driver': 'Graphics driver',
+  'gpu-power': 'Graphics card power limit', 'llama-cpu-only': 'llama.cpp build', 'lmstudio-cpu-only': 'LM Studio engine', 'on-battery': 'Power source',
+  'power-saver': 'Power plan', 'shared-memory': 'Memory given to the graphics part', 'model-disk': 'Drive holding the models' };
+
+function renderDoctor(d) {
+  const lost = new Set(d.findings.filter(f => f.state === 'loss').map(f => f.id));
+  const shown = d.findings.filter(f => f.state !== 'ok');
+  const fine = d.findings.filter(f => f.state === 'ok' && !lost.has(f.id)).map(f => f.title);
+  const m = d.measurement;
+  $('#docOut').innerHTML = [
+    lost.size ? '' : '<p>No loss found in what could be read.</p>',
+    shown.length ? `<div class="list">${shown.map(docRow).join('')}</div>` : '',
+    fine.length ? `<p class="small">Fine: ${esc(fine.join(', '))}.</p>` : '',
+    `<p class="small">Not checked: ${esc(d.not_checked)}.</p>`,
+    m ? `<p>Memory copy measured on ${esc(m.date)}: <strong>${esc(m.memory_gbs)} GB/s</strong>. Apply a fix, then measure again to compare.</p>` : '',
+    ...d.changes.map(c => `<p class="small">Since ${esc(d.previous_date)}. ${esc(c)}</p>`),
+    ...d.others.map(t => `<p class="small">People with this computer: ${trapLine(t)}</p>`),
+    d.share ? `<p class="small">To help others with this computer, you can share this under your GitHub name: ${esc(d.board)}, ${esc(d.share.system)}: ${esc(d.share.losses.join(', '))}. Nothing is sent until you submit the form.</p>
+      <div class="actions"><a class="btn" href="${esc(d.share.url)}" target="_blank" rel="noopener">Share on GitHub</a></div>` : '',
+  ].join('');
+}
+
+async function runDoctor(measure) {
+  const buttons = [$('#docBtn'), $('#docMeasure')];
+  buttons.forEach(b => b.disabled = true);
+  $('#docOut').innerHTML = `<p class="small">${measure ? 'Timing a memory copy. Close other programs for a fair result.' : 'Reading your PC. This takes a few seconds.'}</p>`;
+  try {
+    renderDoctor(await runApi('/api/doctor', measure ? {} : undefined));
+    $('#docMeasure').hidden = false;
+    $('#docBtn').textContent = 'Check again';
+  } catch (e) { $('#docOut').innerHTML = note(e.message, 'bad'); }
+  buttons.forEach(b => b.disabled = false);
+}
+
+async function setUpDoctor() {
+  if (O.runToken) {
+    $('#docBtn').onclick = () => runDoctor(false);
+    $('#docMeasure').onclick = () => runDoctor(true);
+    return;
+  }
+  // A web page cannot read the machine: say where the check runs, and show what others found.
+  $('#docActions').remove();
+  $('#docIntro').textContent = 'A web page cannot read your memory, drives or drivers. Install What The LLM and run wtl doctor on your PC: it finds slow memory, models on a hard disk and apps using only the processor, and changes nothing.';
+  try {
+    const { boards } = await api('/api/traps', new URLSearchParams());
+    if (boards.length) {
+      $('#docOut').innerHTML = `<div class="list">${boards.slice(0, 20).map(t => `<div class="row"><span class="grow"><span class="title">${esc(t.board)}</span><span class="sub">${trapLine(t)}</span></span></div>`).join('')}</div>`;
+    }
+  } catch { /* Offline: the instruction above is enough. */ }
 }
 
 /* ---- Run: start a model on this PC and chat with it ---- */
@@ -2208,6 +2272,7 @@ function init() {
   $('#setupBtn').addEventListener('click', () => tuneModel(S.sel.model.id));
   $('#getBtn').addEventListener('click', () => openModel(S.sel.model.id));
   if (!O.runToken) $('#runTab').remove();  // The public website cannot start anything.
+  setUpDoctor();
   segmented($('#engine'), value => { S.engine = value; renderLocal(); });
   $('#scanBtn').addEventListener('click', scan);
   $('#syncBtn').addEventListener('click', async e => {

@@ -8,6 +8,7 @@ import shutil
 import sys
 import time
 import webbrowser
+from contextlib import nullcontext
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -15,15 +16,16 @@ from typing import Any
 from rich import box
 from rich.columns import Columns
 from rich.console import Console
+from rich.padding import Padding
 from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
-from . import __version__
+from . import __version__, doctor
 from .agent_check import VERDICTS, find_server, run_checks
 from .apps import recommend_apps
 from .banner import print_banner
-from .community_data import add_report_advice, load_followed, load_reports, save_followed
+from .community_data import add_report_advice, load_followed, load_reports, load_traps, save_followed
 from .reports import class_of, model_key, news, regressions, summarize
 from .benchmark import run_llama_bench, run_ollama_bench
 from .catalog import get_all_models
@@ -69,7 +71,7 @@ from .service import (
 from .runner import ENGINES, LocalModel, Runner
 from .sampling import USES
 from .tuning import APPS as TUNING_APPS
-from .tuning import build_tuning, env_script, llama_server_sees_gpu
+from .tuning import build_tuning, env_script
 from .web import serve_web
 from .wiring import HARNESS_NEEDS
 
@@ -1496,10 +1498,6 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     checks.append(("GPU detected", "OK" if hw.gpus else "WARN", hw.primary_gpu.name if hw.primary_gpu else "CPU-only mode"))
     checks.append(("nvidia-smi", "OK" if shutil.which("nvidia-smi") else "INFO", shutil.which("nvidia-smi") or "Not found (normal on AMD/Intel/Apple)"))
     checks.append(("Disk space", "OK" if hw.disk.free_gib >= 25 else "WARN", f"{hw.disk.free_gib:.1f} GiB free on {hw.disk.path}" + (" (change via `wtl config set disk_path D:\\`)" if hw.disk.free_gib < 25 else "")))
-    if hw.ram.ddr_generation == "DDR4" and hw.ram.speed_mt_s and hw.ram.speed_mt_s <= 2400:
-        checks.append(("RAM speed", "WARN", f"DDR4 {hw.ram.speed_mt_s} MT/s — check XMP/DOCP in BIOS to boost hybrid/CPU offload"))
-    else:
-        checks.append(("RAM speed", "OK", f"{hw.ram.ddr_generation or 'RAM'} {hw.ram.speed_mt_s or '?'} MT/s ({hw.ram.bandwidth_gbps:.1f} GB/s)"))
     for label, p in (
         ("Ollama", hw.runtimes.ollama_path),
         ("llama-server", hw.runtimes.llama_server_path),
@@ -1511,9 +1509,6 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
         ("Jan", hw.runtimes.jan_path),
         ("KoboldCpp", hw.runtimes.koboldcpp_path),
     ):
-        if label == "llama-server" and p and hw.gpus and llama_server_sees_gpu(p) is False:
-            checks.append((label, "WARN", f"{p} sees no GPU: it runs on the CPU only. Install a CUDA or Vulkan build of llama.cpp"))
-            continue
         checks.append((label, "OK" if p else "INFO", p or "Not installed"))
     checks.append(("Config", "OK", str(get_config_path())))
     hf_stat = get_hf_cache_status(cfg.hf_cache_ttl_hours)
@@ -1525,8 +1520,26 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
         checks.append(("Model registry", "INFO", f"Not cached yet ({auto_note}) — run `wtl sync`"))
     checks.append(("Calibration", "OK" if cfg.calibration_samples else "INFO", f"×{cfg.calibration_factor:.3f} ({len(cfg.calibration_samples)} bench)" if cfg.calibration_samples else "Not calibrated yet (`wtl bench --ollama <tag> --calibrate`)"))
 
+    with console.status("Looking for silent losses; close other programs when measuring") if not args.json else nullcontext():
+        findings, board = doctor.examine(hw)
+    history = doctor.load_history()
+    measurement = None
+    if args.measure or args.model:
+        model = _time_model(hw, args.model, args.engine, quiet=args.json) if args.model else None
+        with console.status("Timing a memory copy; close other programs for a fair result") if not args.json else nullcontext():
+            measurement = doctor.record(hw, findings, model)
+    before = doctor.baseline(history, measurement) if measurement else None
+    changes = doctor.compare(before, measurement) if before else []
+    report = doctor.trap_report(board, findings)
+    others = doctor.same_board(board, load_traps()) if board else []
+
     if args.json:
-        _print_json({"checks": [{"name": n, "status": s, "detail": d} for n, s, d in checks]})
+        _print_json({
+            "checks": [{"name": n, "status": s, "detail": d} for n, s, d in checks], "board": board,
+            "findings": [f.to_dict() for f in findings], "not_checked": doctor.NOT_CHECKED, "measurement": measurement,
+            "previous": before, "changes": changes, "others": others,
+            "share_url": doctor.trap_url(report) if report else None,
+        })
         return 0
 
     tbl = Table(title="[bold #ff7fa8]What The LLM — System Doctor[/bold #ff7fa8]", box=box.ROUNDED, expand=True)
@@ -1537,7 +1550,69 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     for name, status, detail in checks:
         tbl.add_row(name, Text(status, style=style_map[status]), detail)
     console.print(tbl)
+
+    console.print(Text("\nSilent losses (read only, nothing is changed)", style="bold #ff7fa8"))
+    labels = {"loss": ("Loss", "bold yellow"), "unknown": ("Not readable", "dim"), "info": ("Note", "dim")}
+    if not any(f.state == "loss" for f in findings):
+        console.print("None found in what could be read.")
+    for f in findings:
+        if f.state == "ok":
+            continue
+        console.print(Text.assemble(("\n" + labels[f.state][0], labels[f.state][1]), "  ", (f.title, "bold")))
+        lines = [f.found]
+        lines += [f"Affects: {f.matters}"] if f.matters else []
+        lines += [f"What to do: {f.fix}"] if f.fix else []
+        lines += [f"Source: {f.source}"] if f.source else []
+        console.print(Padding(Text("\n".join(lines)), (0, 0, 0, 4)))
+    if fine := [f.title for f in findings if f.state == "ok" and f.id not in {x.id for x in findings if x.state == "loss"}]:
+        console.print(Text(f"\nFine: {', '.join(fine)}.", style="green"))
+    console.print(Text(f"Not checked: {doctor.NOT_CHECKED}.", style="dim"))
+
+    if measurement:
+        console.print(f"\nMemory copy measured on {measurement['date']}: [bold]{measurement['memory_gbs']:g} GB/s[/bold]")
+        timed = measurement["model"]
+        if timed:
+            console.print(Text(f"{timed['name']}: {timed.get('tps') or '?'} tokens a second writing, {timed.get('prefill_tps') or '?'} reading."))
+        for line in changes:
+            console.print(Text(f"Since {before['date']}. {line}"))
+        if not before:
+            console.print("Saved. Apply a fix, restart if needed, then run the same command to see the difference.")
+    else:
+        console.print("\nTo see what a fix really changes: [bold]wtl doctor --measure[/bold], apply it, then run it again.")
+        console.print("[dim]Add --model <name> to time a model too (names: wtl verify).[/dim]")
+
+    for other in others:
+        counts = ", ".join(f"{doctor.TITLES[k]} ({v})" for k, v in sorted(other["losses"].items(), key=lambda x: -x[1]))
+        console.print(Text(f"\n{other['people']} shared result(s) for this computer on {doctor.SYSTEMS.get(other['os'], other['os'])}: {counts}."))
+    if report:
+        console.print("\nTo help others with this computer, you can share the names of the problems found. All that would be public, under your GitHub name:")
+        console.print(Text(f"    {report['board']}, {doctor.SYSTEMS[report['os']]}: " + ", ".join(doctor.TITLES[k] for k in report["losses"])))
+        console.print("Nothing is sent until you submit the form there.")
+        console.print(Text(doctor.trap_url(report), style="dim"), soft_wrap=True)
     return 0
+
+
+def _time_model(hw: HardwareInfo, wanted: str, engine: str, quiet: bool) -> dict[str, Any]:
+    """The speed of one model on this PC, as ``wtl verify`` measures it."""
+    runner = Runner(lambda: hw, open_url=lambda url: None, open_app=False)
+    model = _pick_local(runner.models(), wanted)
+    try:
+        state = runner.start(model.key, engine)
+        with console.status(f"Loading and timing {model.name}; this can take a few minutes") if not quiet else nullcontext():
+            while state["state"] == "starting":
+                time.sleep(0.5)
+                state = runner.status()
+            if state["state"] != "ready":
+                raise RuntimeError(state.get("message") or "The model did not start.")
+            runner.test()
+            runner.wait_test()
+            state = runner.status()
+    finally:
+        runner.stop()
+    test = state.get("test") or {}
+    if test.get("error"):
+        raise RuntimeError(test["error"])
+    return {"name": model.name, "engine": state.get("engine") or engine, "tps": test.get("tps"), "prefill_tps": test.get("prefill_tps")}
 
 
 def _cmd_test(args: argparse.Namespace) -> int:
@@ -2052,8 +2127,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_news.add_argument("--json", action="store_true", help="Output as JSON")
     p_news.set_defaults(func=_cmd_news)
 
-    p_doc = sub.add_parser("doctor", help="System diagnostics (PATH, GPU, RAM, disk, runtimes)")
-    p_doc.add_argument("--json", action="store_true")
+    p_doc = sub.add_parser("doctor", help="Find what holds this PC back without any error message (read only)")
+    p_doc.add_argument("--measure", action="store_true", help="Time a memory copy and compare with last time")
+    p_doc.add_argument("--model", help="Also time this model (a name from `wtl verify`); implies --measure")
+    p_doc.add_argument("--engine", choices=["auto", *ENGINES], default="auto", help="Program that runs the model")
+    p_doc.add_argument("--json", action="store_true", help="Output as JSON")
     p_doc.set_defaults(func=_cmd_doctor)
 
     return parser

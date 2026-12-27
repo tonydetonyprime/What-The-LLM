@@ -10,7 +10,8 @@ HTTP server with the JSON API of :mod:`local_ai_fit.web_api`:
 
 When the server only listens on this PC, the page can also start a model
 (:mod:`local_ai_fit.runner`): GET /api/run, GET /api/run/models, POST /api/run,
-POST /api/test (agent check of the running model) and POST /api/stop. These only answer to the dashboard's own page.
+POST /api/test (agent check of the running model) and POST /api/stop, and GET or POST /api/doctor (what holds this
+PC back; POST also measures). These only answer to the dashboard's own page.
 """
 
 from __future__ import annotations
@@ -26,6 +27,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from .config import load_config
+from .doctor import page_report
 from .hardware import detect_hardware_steps
 from .hf_sync import get_hf_cache_status, maybe_auto_sync
 from .models import HardwareInfo
@@ -87,6 +89,8 @@ def create_server(host: str = "127.0.0.1", port: int = 8765, runner: Runner | No
                         "engines": [{"id": e, "name": ENGINES[e]} for e in runner.engines()],
                         "models": [m.to_dict() for m in runner.models()],
                     }
+                elif path == "/api/doctor":  # A POST also measures, to compare before and after a fix.
+                    payload = page_report(base_hw, measure=body is not None)
                 elif body is None and path == "/api/run":
                     payload = runner.status()
                 elif body is not None and path == "/api/run":
@@ -150,7 +154,7 @@ def create_server(host: str = "127.0.0.1", port: int = 8765, runner: Runner | No
                 if parsed.path in ("/", "/index.html"):
                     page = options(base_hw) if runner is None else {**options(base_hw), "runToken": token}
                     self._send(render_page(page).encode("utf-8"), "text/html; charset=utf-8")
-                elif parsed.path in ("/api/run", "/api/run/models"):
+                elif parsed.path in ("/api/run", "/api/run/models", "/api/doctor"):
                     self._run_api(parsed.path)
                 elif parsed.path == "/api/scan-stream":
                     self._scan_stream()
