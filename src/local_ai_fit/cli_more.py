@@ -15,10 +15,25 @@ from rich import box
 from rich.table import Table
 from rich.text import Text
 
-from . import __version__, blueprints, docs_preflight, doctor, egress, gpu_ad, language, lockfile, migrate, planner
+from . import (
+    __version__,
+    blueprints,
+    devices,
+    docs_preflight,
+    doctor,
+    egress,
+    gpu_ad,
+    language,
+    lockfile,
+    migrate,
+    planner,
+    sustain,
+    tiers,
+)
 from .agent_check import ServerError, find_server, measure_speed
 from .community_data import load_blueprints, load_words
 from .config import load_config
+from .service import resolve_model
 
 
 def _out() -> tuple[Any, Any]:
@@ -514,6 +529,86 @@ def _cmd_gpu_ad(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_devices(args: argparse.Namespace) -> int:
+    console, print_json = _out()
+    from .cli import _resolve_hw
+
+    hw = _resolve_hw(args)
+    with console.status("Looking for processors") if not args.json else nullcontext():
+        result = devices.advise(hw, devices.detect_npus())
+    if args.json:
+        print_json(result)
+        return 0
+    names = ", ".join(n["name"] for n in result["npus"]) or "none found"
+    console.print(Text(f"Neural processor (NPU): {names}."))
+    table = Table(box=box.SIMPLE_HEAD)
+    for column in ("Task", "Use", "Why"):
+        table.add_column(column, overflow="fold")
+    for row in result["tasks"]:
+        table.add_row(row["task"], Text(row["use"]), Text(row["why"]))
+    console.print(table)
+    for item in result["avoid"]:
+        console.print(Text(item["text"], style="yellow"))
+        if item["source"]:
+            console.print(Text(f"  {item['source']} (read {result['checked_on']})", style="dim"), soft_wrap=True)
+    console.print("[dim]Advertised TOPS are not used: they say nothing about these limits.[/dim]")
+    return 0
+
+
+def _cmd_tiers(args: argparse.Namespace) -> int:
+    console, print_json = _out()
+    from .cli import _resolve_hw
+
+    hw = _resolve_hw(args)
+    model, named = resolve_model(args.model, online=True)
+    read_mbs = drive = None
+    if not args.no_disk_test:
+        with console.status("Timing the drive that holds your models") if not args.json else nullcontext():
+            drives, _ = doctor.measured_drives(doctor.model_files())
+        best = max((d for d in drives if d.get("read_mbs")), key=lambda d: len(d["models"]), default=None)
+        if best:
+            read_mbs, drive = best["read_mbs"], best["drive"]
+    result = tiers.tiers(hw, model, args.quant or named, args.context, read_mbs)
+    if args.json:
+        print_json({**result, "drive": drive})
+        return 0
+    console.print(Text(f"{result['model']} {result['quant']}, {result['context']:,} tokens: file of {result['file_gib']} GiB.", style="bold"))
+    for label, key in (("Graphics memory", "gpu_gib"), ("RAM", "ram_gib"), ("Read from disk while answering", "disk_gib")):
+        console.print(Text(f"  {label}: {result[key]} GiB"))
+    console.print(Text(f"  Layers on the card: {result['gpu_layers']}; speed {result['speed_estimate']} tokens a second (estimate)."))
+    if result["load_seconds"] is not None:
+        console.print(Text(f"  Loading the file takes {doctor.duration(result['file_gib'], read_mbs)} from {drive} ({read_mbs:,} MB/s, measured now)."))
+    console.print(Text("llama-server flags: " + (" ".join(result["flags"]) or "none needed")), soft_wrap=True)
+    for note in result["notes"]:
+        console.print(Text(note, style="yellow"))
+    return 0
+
+
+def _cmd_sustain(args: argparse.Namespace) -> int:
+    console, print_json = _out()
+    server = find_server(args.url)
+    battery = sustain.on_battery()
+    label = args.label or ("on battery" if battery else "on mains")
+    if not args.json:
+        console.print(Text(f"{server.model} at {server.url}, {args.minutes:g} minutes, noted as '{label}'. No power limit is changed."))
+
+    def show(sample: dict[str, Any]) -> None:
+        if not args.json:
+            extra = f", {sample['temperature']:g} °C, {sample['power']:g} W" if "temperature" in sample else ""
+            console.print(Text(f"  {sample['seconds']:>5} s  {sample['tps']:g} tokens/s{extra}"))
+
+    summary = sustain.summarize(sustain.run(server, args.minutes, show))
+    earlier = sustain.record(label, server.model, summary)
+    if args.json:
+        print_json({"label": label, "model": server.model, **summary, "earlier": earlier[-10:]})
+        return 0
+    plateau = f"stable after {summary['plateau_after_seconds']} s" if summary["plateau_after_seconds"] is not None else "not stable yet: run longer"
+    console.print(Text(f"Start {summary['start_tps']} tokens/s, end {summary['end_tps']}: {summary['kept']:.0%} kept, {plateau}.", style="bold"))
+    for old in earlier[-5:]:
+        console.print(Text(f"  {old['date']} {old['label']}: {old['start_tps']} -> {old['end_tps']} tokens/s", style="dim"))
+    return 0
+
+
 def register(sub: Any, cli_hw: Callable[[argparse.ArgumentParser], None]) -> None:
     """Add these commands to the parser built by :mod:`local_ai_fit.cli`."""
     words = sub.add_parser("words", help="How many words and pages fit, in your language, counted with your model")
@@ -601,6 +696,27 @@ def register(sub: Any, cli_hw: Callable[[argparse.ArgumentParser], None]) -> Non
     advert.add_argument("--json", action="store_true", help="Output as JSON")
     cli_hw(advert)
     advert.set_defaults(func=_cmd_gpu_ad)
+
+    processors = sub.add_parser("devices", help="Which processor for which task (graphics card, NPU, processor)")
+    processors.add_argument("--json", action="store_true", help="Output as JSON")
+    cli_hw(processors)
+    processors.set_defaults(func=_cmd_devices)
+
+    split = sub.add_parser("tiers", help="How a large model splits across graphics memory, RAM and disk")
+    split.add_argument("model", help="Catalog name, Hugging Face repository or .gguf file")
+    split.add_argument("--quant", help="File version, e.g. Q4_K_M")
+    split.add_argument("--context", type=int, help="Context length")
+    split.add_argument("--no-disk-test", action="store_true", help="Do not time the drive")
+    split.add_argument("--json", action="store_true", help="Output as JSON")
+    cli_hw(split)
+    split.set_defaults(func=_cmd_tiers)
+
+    heat = sub.add_parser("sustain", help="How fast a running model stays after minutes of work")
+    heat.add_argument("--url", help="Server address (default: the one that is running)")
+    heat.add_argument("--minutes", type=float, default=10.0, help="How long to work (default: 10)")
+    heat.add_argument("--label", help="cold, hot, battery, night... (default: mains or battery)")
+    heat.add_argument("--json", action="store_true", help="Output as JSON")
+    heat.set_defaults(func=_cmd_sustain)
 
     moving = sub.add_parser("migrate", help="Move an Ollama or llama.cpp setup to another program, line by line")
     moving.add_argument("source", nargs="?", help="A Modelfile, or a file holding a llama-server command")
