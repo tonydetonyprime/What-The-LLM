@@ -226,6 +226,7 @@ button.row.on { background: rgba(255,127,168,.11); }
 .row .sub { display: block; color: var(--dim); font-size: .82rem; overflow-wrap: anywhere; }
 .row .val { text-align: right; font-variant-numeric: tabular-nums; max-width: 58%; overflow-wrap: anywhere; }
 .row .val .sub { text-align: right; }
+.row .pair { display: flex; gap: 8px; flex-shrink: 0; }
 .chev::after { content: ""; display: block; width: 7px; height: 7px; border-top: 2px solid var(--dim); border-right: 2px solid var(--dim); transform: rotate(45deg); margin-right: 2px; }
 .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
 .dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); } .dot.cool { background: var(--cool); }
@@ -316,6 +317,14 @@ button.row.on { background: rgba(255,127,168,.11); }
 a.btn { text-decoration: none; }
 a.btn:not(.primary) { color: var(--text); }
 .tag.plain { background: var(--control); color: var(--dim); }
+/* The level a report earned: a colour and always the word. */
+.tag.platinum { background: rgba(122,190,255,.22); color: var(--text); }
+.tag.gold { background: rgba(255,196,61,.28); color: var(--text); }
+.tag.silver { background: rgba(160,160,170,.26); color: var(--text); }
+.tag.bronze { background: rgba(196,128,82,.28); color: var(--text); }
+.tag.borked { background: rgba(255,105,97,.22); color: var(--bad-text); }
+#worksHere h2 { margin-top: 24px; }
+#cNear { margin-top: 4px; }
 .versus { display: grid; grid-template-columns: 1fr auto 1fr; }
 .versus > * { padding: 12px 14px; border-top: 1px solid var(--line); text-align: center; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .versus > :nth-child(-n+3) { border-top: 0; font-weight: 650; }
@@ -493,6 +502,7 @@ a.btn:not(.primary) { color: var(--text); }
       <h1 class="name" id="mName">Reading your hardware</h1>
       <p class="meta" id="mMeta"></p>
       <p class="small" id="mTrust"></p>
+      <p class="small" id="mMeasured"></p>
       <div id="mBody" hidden>
         <div class="meter" id="mMeter"></div>
         <p class="small" id="mMeterText"></p>
@@ -511,6 +521,9 @@ a.btn:not(.primary) { color: var(--text); }
       <h2>Estimated tokens a second of every version</h2>
       <div id="mHeat"></div>
     </div></div>
+
+    <div id="news"></div>
+    <div id="worksHere"></div>
 
     <div class="filters">
       <div class="seg" id="kind" role="tablist" aria-label="Kind of model">
@@ -595,19 +608,27 @@ a.btn:not(.primary) { color: var(--text); }
 
   <section class="panel" id="community" aria-label="Community" hidden>
     <div class="center" style="margin-top:22px"><h1 class="name">Community</h1>
-      <p class="meta">Models people share, ranked by their votes on GitHub.</p></div>
-    <div class="actions"><a class="btn primary" id="cShare" href="https://github.com/tonydetonyprime/What-The-LLM/issues/new?template=share-model.yml" target="_blank" rel="noopener">Share a model</a></div>
-    <div class="center"><div class="seg chips" id="cKind" role="tablist" aria-label="Kind of model">
-      <button role="tab" data-v="all">All</button><button role="tab" data-v="text">Text</button><button role="tab" data-v="vision">Image to text</button>
-      <button role="tab" data-v="image">Images</button><button role="tab" data-v="video">Video</button><button role="tab" data-v="audio">Sound</button>
-      <button role="tab" data-v="search">Search</button></div></div>
-    <div class="center"><div class="seg" id="cSort" role="tablist" aria-label="Order">
-      <button role="tab" data-v="top">Top rated</button><button role="tab" data-v="new">New</button></div></div>
-    <div id="cOut" aria-live="polite"></div>
+      <p class="meta">What people measured on their PC, and the models they share.</p></div>
+    <div class="center"><div class="seg" id="cPart" role="tablist" aria-label="Part of the community page">
+      <button role="tab" data-v="works">What works</button><button role="tab" data-v="models">Shared models</button></div></div>
     <div id="cSetupsBox">
-      <h2>Settings tested by others</h2>
-      <p class="small">What people got on their own PC. They report it themselves; nothing here is verified.</p>
+      <p class="small center">Reports from real PCs. People send them themselves; nothing here is verified by us.</p>
+      <div class="center"><div class="seg" id="cNear" role="tablist" aria-label="Which computers">
+        <button role="tab" data-v="all">All</button><button role="tab" data-v="card">My card</button><button role="tab" data-v="near">Cards like mine</button>
+      </div></div>
       <div id="cSetups" aria-live="polite"></div>
+      <p class="small center"><a class="link" href="https://tonydetonyprime.github.io/What-The-LLM/digest.html" target="_blank" rel="noopener">This week's summary</a></p>
+    </div>
+    <div id="cModelsBox" hidden>
+      <p class="small center">Ranked by their votes on GitHub.</p>
+      <div class="actions"><a class="btn primary" id="cShare" href="https://github.com/tonydetonyprime/What-The-LLM/issues/new?template=share-model.yml" target="_blank" rel="noopener">Share a model</a></div>
+      <div class="center"><div class="seg chips" id="cKind" role="tablist" aria-label="Kind of model">
+        <button role="tab" data-v="all">All</button><button role="tab" data-v="text">Text</button><button role="tab" data-v="vision">Image to text</button>
+        <button role="tab" data-v="image">Images</button><button role="tab" data-v="video">Video</button><button role="tab" data-v="audio">Sound</button>
+        <button role="tab" data-v="search">Search</button></div></div>
+      <div class="center"><div class="seg" id="cSort" role="tablist" aria-label="Order">
+        <button role="tab" data-v="top">Top rated</button><button role="tab" data-v="new">New</button></div></div>
+      <div id="cOut" aria-live="polite"></div>
     </div>
   </section>
 
@@ -963,7 +984,14 @@ function sharePreview({ setup: s, url }) {
     ['File', s.file],
     ['Settings', Object.entries(s.settings).map(([k, v]) => `${k.replaceAll('_', ' ')} ${v}`).join(', ')],
     ['Check result', `${s.passed} of ${s.total} passed`],
-    ['Speed', s.tps ? `${s.tps} tokens a second${s.tps_includes_prompt ? ', reading included' : ''}` : 'Not measured'],
+    ['Writing speed, measured', s.tps ? `${s.tps} tokens a second${s.tps_includes_prompt ? ', reading included' : ''}` : 'Not measured'],
+    ['Reading speed, measured', s.prefill_tps ? `${s.prefill_tps} tokens a second` : 'Not measured'],
+    ['Graphics memory, measured', s.vram_used_gib ? `${s.vram_used_gib} GiB` : 'Not measured'],
+    ['Tool calling', TOOL_WORDS[s.tool_mode] || 'Unknown'],
+    ['Agent tried', s.harness || 'None named'],
+    ['Program version', s.runtime || 'Unknown'],
+    ['Speculative decoding', s.speculative == null ? 'Unknown' : s.speculative ? 'Yes' : 'No'],
+    ['Date', s.date],
     ['What The LLM version', s.wtl],
   ];
   return `<details class="more"><summary class="btn">Share these settings</summary>
@@ -973,35 +1001,65 @@ function sharePreview({ setup: s, url }) {
 }
 
 const SETUPS_URL = 'https://raw.githubusercontent.com/tonydetonyprime/What-The-LLM/main/registry/setups.json';
-async function sharedSetups() {
-  if (!S.setups) {
+const LEVELS = ['borked', 'bronze', 'silver', 'gold', 'platinum'];
+const levelTag = t => LEVELS.includes(t) ? `<span class="tag ${t}">${t[0].toUpperCase() + t.slice(1)}</span>` : '';
+const TOOL_SHORT = { native: 'tools work (native)', generic: 'tools work (generic)', works: 'tools work', broken: 'tools broken' };
+const ENGINE_NAMES = { lmstudio: 'LM Studio', 'llama.cpp': 'llama.cpp' };
+
+async function reports() {
+  if (!S.reports) {
     try {
       const res = await fetch(SETUPS_URL);
-      S.setups = res.ok ? (await res.json()).setups || [] : [];
-    } catch { return []; }  // Offline: try again next time.
+      S.reports = res.ok ? await res.json() : {};
+    } catch { return {}; }  // Offline: try again next time.
   }
-  const score = s => s.passed / s.total * 1e6 + (s.up - s.down) * 1e3 + (s.tps || 0);
-  return [...S.setups].sort((a, b) => score(b) - score(a));
+  return S.reports;
+}
+async function sharedSetups() {
+  const score = s => LEVELS.indexOf(s.tier) * 1e9 + (s.up - s.down) * 1e6 + Date.parse(s.created_at || s.date || 0) / 1e9;
+  return [...((await reports()).setups || [])].sort((a, b) => score(b) - score(a));
 }
 
 const fileName = file => file.split('/').pop().replace(/(-\d{5}-of-\d{5})?\.gguf$/i, '');
 const sameCard = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+const myCard = () => S.data?.hardware?.gpus?.[0]?.name || '';
+const onMyCard = x => !!myCard() && x.gpus.some(g => sameCard(g, myCard()));
+const likeMine = x => x.class === S.data?.hardware_class;
+// The same model whoever converted it.
+const modelKey = n => n.split('/').pop().toLowerCase().replace(/(-\d{5}-of-\d{5})?\.gguf$/, '').replace(/[-_.](i?q\d\w*|bf16|f16)$/, '')
+  .replace(/[-_.]gguf$/, '').replace(/^(nvidia|google|meta|qwen|microsoft|mistralai)[-_](?=[a-z])/, '').replace(/[^a-z0-9]/g, '');
 
+const measured = x => x.tps == null ? 'speed not measured'
+  : x.speed_reports > 1 ? `${figure(x.tps_min)} to ${figure(x.tps_max)} tok/s measured (n=${x.speed_reports})` : `${figure(x.tps)} tok/s measured (n=1)`;
+
+// One line per model and kind of computer, summed over its reports.
+function summaryRow(x, action) {
+  const facts = [measured(x), TOOL_SHORT[x.tools], `${ctxK(Number(x.context))} context`, ENGINE_NAMES[x.engine], x.class,
+    `${Number(x.n)} report${x.n > 1 ? 's' : ''}, last ${x.latest}`].filter(Boolean).join(', ');
+  return `<div class="row setup"><span class="grow"><span class="title">${esc(fileName(x.file))}${levelTag(x.tier)}</span>
+      <span class="sub">${esc(facts)}</span>${trustLine(x.provenance)}</span><span class="pair">${action}</span></div>`;
+}
+
+// One person's report.
 function setupRow(s, action, showCard) {
   const facts = [
     showCard && `${s.gpu}${s.uses_gpu ? '' : ' (processor only)'}`,
     !showCard && !s.uses_gpu && 'processor only',
-    `remembers ${shortWords(Number(s.settings.context))} words`,
-    s.tps && `${figure(Number(s.tps))} tok/s measured`,
-    s.engine === 'lmstudio' ? 'LM Studio' : 'llama.cpp',
-    `by ${s.author}`,
+    s.tps ? `${figure(Number(s.tps))} tok/s measured` : 'speed not measured',
+    `${s.passed}/${s.total} tool checks`,
+    `${ctxK(Number(s.settings.context))} context`,
+    `${ENGINE_NAMES[s.engine]}${s.runtime ? ` (${s.runtime.split(' ').pop()})` : ''}`,
+    s.date,
+    s.maintainer ? 'by the maintainer' : `by ${s.author}`,
   ].filter(Boolean).join(', ');
   const votes = s.up || s.down ? ` 👍 ${Number(s.up)} 👎 ${Number(s.down)}` : '';
-  return `<div class="row setup"><span class="grow"><span class="title">${esc(fileName(s.file))}<span class="tag${s.passed === s.total ? '' : ' plain'}">${Number(s.passed)}/${Number(s.total)} tests passed</span></span>
-      <span class="sub">${esc(facts)}${votes} <a class="link" href="${REPO_URL}/issues/${Number(s.issue)}" target="_blank" rel="noopener">Vote</a></span></span>${action}</div>`;
+  const vote = s.issue ? ` <a class="link" href="${REPO_URL}/issues/${Number(s.issue)}" target="_blank" rel="noopener">Vote</a>` : '';
+  return `<div class="row setup"><span class="grow"><span class="title">${esc(fileName(s.file))}${levelTag(s.tier)}</span>
+      <span class="sub">${esc(facts)}${votes}${vote}</span>${trustLine(s.provenance)}</span>${action}</div>`;
 }
 
 const getFile = s => outside(`${HF}${hfPath(s.repo)}/resolve/main/${hfPath(s.file)}?download=true`, 'Download');
+const reportActions = x => `<button class="btn mini" data-reports="${esc(x.repo)}">Details</button> ${getFile(x)}`;
 
 async function renderRunSetups() {
   const all = await sharedSetups(), box = $('#runSetups');
@@ -1017,11 +1075,105 @@ async function renderRunSetups() {
     : '';
 }
 
+// The models this person uses are remembered in this browser only.
+const stored = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
+const keep = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} };  // Private windows may refuse.
+const followed = () => stored('wtl-follow', []);
+const follows = repo => followed().some(f => modelKey(f) === modelKey(repo));
+const followButton = repo => `<button class="btn" data-follow="${esc(repo)}" aria-pressed="${follows(repo)}">${follows(repo) ? 'Following' : 'Follow'}</button>`;
+
+function toggleFollow(repo) {
+  keep('wtl-follow', follows(repo) ? followed().filter(f => modelKey(f) !== modelKey(repo)) : [...followed(), repo]);
+  $$('[data-follow]').forEach(b => {
+    const on = follows(b.dataset.follow);
+    b.textContent = on ? 'Following' : 'Follow';
+    b.setAttribute('aria-pressed', on);
+  });
+  renderNews();
+}
+
+// What changed for this card since the last visit. Only what reports and the list show.
+async function renderNews() {
+  const data = await reports(), box = $('#news');
+  if (!S.data) return;
+  if (S.lastVisit === undefined) {
+    S.lastVisit = stored('wtl-seen', null);
+    if (O.models.length) keep('wtl-seen', { at: new Date().toLocaleDateString('sv'), models: O.models.map(m => m.id) });
+  }
+  const since = S.lastVisit?.at || '', mine = (data.summaries || []).filter(x => onMyCard(x) || likeMine(x));
+  const byRank = (a, b) => LEVELS.indexOf(b.tier) - LEVELS.indexOf(a.tier) || (b.tps || 0) - (a.tps || 0);
+  const say = x => `${fileName(x.file)} (${x.tier}${x.tps == null ? '' : `, ${figure(x.tps)} tok/s measured`}, n=${x.n})`;
+  const used = mine.filter(x => follows(x.repo)), best = [...used].sort(byRank)[0];
+  const items = [];
+  for (const x of [...mine].sort(byRank)) {
+    if (best && !follows(x.repo) && x.tier !== 'borked' && (LEVELS.indexOf(x.tier) > LEVELS.indexOf(best.tier)
+        || (x.tier === best.tier && x.tps && best.tps && x.tps >= 1.2 * best.tps))) {
+      items.push([x.repo, 'Does better than what you follow', `${say(x)}, against ${say(best)}.`]);
+    } else if (since && x.latest > since) items.push([x.repo, 'New report for computers like yours', say(x)]);
+  }
+  for (const r of (data.regressions || []).filter(r => r.class === S.data.hardware_class)) {
+    const change = r.what === 'tools' ? 'tool calling stopped working' : `${figure(r.after)} tok/s instead of ${figure(r.before)}`;
+    items.push([r.repo, `Got worse with ${r.version}`, `${fileName(r.file)}: ${change} (n=${r.n_after} against ${r.n_before}).`]);
+  }
+  for (const x of used.filter(x => x.best_settings)) {
+    const settings = Object.entries(x.best_settings).map(([k, v]) => `${k.replaceAll('_', ' ')} ${v}`).join(', ');
+    items.push([x.repo, `Fastest reported settings for ${fileName(x.file)}`, `${settings} (${figure(x.tps_max)} tok/s).`]);
+  }
+  const known = new Set(S.lastVisit?.models || []);
+  if (known.size) {
+    for (const f of S.data.recommendations) {
+      if (f.fit_tier !== 'too_large' && !known.has(f.model.id)) items.push([f.model.id, 'New in the list and fits your PC', f.model.name]);
+    }
+  }
+  box.innerHTML = items.length
+    ? `<h2>New for your card</h2><div class="list">${items.slice(0, 8).map(([repo, title, text]) => `<div class="row"><span class="grow">
+        <span class="title">${esc(title)}</span><span class="sub">${esc(text)}</span></span>
+        <span class="pair"><button class="btn mini" data-reports="${esc(repo)}">Details</button></span></div>`).join('')}</div>`
+    : '';
+}
+
+// What was measured on this card, or on cards like it, first thing on the page.
+async function renderWorksHere() {
+  const all = (await reports()).summaries || [], box = $('#worksHere');
+  const mine = all.filter(x => onMyCard(x) || likeMine(x)).slice(0, 4);
+  box.innerHTML = mine.length
+    ? `<h2>Measured on ${mine.some(onMyCard) ? 'your graphics card' : 'computers like yours'}</h2><div class="list">${mine.map(x => summaryRow(x, reportActions(x))).join('')}</div>`
+    : '';
+}
+
+async function showMeasured(fit) {
+  const all = (await reports()).summaries || [], line = $('#mMeasured');
+  if (S.sel !== fit) return;
+  const found = all.find(x => x.repo === fit.model.hf_gguf_repo && x.file.toUpperCase().includes(fit.quant.name.toUpperCase()) && (onMyCard(x) || likeMine(x)));
+  line.textContent = found ? `Reported for ${onMyCard(found) ? 'your card' : found.class}: ${measured(found)}.` : '';
+}
+
 async function renderCommunitySetups() {
-  const all = await sharedSetups();
-  $('#cSetups').innerHTML = all.length
-    ? `<div class="list">${all.map(s => setupRow(s, getFile(s), true)).join('')}</div>`
-    : '<p class="empty">Nothing yet. Start a model in the Chat tab of wtl web, check it, then share your settings.</p>';
+  const data = await reports(), which = $('#cNear').value();
+  const all = (data.summaries || []).filter(x => which === 'card' ? onMyCard(x) : which === 'near' ? likeMine(x) : true);
+  const rules = Object.entries(data.rules || {}).reverse()
+    .map(([level, text]) => `<div class="row"><span>${levelTag(level)}</span><span class="val">${esc(text)}</span></div>`).join('');
+  $('#cSetups').innerHTML = (all.length
+    ? `<div class="list">${all.map(x => summaryRow(x, reportActions(x))).join('')}</div>`
+    : `<p class="empty">Nothing reported ${which === 'all' ? 'yet' : 'for this yet'}. On your PC, run <b>wtl verify</b>, or check a model in the Chat tab of wtl web, then share.</p>`)
+    + (rules ? `<details class="more"><summary class="btn">How levels are decided</summary><div class="list">${rules}</div></details>` : '');
+}
+
+// A model's page: how tool calling went per program, then each report.
+async function renderModelReports(repo) {
+  const data = await reports(), box = $('#modelSetups'), key = modelKey(repo);
+  if (!box) return;
+  const rows = (data.matrix || []).filter(r => r.model === key).map(r => {
+    const facts = [r.min_context && `checks passed from ${ctxK(Number(r.min_context))} context`, r.min_quant && `down to ${r.min_quant}`,
+      Object.keys(r.harnesses || {}).length && `tried with ${Object.keys(r.harnesses).join(', ')}`,
+      `${Number(r.n)} report${r.n > 1 ? 's' : ''}, last ${r.latest}`].filter(Boolean).join(', ');
+    return `<div class="row"><span class="grow"><span class="title">${esc(ENGINE_NAMES[r.engine])}: ${esc(TOOL_SHORT[r.verdict])}</span>
+        <span class="sub">${esc(r.repo)}, ${esc(facts)}</span></span></div>`;
+  });
+  const list = (await sharedSetups()).filter(s => modelKey(s.repo) === key).slice(0, 10);
+  box.innerHTML = (rows.length ? `<h2>With a coding agent</h2><div class="list">${rows.join('')}</div>` : '')
+    + (list.length ? `<h2>Reports and their settings</h2><div class="list">${list.map(s => setupRow(s,
+      `<span class="val"><span class="sub">${esc(Object.entries(s.settings).map(([k, v]) => `${k.replaceAll('_', ' ')} ${v}`).join(', '))}</span></span>`, true)).join('')}</div>` : '');
 }
 
 function runSetup(index) {
@@ -1091,7 +1243,13 @@ async function loadModelPage() {
     if (mine !== modelSeq) return;
     renderModelPage(d);
   } catch (e) {
-    if (mine === modelSeq) out.innerHTML = note(e.message, 'bad');
+    if (mine !== modelSeq) return;
+    if (!id.includes('/')) { out.innerHTML = note(e.message, 'bad'); return; }
+    // Not in our list: what people reported about it is still worth showing.
+    out.innerHTML = `<div class="center" style="margin-top:22px"><h1 class="name">${esc(id.split('/').pop())}</h1>
+        <p class="meta">Not in our list. Here is what people reported.</p></div>
+      <div class="actions">${outside(HF + hfPath(id), 'See it on Hugging Face', 'btn primary')}${followButton(id)}</div><div id="modelSetups"></div>`;
+    renderModelReports(id);
   }
 }
 
@@ -1133,7 +1291,7 @@ function renderModelPage({ model: m, files, recommended }) {
       <p class="meta">${best ? `${dot(best.fit_tier)}${tierName(best.fit_tier)}, ${speedText(best.speed)}` : 'Too big for this PC'}${untested(m)}</p>
       <p class="small">${esc(trust(m.provenance))}</p>
       <div class="actions">${best ? getButton(best, `Download (${sizeOf(best).toFixed(1)} GiB)`, 'btn primary') : ''}
-        ${repo ? outside(HF + repo, 'See on Hugging Face', 'btn') : ''}</div></div>`;
+        ${repo ? outside(HF + repo, 'See on Hugging Face', 'btn') + followButton(repo) : ''}</div></div>`;
   if (repo && best) {
     html += `<h2>The easy way to get it</h2><div class="list">
       <div class="row"><span class="grow"><span class="title">In LM Studio, search for "${esc(m.lmstudio_search || repo)}" and download it</span>
@@ -1153,10 +1311,7 @@ function renderModelPage({ model: m, files, recommended }) {
       code('llama.cpp', `llama-server -hf ${repo}:${quant}`) + '</details>';
   }
   $('#modelOut').innerHTML = html + '<div id="modelSetups"></div>';
-  sharedSetups().then(all => {
-    const list = all.filter(s => s.repo === repo), box = $('#modelSetups');
-    if (box && list.length) box.innerHTML = `<h2>Settings tested by others</h2><div class="list">${list.map(s => setupRow(s, '', true)).join('')}</div>`;
-  });
+  renderModelReports(repo);
 }
 
 /* ---- Models ---- */
@@ -1173,6 +1328,8 @@ async function load() {
     if (mine !== loadSeq) return;
     S.data = data;
     renderModels();
+    renderNews();
+    renderWorksHere();
     renderHardware(data.hardware, data.config);
     if ($('#kind').value() === 'media') loadMedia();
     if (S.tab === 'pc') loadPc();
@@ -1213,6 +1370,7 @@ function show(fit) {
   $('#mBody').hidden = !fit;
   if (!fit) {
     $('#mTrust').textContent = '';
+    $('#mMeasured').textContent = '';
     $('#mReadout').innerHTML = '';
     $('#mName').textContent = 'No model fits';
     $('#mMeta').textContent = 'Pick another use, or lower the conversation memory under My PC, Advanced settings.';
@@ -1225,6 +1383,7 @@ function show(fit) {
   $('#mName').textContent = fit.model.name;
   $('#mMeta').innerHTML = `${dot(fit.fit_tier)}${tierName(fit.fit_tier)}, ${tokRange(fit.speed)} estimated${untested(fit.model)}`;
   $('#mTrust').textContent = trust(fit.model.provenance);
+  showMeasured(fit);
 
   const m = fit.memory, gpu = fit.n_gpu_layers > 0;
   // What the screen and other programs hold, and what you set aside, is memory the model cannot have.
@@ -1262,7 +1421,7 @@ function show(fit) {
     ['Version of the file', fit.quant.name],
     ['Layers on the GPU', `${fit.n_gpu_layers} of ${fit.total_layers}`],
     ['Speed, estimated', tokRange(s)],
-    ['Prompt reading, estimated', `about ${s.prefill_tps.toFixed(0)} tok/s`],
+    ['Prompt reading, very rough estimate', `about ${s.prefill_tps.toFixed(0)} tok/s, can be half that`],
     ['Limited by', s.bottleneck.replaceAll('_', ' ').replace('gpu', 'GPU').replace('ram', 'RAM').replace('cpu', 'CPU')],
     ['KV cache type', fit.kv_cache_type],
     ['Longest context on the GPU', fit.max_gpu_ctx ? ctxK(fit.max_gpu_ctx) : 'None'],
@@ -1392,6 +1551,7 @@ function tuneModel(model) {
 }
 
 /* ---- Community: models shared as GitHub issues, listed by a scheduled job ---- */
+const TOOL_WORDS = { native: "Native to this model", generic: "Generic, the program improvises it", broken: 'Broken', works: 'Works' };
 const REPO_URL = 'https://github.com/tonydetonyprime/What-The-LLM';
 const COMMUNITY_URL = 'https://raw.githubusercontent.com/tonydetonyprime/What-The-LLM/main/registry/community.json';
 
@@ -1870,6 +2030,13 @@ function init() {
   segmented($('#tThink')).pick('auto');
   segmented($('#cSort'), renderCommunity).pick('top');
   segmented($('#cKind'), renderCommunity).pick('all');
+  segmented($('#cNear'), renderCommunitySetups).pick('all');
+  segmented($('#cPart'), () => {
+    const works = $('#cPart').value() === 'works';
+    $('#cSetupsBox').hidden = !works;
+    $('#cModelsBox').hidden = works;
+    $$('#cModelsBox .seg').forEach(place);
+  }).pick('works');
   segmented($('#simMode'), mode => {
     S.sim.mode = mode;
     $('#simBox').hidden = $('#simChip').hidden = mode === 'this';
@@ -1930,7 +2097,7 @@ function init() {
   });
 
   document.addEventListener('click', e => {
-    const t = e.target.closest('[data-go], [data-run], [data-stop], [data-check], [data-setup], [data-fit], [data-cell], [data-tune], [data-repo], [data-try], [data-agent], [data-large], [data-copy]');
+    const t = e.target.closest('[data-go], [data-run], [data-stop], [data-check], [data-setup], [data-fit], [data-cell], [data-tune], [data-repo], [data-try], [data-agent], [data-large], [data-reports], [data-follow], [data-copy]');
     if (!t) return;
     const d = t.dataset;
     if (d.go) go(d.go);
@@ -1941,6 +2108,8 @@ function init() {
     else if (d.fit) { show(S.data.recommendations[d.fit]); scrollTo({ top: 0, behavior: reduced.matches ? 'auto' : 'smooth' }); }
     else if (d.cell) show(S.cells[d.cell]);
     else if (d.tune) tuneModel(d.tune);
+    else if (d.reports) openModel(d.reports);
+    else if (d.follow) toggleFollow(d.follow);
     else if (d.repo) openRepo(d.repo);
     else if (d.try) { go('search'); $('#sQ').value = d.try; openRepo(d.try); }
     else if ('large' in d) { t.parentElement.nextElementSibling.hidden = false; t.parentElement.remove(); }

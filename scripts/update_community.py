@@ -25,6 +25,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from local_ai_fit.hf_hub import HUB, HubError, fetch_json, parse_repo_ref, resolve_hf_model  # noqa: E402
 from local_ai_fit.provenance import badge  # noqa: E402
+from local_ai_fit.reports import TIER_RULES, agent_matrix, hardware_class, regressions, summarize, tier  # noqa: E402
 from local_ai_fit.setups import clean_setup  # noqa: E402
 
 API = "https://api.github.com"
@@ -235,6 +236,24 @@ def build_setups(
     return list(setups.values()), rejected
 
 
+def read_seeds(path: Path) -> list[dict[str, Any]]:
+    """Setups the maintainers measured and committed themselves, checked like any other."""
+    seeds = []
+    for raw in _read(path, "setups"):
+        try:
+            seeds.append({**clean_setup(raw), "author": str(raw.get("author") or ""), "issue": 0,
+                          "created_at": str(raw.get("date") or ""), "up": 0, "down": 0})
+        except ValueError as exc:
+            print(f"seed left out: {exc}")
+    return seeds
+
+
+def rate(setups: list[dict[str, Any]], maintainer: str) -> list[dict[str, Any]]:
+    """Each setup with its tier, its kind of computer and who it comes from."""
+    return [{**s, "tier": tier(s), "class": hardware_class(s), "maintainer": s["author"].lower() == maintainer.lower(),
+             "provenance": badge(s["repo"])} for s in setups]
+
+
 def _github(path: str, token: str | None, payload: dict[str, Any] | None = None) -> Any:
     headers = {"Accept": "application/vnd.github+json", "User-Agent": "wtl-community"}
     if token:
@@ -267,12 +286,14 @@ def explain(repo: str, number: int, reason: str, token: str) -> None:
     _github(path, token, {"body": f"{MARKER}\nThis is not on the Community page: {reason}\n\nEdit the issue to have it checked again."})
 
 
-def _write(path: Path, key: str, entries: list[dict[str, Any]], previous: list[dict[str, Any]]) -> None:
-    if entries == previous and path.exists():
+def _write(path: Path, key: str, entries: list[dict[str, Any]], previous: list[dict[str, Any]], extra: dict[str, Any] | None = None) -> None:
+    extra = extra or {}
+    old = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    if entries == previous and path.exists() and all(old.get(k) == v for k, v in extra.items()):
         print(f"{path.name} unchanged")
         return
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    path.write_text(json.dumps({"updated_at_iso": now, key: entries}, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+    path.write_text(json.dumps({"updated_at_iso": now, key: entries, **extra}, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
     print(f"{len(entries)} {key} written to {path}")
 
 
@@ -285,6 +306,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY") or DEFAULT_REPO)
     parser.add_argument("--out", type=Path, default=ROOT / "registry" / "community.json")
     parser.add_argument("--setups-out", type=Path, default=ROOT / "registry" / "setups.json")
+    parser.add_argument("--seeds", type=Path, default=ROOT / "registry" / "seed_setups.json")
     args = parser.parse_args(argv)
     token = os.environ.get("GITHUB_TOKEN")
 
@@ -297,7 +319,10 @@ def main(argv: list[str] | None = None) -> int:
         if token and not _temporary(reason):
             explain(args.repo, issue["number"], reason, token)
     _write(args.out, "models", models, previous)
-    _write(args.setups_out, "setups", setups, old_setups)
+    setups = rate(read_seeds(args.seeds) + setups, args.repo.split("/")[0])
+    _write(args.setups_out, "setups", setups, old_setups, {
+        "summaries": [{**x, "provenance": badge(x["repo"])} for x in summarize(setups)], "matrix": agent_matrix(setups), "regressions": regressions(setups), "rules": TIER_RULES,
+    })
     return 0
 
 

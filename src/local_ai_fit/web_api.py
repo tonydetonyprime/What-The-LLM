@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import Any
 
 from .apps import recommend_apps
+from .community_data import add_report_advice
 from .catalog import get_all_models
 from .config import UserConfig, load_config
 from .harness import recommend_harnesses
@@ -18,6 +19,7 @@ from .hf_sync import get_hf_cache_status, search_huggingface_models, sync_from_r
 from .media import analyze_media_models
 from .models import HardwareInfo, KvCacheType
 from .provenance import label
+from .reports import class_of
 from .service import (
     analyze_catalog,
     analyze_model,
@@ -198,6 +200,8 @@ def _route(path: str, qs: Query, cfg: UserConfig, base_hw: HardwareInfo) -> Any:
         )
         return {
             "hardware": hw_out.to_dict(),
+            # Which shared reports were made on computers like this one.
+            "hardware_class": class_of(hw_out),
             "config": cfg.to_dict(),
             "proposals": proposals,
             "recommendations": [r.to_dict() for r in results],
@@ -236,6 +240,7 @@ def _route(path: str, qs: Query, cfg: UserConfig, base_hw: HardwareInfo) -> Any:
             calibration_factor=cfg.calibration_factor,
             ollama_host=cfg.ollama_host,
         )
+        add_report_advice(profile, offline=not online)
         return {
             **profile.to_dict(),
             "model_name": model.name,

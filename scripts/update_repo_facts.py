@@ -77,7 +77,7 @@ def facts(repo: str) -> dict[str, Any] | None:
 def repositories() -> list[str]:
     registry = json.loads((ROOT / "registry" / "models.json").read_text(encoding="utf-8"))["models"]
     found = [m.hf_gguf_repo for m in MODELS] + [m.get("hf_gguf_repo") for m in registry]
-    for name, key in (("community.json", "models"), ("setups.json", "setups")):  # Shared by people.
+    for name, key in (("community.json", "models"), ("setups.json", "setups"), ("seed_setups.json", "setups")):  # Shared by people.
         path = ROOT / "registry" / name
         if path.exists():
             found += [entry.get("repo") for entry in json.loads(path.read_text(encoding="utf-8"))[key]]

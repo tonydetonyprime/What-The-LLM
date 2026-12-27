@@ -8,6 +8,7 @@ import shutil
 import sys
 import time
 import webbrowser
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +23,8 @@ from . import __version__
 from .agent_check import VERDICTS, find_server, run_checks
 from .apps import recommend_apps
 from .banner import print_banner
+from .community_data import add_report_advice, load_followed, load_reports, save_followed
+from .reports import class_of, model_key, news, regressions, summarize
 from .benchmark import run_llama_bench, run_ollama_bench
 from .catalog import get_all_models
 from .launcher import build_launch_plan, execute_launch_plan
@@ -418,7 +421,7 @@ def _render_fit_detail(fit: FitResult, engine_filter: str = "all") -> None:
     summary.add_row(
         "Estimated speed",
         f"Decode: [bold green]{sp.range_text()} tok/s[/bold green] | "
-        f"Prefill: ~{sp.prefill_tps:.0f} tok/s | Bottleneck: {sp.bottleneck} "
+        f"Prefill: ~{sp.prefill_tps:.0f} tok/s (very rough) | Bottleneck: {sp.bottleneck} "
         f"(eff. {sp.effective_gpu_bw_gbps:.0f} GB/s GPU, {sp.effective_ram_bw_gbps:.1f} GB/s RAM)",
     )
     traits = [t for t, on in (
@@ -867,7 +870,7 @@ def _cmd_vs(args: argparse.Namespace) -> int:
         ("KV cache", f"{fa.kv_cache_type} ({fa.memory.kv_cache_gib:.2f} GiB)", f"{fb.kv_cache_type} ({fb.memory.kv_cache_gib:.2f} GiB)"),
         ("Decode speed (est.)", f"{fa.speed.range_text()} tok/s", f"{fb.speed.range_text()} tok/s"),
         ("Publisher", *(provenance.short(p) if (p := provenance.of(f.model)) else "—" for f in (fa, fb))),
-        ("Prefill speed", f"~{fa.speed.prefill_tps:.0f} tok/s", f"~{fb.speed.prefill_tps:.0f} tok/s"),
+        ("Prefill speed (very rough)", f"~{fa.speed.prefill_tps:.0f} tok/s", f"~{fb.speed.prefill_tps:.0f} tok/s"),
         ("Temperature", str((fa.sampling or {}).get("temperature", "—")), str((fb.sampling or {}).get("temperature", "—"))),
         ("Composite score", f"{fa.score:.0f} / 100", f"{fb.score:.0f} / 100"),
     ]
@@ -1320,6 +1323,7 @@ def _cmd_tune(args: argparse.Namespace) -> int:
         calibration_factor=cfg.calibration_factor,
         ollama_host=cfg.ollama_host,
     )
+    add_report_advice(profile, offline=args.offline)
     written = _write_tuning_files(profile, args.out) if args.out else []
     if args.json:
         _print_json({**profile.to_dict(), "written": [str(f) for f in written]})
@@ -1586,6 +1590,59 @@ def _pick_local(models: list[LocalModel], wanted: str) -> LocalModel:
     raise UsageError(f"Several models match {wanted!r}: " + ", ".join(m.key for m in close[:8]))
 
 
+def _cmd_follow(args: argparse.Namespace) -> int:
+    state = load_followed()
+    if args.model:
+        name = args.model.strip()[:200]
+        try:  # A catalog name is kept as its repository, which is what reports name.
+            name = resolve_model(name, online=False)[0].hf_gguf_repo or name
+        except (KeyError, OSError, ValueError, RuntimeError):
+            pass
+        others = [m for m in state["models"] if model_key(m) != model_key(name)]
+        state["models"] = others if args.remove else [*others, name]
+        save_followed(state)
+    if args.json:
+        _print_json({"followed": state["models"]})
+    elif state["models"]:
+        console.print("You follow:")
+        for name in state["models"]:
+            console.print(Text(f"  {name}"))
+        console.print("See what changed for them with: wtl news")
+    else:
+        console.print("You follow no model yet. Add one with: wtl follow <model>")
+    return 0
+
+
+def _cmd_news(args: argparse.Namespace) -> int:
+    cfg = load_config()
+    state = load_followed()
+    hw = detect_hardware(disk_path=cfg.disk_path)
+    kind, gpu = class_of(hw), hw.gpus[0].name if hw.gpus else "CPU only"
+    reports = load_reports(offline=args.offline)
+    since = args.since or state["seen_at"]
+    items = news(summarize(reports), regressions(reports), gpu, kind, state["models"], since or "0")
+    if not args.offline:
+        maybe_auto_sync(cfg.auto_sync_hf, cfg.hf_cache_ttl_hours, cfg.registry_url)
+    _, results = analyze_catalog(hw=hw, use_case="all", priority=cfg.default_priority, limit=None, config=cfg)
+    fitting = {r.model.id: r.model.name for r in results}
+    if state["seen_models"]:
+        items += [{"kind": "model", "repo": key, "text": f"New in the list and fits your PC: {name}."}
+                  for key, name in fitting.items() if key not in set(state["seen_models"])]
+    if not args.since:
+        save_followed({**state, "seen_at": date.today().isoformat(), "seen_models": sorted(fitting)})
+    if args.json:
+        _print_json({"class": kind, "gpu": gpu, "since": since, "followed": state["models"], "news": items})
+        return 0
+    console.print(Text(f"{gpu} ({kind}), {f'since {since}' if since else 'first look'}"))
+    for item in items:
+        console.print(Text(f"  - {item['text']}"))
+    if not items:
+        console.print("  Nothing new in what people reported.")
+    if not state["models"]:
+        console.print("Follow the models you use to be told when something does better: wtl follow <model>")
+    return 0
+
+
 def _cmd_verify(args: argparse.Namespace) -> int:
     """Load a model, check that it can use tools, time it, and prepare what others could reuse."""
     cfg = load_config()
@@ -1619,7 +1676,7 @@ def _cmd_verify(args: argparse.Namespace) -> int:
         if state["state"] != "ready":
             raise RuntimeError(state.get("message") or "The model did not start.")
         console.print("Checking that it can use tools, then timing it. This can take a few minutes.")
-        runner.test()
+        runner.test(args.agent or "")
         shown = 0
         while True:
             state = runner.status()
@@ -1651,11 +1708,15 @@ def _cmd_verify(args: argparse.Namespace) -> int:
         speed = f"{test['tps']} tokens a second" + (", prompt reading included" if test["tps_includes_prompt"] else " while writing")
     console.print(Text.assemble((f"\n{test['passed']} of {test['total']} checks passed", "bold"), f", {speed}."))
     if share.get("url"):
-        setup = share["setup"]
-        console.print(Text(
-            f"\nTo help people with the same card, share: {setup['gpu']}, {setup['vram_gib']} GiB of video memory, "
-            f"{setup['ram_gib']} GiB of RAM, {setup['os']}, {setup['repo']}, {setup['file']}, the settings and this result."
-        ))
+        table = Table(title="To help people with the same card, this is everything that would be public", box=box.SIMPLE, show_header=False)
+        table.add_column(style="dim")
+        table.add_column(overflow="fold")
+        for key, value in share["setup"].items():
+            if value in (None, "") or key == "schema":
+                continue
+            shown_value = ", ".join(f"{k} {v}" for k, v in value.items()) if isinstance(value, dict) else str(value)
+            table.add_row(key.replace("_", " "), shown_value)
+        console.print(table)
         console.print("It would be public under your GitHub name. Nothing is sent until you submit the form there.")
         console.print(Text(share["url"], style="dim"), soft_wrap=True)
         if args.open:
@@ -1945,9 +2006,22 @@ def build_parser() -> argparse.ArgumentParser:
     p_verify = sub.add_parser("verify", help="Run a model on this PC, check tool use, time it and share the result")
     p_verify.add_argument("model", nargs="?", help="Name of a model on this PC; leave out to list them")
     p_verify.add_argument("--engine", choices=["auto", *ENGINES], default="auto", help="Program that runs the model (default: the best installed)")
+    p_verify.add_argument("--agent", choices=list(HARNESS_NEEDS), help="Note which coding agent you tried it with")
     p_verify.add_argument("--open", action="store_true", help="Open the sharing form in the browser")
     p_verify.add_argument("--json", action="store_true", help="JSON output")
     p_verify.set_defaults(func=_cmd_verify)
+
+    p_follow = sub.add_parser("follow", help="Keep track of the models you use")
+    p_follow.add_argument("model", nargs="?", help="Catalog name or Hugging Face repository; omit to list")
+    p_follow.add_argument("--remove", action="store_true", help="Stop following it")
+    p_follow.add_argument("--json", action="store_true", help="Output as JSON")
+    p_follow.set_defaults(func=_cmd_follow)
+
+    p_news = sub.add_parser("news", help="What changed for your graphics card, from what people reported")
+    p_news.add_argument("--since", help="Only what is newer than this date (YYYY-MM-DD); default: your last look")
+    p_news.add_argument("--offline", action="store_true", help="Use the last copy of the reports")
+    p_news.add_argument("--json", action="store_true", help="Output as JSON")
+    p_news.set_defaults(func=_cmd_news)
 
     p_doc = sub.add_parser("doctor", help="System diagnostics (PATH, GPU, RAM, disk, runtimes)")
     p_doc.add_argument("--json", action="store_true")

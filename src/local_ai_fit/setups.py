@@ -12,6 +12,8 @@ import re
 from typing import Any
 from urllib.parse import urlencode
 
+from .wiring import HARNESS_NEEDS
+
 SCHEMA = 1
 REPO_URL = "https://github.com/tonydetonyprime/What-The-LLM"
 
@@ -19,6 +21,7 @@ REPO_URL = "https://github.com/tonydetonyprime/What-The-LLM"
 _NUMBERS: dict[str, tuple[type, float, float]] = {
     "context": (int, 512, 2_097_152),
     "gpu_layers": (int, 0, 999),
+    "cpu_moe": (int, 0, 999),
     "total_layers": (int, 1, 999),
     "batch": (int, 16, 8192),
     "ubatch": (int, 16, 8192),
@@ -29,10 +32,12 @@ _NUMBERS: dict[str, tuple[type, float, float]] = {
     "repeat_penalty": (float, 0.5, 2.0),
 }
 _FLAGS = {
-    "context": "-c", "gpu_layers": "-ngl", "batch": "-b", "ubatch": "-ub", "temperature": "--temp",
+    "context": "-c", "gpu_layers": "-ngl", "cpu_moe": "--n-cpu-moe", "batch": "-b", "ubatch": "-ub", "temperature": "--temp",
     "top_p": "--top-p", "top_k": "--top-k", "min_p": "--min-p", "repeat_penalty": "--repeat-penalty",
 }
 _KV_TYPES = ("f16", "q8_0", "q4_0")
+_TOOL_MODES = ("native", "generic", "broken")
+_DATE = re.compile(r"20\d\d-[01]\d-[0-3]\d", re.ASCII)
 _REPO = re.compile(r"[A-Za-z0-9][\w.-]{0,95}/[A-Za-z0-9][\w.-]{0,95}", re.ASCII)
 _FILE = re.compile(r"(?:[\w.()+-]+/){0,3}[\w.()+-]+\.gguf", re.ASCII | re.IGNORECASE)
 
@@ -107,6 +112,14 @@ def clean_setup(raw: Any) -> dict[str, Any]:
         "tps": _number(raw.get("tps"), float, 0, 100_000),
         "tps_includes_prompt": raw.get("tps_includes_prompt") is True,
         "wtl": _text(raw.get("wtl"), 20),
+        # Added later: older shared setups do not have them.
+        "runtime": _text(raw.get("runtime"), 60),
+        "date": raw["date"] if isinstance(raw.get("date"), str) and _DATE.fullmatch(raw["date"]) else "",
+        "prefill_tps": _number(raw.get("prefill_tps"), float, 0, 1_000_000),
+        "vram_used_gib": _number(raw.get("vram_used_gib"), float, 0, 2048),
+        "tool_mode": raw["tool_mode"] if raw.get("tool_mode") in _TOOL_MODES else "",
+        "harness": raw["harness"] if isinstance(raw.get("harness"), str) and raw["harness"] in HARNESS_NEEDS else "",
+        "speculative": raw["speculative"] if isinstance(raw.get("speculative"), bool) else None,
     }
 
 

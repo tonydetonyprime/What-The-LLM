@@ -5,7 +5,7 @@
 <br/>
 
 [![Release](https://img.shields.io/badge/Release-v1.2.0-FF7FA8?style=for-the-badge)](https://github.com/tonydetonyprime/What-The-LLM/releases)
-[![Tests](https://img.shields.io/badge/Tests-115%20passed-10B981?style=for-the-badge)](#development)
+[![Tests](https://img.shields.io/badge/Tests-143%20passed-10B981?style=for-the-badge)](#development)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-22C55E?style=for-the-badge)](https://github.com/tonydetonyprime/What-The-LLM/blob/main/LICENSE)
 
@@ -157,6 +157,8 @@ For gated models, accept the license on the model page and set the `HF_TOKEN` en
 | `wtl tune <model>` | Gives every setting for your app and harness |
 | `wtl run <model>` | Starts the model in an installed app (`--dry-run` only shows the command) |
 | `wtl test` | Checks that the running model can use tools, as coding agents need |
+| `wtl verify <name>` | Runs a model from your PC, checks tool use, times it and prepares a report |
+| `wtl follow` / `wtl news` | Keeps track of your models and shows what changed for your card |
 | `wtl export <model>` | Writes start scripts for llama.cpp, Ollama and LM Studio |
 | `wtl apps` / `wtl harness` | Recommends apps and agents, and saves your choice |
 | `wtl bench --gguf <file> --calibrate` | Measures real speed and corrects future estimates |
@@ -206,7 +208,8 @@ In terminals that can draw it, `wtl`, `wtl scan`, `wtl web` and `wtl doctor` ope
 | File sizes, layers, context limit, KV cache layout | **Read** from the published files and their GGUF header |
 | Sampling settings | **Published** by the model authors when available, otherwise generic defaults |
 | Compute buffers and runtime overhead | **Estimated** |
-| Tokens per second | **Estimated** from memory bandwidth |
+| Tokens per second | **Estimated** from memory bandwidth and shown as a range, or **measured** by people and shown with the number of reports |
+| Publisher, license, login | **Read** from Hugging Face; a repository we do not know is labelled unknown |
 
 Speed is the least certain number. It depends on drivers, app version and background load. As a check, estimates were compared with LM Studio on one PC (GTX 1660 6 GiB, DDR4-2133, 8k context, other apps open):
 
@@ -217,7 +220,7 @@ Speed is the least certain number. It depends on drivers, app version and backgr
 | Gemma 4 12B, Q6 | 1.9 tok/s | 2.2 tok/s | 3.6 / 4.2 GiB |
 | A 9B Q8 with a built-in predictor (MTP) | 1.8 tok/s | 6.2 tok/s | 3.6 / 3.6 GiB |
 
-All four spill into RAM. Without a predictor, speed was 10 to 35% above the estimate. Files with one can be several times faster, and `wtl` says so. This is one PC: treat other machines as unverified until measured. `--calibrate` corrects every later estimate with your own measurement.
+All four spill into RAM. Without a predictor, speed was 10 to 35% above the estimate. Files with one can be several times faster, and `wtl` says so. This is one PC: treat other machines as unverified until measured. `--calibrate` corrects every later estimate with your own measurement. The speed of reading the prompt is a much rougher estimate: in one measurement it was less than half of it.
 
 ```powershell
 wtl bench --gguf ./models/my-model-Q4_K_M.gguf --calibrate
@@ -268,26 +271,51 @@ Only the dashboard on your own PC can start programs: it is refused to other web
 
 ## Community
 
-The *Community* button, at the top right of the dashboard, holds what people share: models worth trying, and settings that worked on their graphics card.
+The *Community* button, at the top right of the dashboard, has two parts: **What works**, measured by people on their own PC, and **Shared models** worth trying.
 
-**Models**, ranked by votes, in sections: **Text**, **Image to text**, **Images**, **Video**, **Sound** and **Search** (embeddings).
+### What works
+
+Each report says which file ran on which graphics card, with which program and version, at what measured speed, and how tool calling went. Reports of one model on one kind of card are summed up, with the number of reports and the spread of speeds. Recent reports weigh more than old ones, and so do those made with the current version of a program.
+
+| Level | Meaning |
+| :--- | :--- |
+| Platinum | Every tool check passed, 20 tokens a second or more on the graphics card |
+| Gold | Every tool check passed, 8 tokens a second or more |
+| Silver | 3 checks in 4 or better, 4 tokens a second or more (or speed not measured) |
+| Bronze | Runs, but fails checks or writes under 4 tokens a second |
+| Borked | Could not use tools at all |
+
+The levels are `wtl`'s own rules, not a quality score for the model. *My card* and *Cards like mine* filter the list, and *Details* shows each report with its settings and how tool calling went per program. `wtl tune` warns when reports say tool calling is broken, or when the proposed context is smaller than any that was shown to work.
+
+**Send one in a minute**, with nothing to type that your PC already knows:
+
+```powershell
+wtl verify
+```
+
+It lists the models on your PC. `wtl verify <name>` starts one, runs the tool checks, times it, prints everything that would be public and gives you a link. In the dashboard, the same is under *Share these settings* in the Chat tab. Nothing is sent until you confirm on GitHub, under your GitHub name.
+
+Reports are not verified by us. A report can only carry known fields within fixed limits, never a command, a file path or an address.
+
+### Follow what you use
+
+*Follow* on a model's page, or `wtl follow <model>`. **New for your card** on the first page, and `wtl news`, then show only what reports and the model list show for a PC like yours: a model measured better than what you follow, a new report, a newer program version doing worse, the fastest reported settings, a new model that fits. The list stays on your PC.
+
+There is also a [weekly page](https://tonydetonyprime.github.io/What-The-LLM/digest.html), rebuilt every Monday.
+
+### Shared models
+
+Ranked by votes, in sections: **Text**, **Image to text**, **Images**, **Video**, **Sound** and **Search** (embeddings).
 
 - **Share one**: [open the form](https://github.com/tonydetonyprime/What-The-LLM/issues/new?template=share-model.yml). The repository is checked on Hugging Face. Language models need GGUF files; image, video, sound and search models may use other formats.
 - **Vote**: add 👍 or 👎 on the model's issue.
 - **Try it**: for a language model, *Check on my PC* sizes every published file for your hardware. For the other kinds, the card shows the published file sizes and license only: their memory needs depend on the workflow.
 
-**Settings tested by others**:
-
-- **Share yours**: after *Check it works for code*, open *Share these settings*. You see everything that would be public (graphics card, memory, system, model file, settings, result and speed). Nothing is sent until you confirm on GitHub.
-- **Use one**: the **Chat** tab shows what people with your graphics card shared. *Use these settings* starts the same model the same way.
-
-Results are reported by the people who share them and are not verified. A shared setup can only carry a few known settings within fixed limits, never a command or a file path.
-
-A [scheduled job](https://github.com/tonydetonyprime/What-The-LLM/blob/main/.github/workflows/community.yml) rebuilds [the model list](https://github.com/tonydetonyprime/What-The-LLM/blob/main/registry/community.json) and [the tested settings](https://github.com/tonydetonyprime/What-The-LLM/blob/main/registry/setups.json) every 3 hours. To have an AI assistant look for new models for you, give it [this prompt](https://github.com/tonydetonyprime/What-The-LLM/blob/main/docs/scout-prompt.md).
+A [scheduled job](https://github.com/tonydetonyprime/What-The-LLM/blob/main/.github/workflows/community.yml) rebuilds [the model list](https://github.com/tonydetonyprime/What-The-LLM/blob/main/registry/community.json) and [the reports](https://github.com/tonydetonyprime/What-The-LLM/blob/main/registry/setups.json) every 3 hours. To have an AI assistant look for new models for you, give it [this prompt](https://github.com/tonydetonyprime/What-The-LLM/blob/main/docs/scout-prompt.md).
 
 ## Privacy and network
 
-There is no account and no telemetry. `wtl` contacts Hugging Face to read model data, and GitHub to download the daily [model list](https://github.com/tonydetonyprime/What-The-LLM/blob/main/registry/models.json), which is built from Hugging Face, OpenRouter and Ollama. Results are cached for 24 hours, and an old cache is used when you are offline. Typing in a model field of the dashboard searches Hugging Face for that text, and the community lists are read from GitHub.
+There is no account and no telemetry. `wtl` contacts Hugging Face to read model data, and GitHub to download the daily [model list](https://github.com/tonydetonyprime/What-The-LLM/blob/main/registry/models.json), which is built from Hugging Face, OpenRouter and Ollama. Results are cached for 24 hours, and an old cache is used when you are offline. Typing in a model field of the dashboard searches Hugging Face for that text, and the community lists and reports are read from GitHub (kept 6 hours). The models you follow are stored on your PC or in your browser and are never sent.
 
 The online dashboard loads Python (Pyodide) from the jsDelivr CDN and makes the same requests to Hugging Face and GitHub from your browser. What you type under *My PC* stays in your browser.
 
@@ -384,7 +412,7 @@ cd What-The-LLM
 uv run --with pytest pytest
 ```
 
-The 115 tests run offline. The core uses only the Python standard library plus Rich, so please keep new code free of extra dependencies.
+The 143 tests run offline. The core uses only the Python standard library plus Rich, so please keep new code free of extra dependencies.
 
 Bug reports and ideas are welcome in the [issues](https://github.com/tonydetonyprime/What-The-LLM/issues). For a wrong estimate, include the output of `wtl check <model> --json` and the speed you measured. Remove personal folder names from the paths first.
 

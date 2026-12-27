@@ -9,8 +9,11 @@ on:
       - "src/**"
       - "site/**"
       - "scripts/build_site.py"
+      - "scripts/build_digest.py"
       - "assets/sakura-logo.svg"
       - ".github/workflows/pages.yml"
+  schedule:
+    - cron: "47 6 * * 1" # Mondays: rebuild the weekly page from the reports of the week.
   workflow_dispatch:
 
 permissions:

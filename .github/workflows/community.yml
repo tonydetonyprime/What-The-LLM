@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
   push: # New publishing rules apply at once.
     branches: [main]
-    paths: [scripts/update_community.py, .github/workflows/community.yml]
+    paths: [scripts/update_community.py, .github/workflows/community.yml, registry/seed_setups.json, src/local_ai_fit/reports.py]
 
 permissions:
   contents: write

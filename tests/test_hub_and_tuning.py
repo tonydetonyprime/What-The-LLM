@@ -108,6 +108,8 @@ class FakeHub:
         if not self.online:
             raise urllib.error.URLError("offline")
         parts = urllib.parse.urlsplit(url)
+        if parts.hostname == "raw.githubusercontent.com":  # Shared reports: none here.
+            raise urllib.error.URLError("offline")
         assert parts.hostname == "huggingface.co"
         path = urllib.parse.unquote(parts.path).strip("/").split("/")
         if path == ["api", "models"]:

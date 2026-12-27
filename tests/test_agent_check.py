@@ -95,11 +95,12 @@ def test_a_capable_model_passes_every_check(server: str) -> None:
 
 def test_speed_is_the_one_the_server_timed(monkeypatch: pytest.MonkeyPatch) -> None:
     replies = {
-        "/api/v0/chat/completions": {"stats": {"tokens_per_second": 25.0}, "usage": {"completion_tokens": 100}},
-        "/v1/chat/completions": {"timings": {"predicted_n": 200, "predicted_ms": 4000}},
-        "/api/generate": {"eval_count": 120, "eval_duration": 2_000_000_000},
+        "/api/v0/chat/completions": {"stats": {"tokens_per_second": 25.0, "time_to_first_token": 2.0},
+                                     "usage": {"completion_tokens": 100, "prompt_tokens": 900}},
+        "/v1/chat/completions": {"timings": {"predicted_n": 200, "predicted_ms": 4000, "prompt_n": 800, "prompt_ms": 1000}},
+        "/api/generate": {"eval_count": 120, "eval_duration": 2_000_000_000, "prompt_eval_count": 20, "prompt_eval_duration": 10},
     }
-    for path, speed in zip(replies, (25.0, 50.0, 60.0)):
+    for path, speed in zip(replies, ((25.0, 450.0), (50.0, 800.0), (60.0, None))):
 
         def answer(url: str, payload: Any = None, timeout: float = 0, only: str = path) -> Any:
             if not url.endswith(only):
@@ -110,7 +111,7 @@ def test_speed_is_the_one_the_server_timed(monkeypatch: pytest.MonkeyPatch) -> N
         assert measure_speed(Server("http://127.0.0.1:1", "m")) == speed
     # A handful of tokens is not a measurement.
     monkeypatch.setattr("local_ai_fit.agent_check._request", lambda *a, **k: {"timings": {"predicted_n": 3, "predicted_ms": 10}})
-    assert measure_speed(Server("http://127.0.0.1:1", "m")) is None
+    assert measure_speed(Server("http://127.0.0.1:1", "m")) == (None, None)
 
 
 def test_tool_calls_left_in_the_text_are_explained(server: str) -> None:

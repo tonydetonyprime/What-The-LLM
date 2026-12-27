@@ -20,6 +20,8 @@ from typing import Any
 DEFAULT_SERVERS = ("http://127.0.0.1:8080", "http://127.0.0.1:1234", "http://127.0.0.1:11434")
 _MAX_STEPS = 6
 _SPEED_PROMPT = "Count from 1 to 300 in digits, separated by spaces. Write nothing else."
+_FILLER = "The warehouse keeps a list of parts, each with a number, a shelf and a count. "
+_PREFILL_MIN_TOKENS = 200  # A shorter prompt, or a mostly cached one, says nothing about reading speed.
 _SPEED_TOKENS = 200
 _SPEED_MIN_TOKENS = 32  # Fewer than this says nothing about speed.
 _MAX_TOKENS = 2048
@@ -63,6 +65,7 @@ class Report:
     checks: list[Check] = field(default_factory=list)
     tokens_per_second: float | None = None
     speed_includes_prompt: bool = False
+    prompt_tokens_per_second: float | None = None
 
     @property
     def passed(self) -> int:
@@ -286,38 +289,45 @@ def _run_task(server: Server, task: Task, timeout: float, usage: dict[str, float
     return done(f"still calling tools after {_MAX_STEPS} rounds")
 
 
-def measure_speed(server: Server, timeout: float = 180.0) -> float | None:
-    """Tokens written per second, timed by the server itself; None when it gives no timing.
+def measure_speed(server: Server, timeout: float = 180.0) -> tuple[float | None, float | None]:
+    """``(written, read)`` tokens per second, timed by the server itself; None without timing.
 
-    Reading the prompt is not counted. llama.cpp reports this with every answer, LM Studio on
-    its own route and Ollama on its own.
+    Reading the prompt is not counted in the writing speed. llama.cpp reports both with every
+    answer, LM Studio on its own route and Ollama on its own.
     """
-    messages = [{"role": "user", "content": _SPEED_PROMPT}]
+    # A new number first, so that no cache answers for the reading.
+    prompt = f"Note {random.randrange(10**9)}. {_FILLER * 45}Ignore the text above. {_SPEED_PROMPT}"
+    messages = [{"role": "user", "content": prompt}]
     chat = {"model": server.model, "messages": messages, "temperature": 0, "max_tokens": _SPEED_TOKENS, "stream": False}
 
-    def rate(tokens: Any, seconds: float) -> float | None:
-        if not isinstance(tokens, (int, float)) or tokens < _SPEED_MIN_TOKENS or seconds <= 0:
+    def rate(tokens: Any, seconds: float, least: int = _SPEED_MIN_TOKENS) -> float | None:
+        if not isinstance(tokens, (int, float)) or tokens < least or seconds <= 0:
             return None
         return round(tokens / seconds, 1)
 
     for path in ("/api/v0/chat/completions", "/v1/chat/completions", "/api/generate"):
         payload = chat
         if path == "/api/generate":
-            payload = {"model": server.model, "prompt": _SPEED_PROMPT, "stream": False,
+            payload = {"model": server.model, "prompt": prompt, "stream": False,
                        "options": {"temperature": 0, "num_predict": _SPEED_TOKENS}}
         try:
             reply = _request(f"{server.url}{path}", payload, timeout)
             stats, timings = reply.get("stats") or {}, reply.get("timings") or {}
             if stats.get("tokens_per_second"):  # LM Studio
-                tokens = (reply.get("usage") or {}).get("completion_tokens") or 0
-                return rate(tokens, tokens / float(stats["tokens_per_second"]))
+                usage = reply.get("usage") or {}
+                tokens = usage.get("completion_tokens") or 0
+                first = float(stats.get("time_to_first_token") or 0)
+                return (rate(tokens, tokens / float(stats["tokens_per_second"])),
+                        rate(usage.get("prompt_tokens"), first, _PREFILL_MIN_TOKENS))
             if timings.get("predicted_n"):  # llama.cpp
-                return rate(timings["predicted_n"], float(timings.get("predicted_ms") or 0) / 1000)
+                return (rate(timings["predicted_n"], float(timings.get("predicted_ms") or 0) / 1000),
+                        rate(timings.get("prompt_n"), float(timings.get("prompt_ms") or 0) / 1000, _PREFILL_MIN_TOKENS))
             if reply.get("eval_duration"):  # Ollama, in nanoseconds
-                return rate(reply.get("eval_count"), float(reply["eval_duration"]) / 1e9)
+                return (rate(reply.get("eval_count"), float(reply["eval_duration"]) / 1e9),
+                        rate(reply.get("prompt_eval_count"), float(reply.get("prompt_eval_duration") or 0) / 1e9, _PREFILL_MIN_TOKENS))
         except (OSError, ValueError, TypeError, AttributeError):
             continue
-    return None
+    return None, None
 
 
 def run_checks(
@@ -334,7 +344,8 @@ def run_checks(
         report.checks.append(check)
         if on_check:
             on_check(check)
-    if measured := measure_speed(server, timeout):
+    measured, report.prompt_tokens_per_second = measure_speed(server, timeout)
+    if measured:
         report.tokens_per_second = measured
     elif usage["seconds"]:
         report.tokens_per_second = round(usage["tokens"] / usage["seconds"], 1)

@@ -20,6 +20,7 @@ import urllib.request
 import webbrowser
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -155,6 +156,35 @@ def lmstudio_app(home: Path | None = None) -> list[str] | None:
     return [str(path)] if path.is_file() else None
 
 
+def vram_used_gib() -> float | None:
+    """Graphics memory in use right now on NVIDIA cards; None elsewhere."""
+    try:
+        proc = subprocess.run(["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"],
+                              capture_output=True, text=True, timeout=10, check=False)
+        values = [float(line) for line in proc.stdout.split() if line]
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return None
+    return sum(values) / 1024 if values else None
+
+
+def llama_cpp_version(exe: str) -> str:
+    try:
+        proc = subprocess.run([exe, "--version"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    found = re.search(r"version:\s*(\d+)", proc.stdout + proc.stderr)
+    return f"llama.cpp b{found.group(1)}" if found else ""
+
+
+def lmstudio_runtime(listing: str) -> str:
+    """The engine ``lms runtime ls`` marks as selected, as ``LM Studio llama.cpp 2.90.0``."""
+    for line in listing.splitlines():
+        found = re.match(r"\s*llama\.cpp\S*@([\d.]+)", line)
+        if found and ("\u2713" in line or "selected" in line.lower()):
+            return f"LM Studio llama.cpp {found.group(1)}"
+    return ""
+
+
 # --------------------------------------------------------------------------- starting and stopping
 
 
@@ -210,6 +240,7 @@ class Runner:
         self._load_timeout = load_timeout
         self._open_app = open_app  # Whether to bring up the LM Studio window after loading.
         self._testing: threading.Thread | None = None
+        self._vram_before: float | None = None
         self._lock = threading.Lock()
         self._state: dict[str, Any] = {"state": "idle"}
         self._process: subprocess.Popen[Any] | None = None
@@ -262,6 +293,7 @@ class Runner:
         if chosen not in model.engines:
             raise ValueError(f"{model.name} cannot be run with {ENGINES.get(chosen, chosen)} here.")
         self.stop()
+        self._vram_before = self._card_memory_used()
         with self._lock:
             self._generation += 1
             generation = self._generation
@@ -413,7 +445,7 @@ class Runner:
 
     # ------------------------------------------------------------------ test and share
 
-    def test(self) -> dict[str, Any]:
+    def test(self, harness: str = "") -> dict[str, Any]:
         """Run the agent check on the running model, in the background."""
         with self._lock:
             if self._state.get("state") != "ready":
@@ -423,7 +455,7 @@ class Runner:
             generation = self._generation
             self._state["test"] = {"running": True, "checks": []}
             self._state.pop("share", None)
-        self._testing = threading.Thread(target=self._test, args=(generation,), daemon=True)
+        self._testing = threading.Thread(target=self._test, args=(generation, harness), daemon=True)
         self._testing.start()
         return self.status()
 
@@ -432,7 +464,7 @@ class Runner:
         if self._testing:
             self._testing.join()
 
-    def _test(self, generation: int) -> None:
+    def _test(self, generation: int, harness: str = "") -> None:
         checks: list[dict[str, Any]] = []
 
         def done(check: Check) -> None:
@@ -449,9 +481,15 @@ class Runner:
             else:
                 server = find_server(state["url"])
             report = run_checks(server, on_check=done)
+            used, before = self._card_memory_used(), self._vram_before
             result = {
                 "running": False, "checks": checks, "passed": report.passed, "total": len(report.checks),
                 "tps": report.tokens_per_second, "tps_includes_prompt": report.speed_includes_prompt,
+                "prefill_tps": report.prompt_tokens_per_second, "harness": harness,
+                # What the model added, measured on the card while it was loaded.
+                "vram_used_gib": round(used - before, 2) if used is not None and before is not None and used > before else None,
+                "tool_mode": "broken" if report.verdict == "no_tools" else self._tool_mode(state["engine"]),
+                "runtime": self._runtime(state["engine"]),
             }
             self._update(generation, test=result, share=self._share(state, result))
         except Exception as exc:  # Shown on the page.
@@ -459,6 +497,28 @@ class Runner:
         finally:
             if started_server:  # Leave LM Studio as we found it.
                 self._lms_command(started_server, "server", "stop")
+
+    def _card_memory_used(self) -> float | None:
+        return vram_used_gib() if any(g.vendor == "nvidia" for g in self._hardware().gpus) else None
+
+    def _tool_mode(self, engine: str) -> str:
+        """``native`` when the program knows this model's own tool format, ``generic`` when it improvises."""
+        if engine == "lmstudio":
+            return "native" if self._model and self._model.tools else "generic"
+        try:
+            log = get_config_path().with_name("llama-server.log").read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return ""
+        formats = re.findall(r"Chat format:\s*([^\r\n]+)", log)
+        if not formats:
+            return ""
+        return "generic" if formats[-1].strip().lower().startswith("generic") else "native"
+
+    def _runtime(self, engine: str) -> str:
+        runtimes = self._hardware().runtimes
+        if engine == "lmstudio":
+            return lmstudio_runtime(self._lms_command(runtimes.lmstudio_path or "lms", "runtime", "ls"))
+        return llama_cpp_version(runtimes.llama_server_path or "llama-server")
 
     def _lmstudio_server(self, lms: str) -> tuple[int, str | None]:
         """``(port, lms path when we had to start the server)`` of LM Studio's local server."""
@@ -503,6 +563,10 @@ class Runner:
                 "os": hw.os_name, "engine": state["engine"], "uses_gpu": uses_gpu, "repo": model.repo, "file": model.file,
                 "settings": applied, "passed": result["passed"], "total": result["total"],
                 "tps": result["tps"], "tps_includes_prompt": result["tps_includes_prompt"], "wtl": __version__,
+                **{k: result.get(k) for k in ("prefill_tps", "vram_used_gib", "tool_mode", "harness", "runtime")},
+                "date": date.today().isoformat(),
+                # llama.cpp only guesses ahead when asked to; what LM Studio did cannot be read.
+                "speculative": False if state["engine"] == "llama.cpp" else None,
             })
         except ValueError as exc:
             return {"why_not": str(exc)}

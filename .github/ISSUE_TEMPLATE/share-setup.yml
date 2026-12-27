@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: >-
-        This form is filled in by "Share this setup" in `wtl web`. It is checked and
+        This form is filled in by `wtl verify` or "Share these settings" in `wtl web`. It is checked and
         listed within a few hours. Others vote with 👍 or 👎 on this issue.
         Close it to remove your setup.
   - type: textarea
