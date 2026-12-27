@@ -5,7 +5,7 @@
 <br/>
 
 [![Release](https://img.shields.io/badge/Release-v1.2.0-FF7FA8?style=for-the-badge)](https://github.com/tonydetonyprime/What-The-LLM/releases)
-[![Tests](https://img.shields.io/badge/Tests-166%20passed-10B981?style=for-the-badge)](#development)
+[![Tests](https://img.shields.io/badge/Tests-256%20passed-10B981?style=for-the-badge)](#development)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-22C55E?style=for-the-badge)](https://github.com/tonydetonyprime/What-The-LLM/blob/main/LICENSE)
 
@@ -13,7 +13,7 @@
 
 **[Try it in your browser](https://tonydetonyprime.github.io/What-The-LLM/)** (nothing to install)
 
-[Quick start](#quick-start) • [Tune](#tune-a-model-for-your-app-and-agent) • [Commands](#commands) • [Accuracy](#how-accurate-is-it) • [Dashboard](#web-dashboard) • [Chat](#chat-in-one-click) • [Community](#community) • [Troubleshooting](#troubleshooting)
+[Quick start](#quick-start) • [Tune](#tune-a-model-for-your-app-and-agent) • [Ready setups](#ready-setups-for-your-computer) • [Commands](#commands) • [Accuracy](#how-accurate-is-it) • [Dashboard](#web-dashboard) • [Chat](#chat-in-one-click) • [Community](#community) • [Troubleshooting](#troubleshooting)
 
 </div>
 
@@ -53,7 +53,7 @@ wtl run qwen3.5-4b                       # Start it
 > [!TIP]
 > Results use the VRAM that is free **right now**. Add `--total-vram` to plan as if your other apps were closed.
 
-It runs on Windows, Linux and macOS with Python 3.10 or newer. The only dependency is [Rich](https://github.com/Textualize/rich). `wtl` is also installed as `what-the-llm`, `laf` and `local-ai-fit`.
+It runs on Windows, Linux and macOS with Python 3.10 or newer, with an NVIDIA, AMD or Intel card, an Apple chip, or no graphics card at all. The only dependency is [Rich](https://github.com/Textualize/rich). `wtl` is also installed as `what-the-llm`, `laf` and `local-ai-fit`.
 
 ## Tune a model for your app and agent
 
@@ -111,6 +111,27 @@ Every temperature says where it comes from, with a link when there is a page to 
 
 The maker's files are copied by `scripts/update_sampling.py`, never typed by hand. The context depends on your hardware and on the use (long documents ask for more than translation); those targets are `wtl`'s own choice.
 
+## Ready setups for your computer
+
+A **blueprint** is a need (a coding assistant, pulling data out of text, asking your documents) with its settings left open. Each computer fills them in: the file, the context, the program and the commands. The same blueprint gives a graphics card, a laptop without one and a Mac each their own setup.
+
+```powershell
+wtl blueprint use coding-agent
+wtl blueprint use documents --set language=fr --out ./my-setup
+```
+
+Using one again shows what changed since last time. `wtl blueprint import` keeps one from a file or an https address, and `wtl blueprint share` offers yours to others. A blueprint can only carry known settings within fixed limits, never a command.
+
+**Several models at once.** `wtl plan` says which chat, code and search models fit your memory together, what to load in turn when they do not, and writes the commands for llama.cpp or Ollama. `--measure-disk` times your drive, to say how long each change of model takes.
+
+```powershell
+wtl plan chat code search --lang fr --measure-disk
+```
+
+**Keep it, move it.** `wtl lock write --blueprint coding-agent` records the exact files, their checksums, the engine version and the settings in `wtl.lock`; `wtl lock check` compares a PC with it. `wtl migrate` turns an Ollama `Modelfile` or a `llama-server` command into another program's settings, and lists what is translated, approximated and lost.
+
+In the dashboard and the online page, *Ready setups* is under **My PC**.
+
 ## Check that it works with your agent
 
 Fitting in memory is not enough for a coding agent: the model has to call tools correctly through your server. Start a model, then run:
@@ -134,13 +155,29 @@ wtl doctor
 | Memory | modules running below the speed they are sold for, two channels holding different amounts |
 | Graphics card | fewer PCIe lanes than it has, an old NVIDIA driver, a lowered power limit |
 | Engines | a llama.cpp or LM Studio engine that only uses the processor |
-| Drives | models stored on a hard disk or a network drive |
+| Drives | models stored on a hard disk or a network drive, with the time your drive takes to read them |
 | Power | running on battery, a power saving plan |
 | Shared memory | the graphics part of a Ryzen AI Max, the macOS graphics limit |
 
 What cannot be read is shown as not readable, never guessed, and no speed gain is promised. Measure it instead: run `wtl doctor --measure`, apply one fix, and run it again. It times a memory copy (add `--model <name>` to time a model too) and shows what changed on your PC. The same check is in the *My PC* tab of `wtl web`.
 
 If something is found, you can share the name of your computer or board and the kinds of problem through a prefilled GitHub form, so owners of the same one know what to look for.
+
+## Look before you act
+
+These read, estimate and tell you; they change nothing on your PC.
+
+| Command | What it tells you |
+| :--- | :--- |
+| `wtl words --lang fr` | How many words and pages a context holds in your language, counted by your running model or taken from published figures |
+| `wtl tiers <model>` | What goes on the graphics card, in RAM and on the drive, and how long loading takes |
+| `wtl devices` | Whether a neural processor or several cards are of any use, with the source |
+| `wtl sustain` | Whether speed holds after minutes of work, plugged in or on battery |
+| `wtl docs <folder>` | Before indexing documents: scanned pages, duplicates, language, size of the index |
+| `wtl gpu-ad` | What an advert for a used graphics card says and leaves out, and what it would change on your PC |
+| `wtl egress` | Which AI programs can send data outside, by host and by the presence of a key. Never the key itself |
+
+The advert check is also under **My PC** in the dashboard, in English or French. It never judges a price without a source.
 
 ## Use any model
 
@@ -183,6 +220,8 @@ Under its own short list, the first page of the dashboard also shows what is tre
 | `wtl compare <model>` | Compares every file with every KV cache type |
 | `wtl vs <model> <model>` | Compares two models on your hardware |
 | `wtl media` | Sizes image, video, speech and embedding models |
+| `wtl plan` | Fits several models at once, or says what to load in turn |
+| `wtl tiers <model>` / `wtl words` / `wtl devices` | Memory split and loading time, words in a context, other processors |
 
 **Set it up and run it**
 
@@ -194,6 +233,9 @@ Under its own short list, the first page of the dashboard also shows what is tre
 | `wtl verify <name>` | Runs a model from your PC, checks tool use, times it and prepares a report |
 | `wtl follow` / `wtl news` | Keeps track of your models and shows what changed for your card |
 | `wtl export <model>` | Writes start scripts for llama.cpp, Ollama and LM Studio |
+| `wtl blueprint` | Turns a need into a setup computed for this PC, and shares it |
+| `wtl lock` / `wtl migrate` | Pins a setup to check it later; moves settings to another program |
+| `wtl sustain` | Times a model over several minutes |
 | `wtl apps` / `wtl harness` | Recommends apps and agents, and saves your choice |
 | `wtl bench --gguf <file> --calibrate` | Measures real speed and corrects future estimates |
 
@@ -203,6 +245,8 @@ Under its own short list, the first page of the dashboard also shows what is tre
 | :--- | :--- |
 | `wtl doctor` | Finds silent losses (memory, card, drives, power) and checks the setup; changes nothing |
 | `wtl doctor --measure` | Times a memory copy, to compare before and after a fix |
+| `wtl egress` / `wtl docs` / `wtl gpu-ad` | Where data can go; documents before indexing; a used card advert |
+| `wtl wanted` | What others are asking for, and how to ask |
 | `wtl web` | Opens the dashboard in your browser |
 | `wtl sync` | Updates the model list |
 | `wtl add-model` / `wtl remove-model` | Manages your own catalog entries |
@@ -235,6 +279,12 @@ Run `wtl <command> --help` for the full list.
 </details>
 
 In terminals that can draw it, `wtl`, `wtl scan`, `wtl web` and `wtl doctor` open with a sakura banner. Set `WTL_NO_BANNER=1` to hide it.
+
+## Any computer
+
+Every answer is worked out for the hardware `wtl` reads, so two people get different ones. Without a graphics card, models are planned in RAM; a slow machine is told how long reading a full context takes; commands are written for PowerShell or for the Linux and macOS shell. You can ask about a computer you do not own with `--gpu-name`, `--gpu-vram` and `--ram`, or *Try another computer* in the dashboard.
+
+The automatic tests cover twelve profiles, from an old office PC to two large cards and a 64 GB Mac. Speeds on them are computed, not measured: only the NVIDIA PC described below was tried for real. Reports from other machines are welcome through `wtl verify`.
 
 ## How accurate is it?
 
@@ -306,7 +356,7 @@ Only the dashboard on your own PC can start programs: it is refused to other web
 
 ## Community
 
-The *Community* button, at the top right of the dashboard, has two parts: **What works**, measured by people on their own PC, and **Shared models** worth trying.
+The *Community* button, at the top right of the dashboard, has three parts: **What works**, measured by people on their own PC, **Shared models** worth trying, and **Wanted**, what people need.
 
 ### What works
 
@@ -331,6 +381,10 @@ wtl verify
 It lists the models on your PC. `wtl verify <name>` starts one, runs the tool checks, times it, prints everything that would be public and gives you a link. In the dashboard, the same is under *Share these settings* in the Chat tab. Nothing is sent until you confirm on GitHub, under your GitHub name.
 
 Reports are not verified by us. A report can only carry known fields within fixed limits, never a command, a file path or an address.
+
+### Wanted
+
+Ask for what is missing (a model that handles a language, a fix for a card) with `wtl wanted ask` or the form. Others help with a comment starting with `/pledge`. A request counts as delivered only when it is closed with a link that anyone can check. There is no money in it.
 
 ### Follow what you use
 
@@ -447,7 +501,7 @@ cd What-The-LLM
 uv run --with pytest pytest
 ```
 
-The 166 tests run offline. The core uses only the Python standard library plus Rich, so please keep new code free of extra dependencies.
+The 256 tests run offline. The core uses only the Python standard library plus Rich, so please keep new code free of extra dependencies.
 
 Bug reports and ideas are welcome in the [issues](https://github.com/tonydetonyprime/What-The-LLM/issues). For a wrong estimate, include the output of `wtl check <model> --json` and the speed you measured. Remove personal folder names from the paths first.
 

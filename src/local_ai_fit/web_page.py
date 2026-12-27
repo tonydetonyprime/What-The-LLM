@@ -207,6 +207,13 @@ option { background: var(--surface); }
 .options button:hover, .options button[aria-selected="true"] { background: var(--control); }
 .options p { margin: 0; padding: 8px 12px; color: var(--dim); font-size: .82rem; }
 input[type="range"] { accent-color: var(--pink); width: 180px; max-width: 100%; }
+textarea { font: inherit; font-size: .92rem; color: inherit; width: 100%; min-height: 110px; resize: vertical; border: 0; border-radius: 18px; padding: 12px 17px; background: var(--control); transition: background-color .2s; }
+textarea:hover { background-color: var(--control-hi); }
+textarea::placeholder { color: var(--dim); }
+#readyOut > .list { margin-top: 18px; }
+#adOut > * + * { margin-top: 14px; }
+.entry .more { text-align: left; margin-top: 10px; }
+.entry .note { margin: 8px 0 0; }
 .switch { appearance: none; -webkit-appearance: none; flex: 0 0 auto; width: 48px; height: 29px; border-radius: 99px; background: var(--control-hi); position: relative; cursor: pointer; margin: 0; transition: background .3s var(--ease); }
 .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 25px; height: 25px; border-radius: 50%; background: #fff; box-shadow: 0 2px 5px rgba(0,0,0,.3); transition: transform .35s var(--ease); }
 .switch:checked { background: var(--pink); }
@@ -623,7 +630,12 @@ a.btn:not(.primary) { color: var(--text); }
     <div class="center" style="margin-top:22px"><h1 class="name">Community</h1>
       <p class="meta">What people measured on their PC, and the models they share.</p></div>
     <div class="center"><div class="seg" id="cPart" role="tablist" aria-label="Part of the community page">
-      <button role="tab" data-v="works">What works</button><button role="tab" data-v="models">Shared models</button></div></div>
+      <button role="tab" data-v="works">What works</button><button role="tab" data-v="models">Shared models</button><button role="tab" data-v="wanted">Wanted</button></div></div>
+    <div id="cWantedBox" hidden>
+      <p class="small center">What people need. Help with a comment starting with /pledge; a request is delivered only with a link that can be checked. No money.</p>
+      <div class="actions"><a class="btn primary" href="https://github.com/tonydetonyprime/What-The-LLM/issues/new?template=wanted.yml" target="_blank" rel="noopener">Ask for something</a></div>
+      <div id="cWanted" aria-live="polite"></div>
+    </div>
     <div id="cSetupsBox">
       <p class="small center">Reports from real PCs. People send them themselves; nothing here is verified by us.</p>
       <div class="center"><div class="seg" id="cNear" role="tablist" aria-label="Which computers">
@@ -681,6 +693,24 @@ a.btn:not(.primary) { color: var(--text); }
     <p class="small" id="docIntro">Problems that show no error message: slow memory, models on a hard disk, an app using only the processor. The check changes nothing.</p>
     <div class="actions" id="docActions"><button class="btn" id="docBtn">Run the check</button><button class="btn" id="docMeasure" hidden>Measure memory speed</button></div>
     <div id="docOut" aria-live="polite"></div>
+
+    <h2>Ready setups</h2>
+    <p class="small">The same three needs give a different model and settings on each computer. Speeds and memory are estimates.</p>
+    <div class="actions"><label class="field">Language you work in<select id="readyLang" style="width:180px"></select></label></div>
+    <div class="actions"><button class="btn" id="readyBtn">Work them out</button></div>
+    <div id="readyOut" aria-live="polite"></div>
+
+    <h2>Buying a used graphics card?</h2>
+    <p class="small">Paste the advert, in English or French. It is compared with this PC; the price is never judged without a source.</p>
+    <form id="adForm">
+      <div class="form">
+        <label class="field wide">Advert<textarea id="adText" maxlength="4000" placeholder="RTX 3060 12 GB, used for gaming, invoice included..."></textarea></label>
+        <label class="field">Asked price<input type="number" id="adPrice" min="0" step="1"></label>
+        <label class="field">Memory, if unclear (GiB)<input type="number" id="adVram" min="0" step="1"></label>
+      </div>
+      <div class="actions"><button class="btn" type="submit">Check the advert</button></div>
+    </form>
+    <div id="adOut" aria-live="polite"></div>
 
     <h2>Try another computer</h2>
     <div class="center"><div class="seg" id="simMode" role="tablist" aria-label="Which PC">
@@ -996,6 +1026,82 @@ async function setUpDoctor() {
       $('#docOut').innerHTML = `<div class="list">${boards.slice(0, 20).map(t => `<div class="row"><span class="grow"><span class="title">${esc(t.board)}</span><span class="sub">${trapLine(t)}</span></span></div>`).join('')}</div>`;
     }
   } catch { /* Offline: the instruction above is enough. */ }
+}
+
+/* ---- Ready setups (blueprints) and used cards: computed for this PC or the chosen one ---- */
+function setUpReady() {
+  const languages = { en: 'English', fr: 'French', es: 'Spanish', de: 'German', it: 'Italian', pt: 'Portuguese', nl: 'Dutch', pl: 'Polish', ru: 'Russian' };
+  const mine = (navigator.language || 'en').slice(0, 2);
+  $('#readyLang').innerHTML = Object.entries(languages).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
+  $('#readyLang').value = languages[mine] ? mine : 'en';
+  $('#readyBtn').addEventListener('click', loadReady);
+  $('#readyLang').addEventListener('change', () => { if ($('#readyOut').innerHTML) loadReady(); });
+  $('#adForm').addEventListener('submit', e => { e.preventDefault(); checkAdvert(); });
+}
+
+function readyCard(s, language) {
+  const head = `<p class="title">${esc(s.title)}</p><p class="small">${esc(s.about)}${s.from === 'built in' ? '' : ' (' + esc(s.from) + ')'}</p>`;
+  if (s.error) return `<article class="entry"><div class="grow">${head}${note(s.error, 'warn')}</div></article>`;
+  const facts = [s.app_name, `${ctxK(s.context)} context`, `${s.memory_gib} GiB`, s.tokens_per_second.replace(' (estimate)', '') + ' tokens a second, estimated',
+    s.pages ? `about ${s.pages} pages of ${language}` : ''].filter(Boolean).join(', ');
+  return `<article class="entry"><div class="grow">${head}
+    <p class="why"><b>${esc(s.model.name)}</b> ${esc(s.model.quant)}</p><p class="small">${esc(facts)}</p><p class="small">${esc(trust(s.provenance))}</p>
+    ${s.warnings.map(w => note(w, 'warn')).join('')}
+    <details class="more"><summary class="btn mini">Commands to run</summary>${code(s.name, s.commands.join('\n'))}</details></div></article>`;
+}
+
+let readySeq = 0;
+async function loadReady() {
+  const mine = ++readySeq, out = $('#readyOut');
+  out.innerHTML = '<p class="empty">Working out three setups</p>';
+  try {
+    const d = await api('/api/blueprints', params({ lang: $('#readyLang').value }));
+    if (mine !== readySeq) return;
+    out.innerHTML = `<div class="list">${d.blueprints.map(s => readyCard(s, d.languages[d.language] || 'text')).join('')}</div>`;
+  } catch (e) { out.innerHTML = note(e.message, 'bad'); }
+}
+
+async function checkAdvert() {
+  const out = $('#adOut'), text = $('#adText').value.trim();
+  if (!text) { out.innerHTML = note('Paste the advert first.', 'warn'); return; }
+  out.innerHTML = '<p class="empty">Reading the advert</p>';
+  const extra = { text };
+  if ($('#adPrice').value) extra.price = $('#adPrice').value;
+  if ($('#adVram').value) extra.vram = $('#adVram').value;
+  try {
+    const d = await api('/api/gpu-ad', params(extra));
+    const kind = { 'walk away': 'loss', 'ask first': 'gold' }[d.verdict] || '';
+    const card = d.gpu ? d.gpu.toUpperCase() : 'Card not recognised';
+    const memory = d.vram_gib ? `${d.vram_gib} GiB` : 'memory unclear: fill it in above';
+    const better = (label, m) => m ? `<div class="row"><span class="grow"><span class="title">${label}</span><span class="sub">${esc(m.model)}, ${esc(m.where)}, ${esc(m.speed)}</span></span></div>` : '';
+    const list = (title, items) => `<details class="more"><summary class="btn">${title}</summary><div class="list">${items.map(x => `<div class="row"><span>${esc(x)}</span></div>`).join('')}</div></details>`;
+    const price = d.price ? ` Asked ${d.price}${d.price_per_gib ? ` (${d.price_per_gib} per GiB)` : ''}. ${d.price_note[0].toUpperCase() + d.price_note.slice(1)}.` : '';
+    out.innerHTML = `<div class="list"><div class="row"><span class="grow"><span class="title">${esc(`${card}, ${memory}`)}<span class="tag ${kind}">${esc(d.verdict[0].toUpperCase() + d.verdict.slice(1))}</span></span>
+        <span class="sub">${esc(d.why + price)}</span></span></div></div>
+      ${d.flags.map(f => note(`"${f.found}": ${f.why}`, f.level === 'stop' ? 'bad' : 'warn')).join('')}
+      <div class="list">${better(S.sim.mode === 'other' ? 'On the chosen computer' : 'On this PC now', d.now)}${better('With this card', d.after)}</div>
+      ${list('Does it fit your PC?', d.compatibility)}${list('Ask the seller', d.questions)}${list('Before paying', d.tests)}`;
+  } catch (e) { out.innerHTML = note(e.message, 'bad'); }
+}
+
+/* ---- Wanted board ---- */
+const WANTED_URL = 'https://raw.githubusercontent.com/tonydetonyprime/What-The-LLM/main/registry/wanted.json';
+const checkable = u => /^https:\/\/(github\.com|huggingface\.co)\//.test(u || '');
+
+async function loadWanted() {
+  const out = $('#cWanted');
+  out.innerHTML = '<p class="empty">Reading the requests</p>';
+  try {
+    const res = await fetch(WANTED_URL);
+    if (!res.ok && res.status !== 404) throw new Error(res.status);
+    const list = res.status === 404 ? [] : (await res.json()).requests || [];
+    out.innerHTML = list.length
+      ? '<div class="list" style="margin-top:18px">' + list.map(r => `<div class="row"><span class="grow"><span class="title">${esc(r.what)}</span>
+          <span class="sub">${esc([r.state, `👍 ${Number(r.votes)}`, `${(r.pledges || []).length} pledge(s)`, r.done_when && 'done when: ' + r.done_when].filter(Boolean).join(', '))}</span></span>
+          <span class="val">${checkable(r.deliverable) ? `<a class="btn mini" href="${esc(r.deliverable)}" target="_blank" rel="noopener">Delivered</a>` : ''}
+          <a class="btn mini" href="${REPO_URL}/issues/${Number(r.issue)}" target="_blank" rel="noopener">Open</a></span></div>`).join('') + '</div>'
+      : '<p class="empty">No request yet. Be the first to ask for something.</p>';
+  } catch { out.innerHTML = note('The requests could not be loaded. Check your connection, then reload the page.', 'bad'); }
 }
 
 /* ---- Run: start a model on this PC and chat with it ---- */
@@ -1406,6 +1512,9 @@ function renderModelPage({ model: m, files, recommended }) {
 let loadSeq = 0;
 async function load() {
   const mine = ++loadSeq;
+  // Another computer or other settings: what was worked out before no longer applies.
+  ++readySeq;
+  $('#readyOut').innerHTML = $('#adOut').innerHTML = '';
   $('#models').classList.add('loading');
   try {
     if (O.static) {
@@ -2242,11 +2351,14 @@ function init() {
     $('#explore').hidden = false;
   });
   segmented($('#cPart'), () => {
-    const works = $('#cPart').value() === 'works';
-    $('#cSetupsBox').hidden = !works;
-    $('#cModelsBox').hidden = works;
+    const part = $('#cPart').value();
+    $('#cSetupsBox').hidden = part !== 'works';
+    $('#cModelsBox').hidden = part !== 'models';
+    $('#cWantedBox').hidden = part !== 'wanted';
+    if (part === 'wanted') loadWanted();
     $$('#cModelsBox .seg').forEach(el => el.place?.());
   }).pick('works');
+  setUpReady();
   segmented($('#simMode'), mode => {
     S.sim.mode = mode;
     $('#simBox').hidden = $('#simChip').hidden = mode === 'this';

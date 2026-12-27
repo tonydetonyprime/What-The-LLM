@@ -12,6 +12,7 @@ from local_ai_fit.calculator import estimate_fit
 from local_ai_fit.catalog import get_model
 from local_ai_fit.quant import get_quant
 from local_ai_fit.service import analyze_catalog
+from local_ai_fit.web_api import dispatch
 
 EVERY_PC = pytest.mark.parametrize("hw", PROFILES.values(), ids=PROFILES.keys())
 
@@ -80,3 +81,14 @@ def test_an_amd_card_is_read_from_linux_without_extra_tools(tmp_path):
         (device / "product_name").write_text("Radeon RX 7800 XT\n", encoding="utf-8")
     (gpu,) = hardware._detect_linux_amd_gpus(tmp_path)
     assert gpu.vram_total_gib == 16 and gpu.vendor == "amd" and not gpu.bandwidth_estimated
+
+
+@EVERY_PC
+def test_the_dashboard_offers_ready_setups_and_reads_an_advert_on_this_pc(hw):
+    status, payload = dispatch("/api/blueprints", {"lang": ["fr"], "total_vram": ["1"]}, hw)
+    assert status == 200 and payload["language"] == "fr" and len(payload["blueprints"]) == 3
+    for setup in payload["blueprints"]:
+        assert setup.get("error") or (setup["commands"] and setup["app_name"] and setup["memory_gib"] > 0)
+    status, advert = dispatch("/api/gpu-ad", {"text": ["RTX 3060 12GB used for mining, no invoice"]}, hw)
+    assert status == 200 and advert["gpu"] and advert["flags"] and advert["now"]["model"]
+    assert dispatch("/api/gpu-ad", {}, hw)[0] == 400

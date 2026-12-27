@@ -9,8 +9,9 @@ from __future__ import annotations
 
 from typing import Any
 
+from . import blueprints, gpu_ad, language
 from .apps import recommend_apps
-from .community_data import add_report_advice, load_traps
+from .community_data import add_report_advice, load_blueprints, load_traps
 from .catalog import get_all_models
 from .config import UserConfig, load_config
 from .harness import recommend_harnesses
@@ -18,7 +19,7 @@ from .hf_hub import HubError, explore, parse_repo_ref, suggest_repositories
 from .hf_sync import get_hf_cache_status, search_huggingface_models, sync_from_registry, sync_huggingface_models
 from .media import analyze_media_models
 from .models import HardwareInfo, KvCacheType
-from .provenance import label
+from .provenance import badge, label
 from .reports import class_of
 from .service import (
     analyze_catalog,
@@ -109,6 +110,27 @@ def options(hw: HardwareInfo) -> dict[str, Any]:
         "installedApp": installed_app(hw),
         "models": [{"id": m.id, "name": m.name} for m in get_all_models()],
     }
+
+
+def _ready_setups(hw: HardwareInfo, qs: Query, use_total_vram: bool) -> list[dict[str, Any]]:
+    """Every built-in and shared blueprint, computed for this hardware."""
+    known = [("built in", b) for b in blueprints.BUILTIN.values()]
+    known += [(f"shared by {e['author']}", e["blueprint"]) for e in load_blueprints()[:6]]
+    wanted_language = _qstr(qs, "lang", "en") or "en"
+    out = []
+    for origin, blueprint in known:
+        entry = {"name": blueprint["name"], "title": blueprint["title"], "about": blueprint["about"], "from": origin}
+        try:
+            values = {"language": wanted_language} if wanted_language in language.NAMES else {}
+            resolved = blueprints.resolve(blueprint, hw, values, use_total_vram=use_total_vram)
+        except (ValueError, KeyError) as exc:
+            out.append({**entry, "error": str(exc)})
+            continue
+        repo = resolved["model"]["repo"]
+        out.append({**entry, **{k: resolved[k] for k in ("model", "app", "context", "memory_gib", "tokens_per_second", "pages",
+                                                          "commands", "warnings")},
+                    "app_name": APPS[resolved["app"]].name, "provenance": badge(repo) if repo else None})
+    return out
 
 
 def dispatch(path: str, qs: Query, base_hw: HardwareInfo) -> tuple[int, Any]:
@@ -263,6 +285,14 @@ def _route(path: str, qs: Query, cfg: UserConfig, base_hw: HardwareInfo) -> Any:
         }
     if path == "/api/traps":
         return {"boards": load_traps()}
+    if path == "/api/blueprints":
+        return {"language": _qstr(qs, "lang", "en"), "languages": language.NAMES, "blueprints": _ready_setups(hw, qs, use_total_vram)}
+    if path == "/api/gpu-ad":
+        text = _qstr(qs, "text", "") or ""
+        if not text.strip():
+            raise ValueError("Paste the advert first.")
+        price, vram = _qfloat(qs, "price"), _qfloat(qs, "vram")
+        return gpu_ad.audit(text[:4000], hw, price, vram)
     if path == "/api/explore":
         kind, sort = _qstr(qs, "kind", "text") or "text", _qstr(qs, "sort", "trending") or "trending"
         return {"kind": kind, "sort": sort, "models": explore(kind, sort, _qstr(qs, "q", "") or "", _qint(qs, "limit", 24) or 24)}
