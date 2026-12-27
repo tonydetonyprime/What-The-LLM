@@ -108,12 +108,14 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
 .top .community:active { transform: scale(.95); }
 .top .community[aria-current="page"] { background: var(--pink-fill); color: var(--plum); font-weight: 650; }
 .community svg { width: 17px; height: 17px; fill: currentColor; }
-.top .theme { position: absolute; top: 14px; left: 18px; z-index: 1; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 99px; background: var(--control); transition: background .25s, transform .2s var(--ease); }
-.top .theme:hover { background: var(--control-hi); }
+/* The theme switch is a blossom: nearly white at night, pink by day. It turns one petal when pressed. */
+.top .theme { position: absolute; top: 12px; left: 16px; z-index: 1; width: 40px; height: 40px; border-radius: 50%; transition: transform .25s var(--ease); }
+.top .theme:hover { transform: scale(1.12); }
 .top .theme:active { transform: scale(.92); }
-.theme svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
-.theme .moon, :root[data-theme="light"] .theme .sun { display: none; }
-:root[data-theme="light"] .theme .moon { display: block; }
+.theme svg { display: block; width: 100%; height: 100%; transition: rotate .7s var(--ease); fill: #ffe4ec; stroke: #ff7fa8; }
+.theme svg circle { stroke: none; fill: #d9447a; }
+:root[data-theme="light"] .theme svg { fill: #ff9dbd; stroke: #b4235a; }
+:root[data-theme="light"] .theme svg circle { fill: #8c1d46; }
 
 /* A few petals drifting across the header; the far ones are smaller and soft */
 .petals { position: absolute; inset: 0; overflow: hidden; pointer-events: none;
@@ -311,7 +313,7 @@ a.btn:not(.primary) { color: var(--text); }
   .top { padding-left: 14px; padding-right: 14px; }
   .top .community { top: 10px; right: 10px; width: 36px; padding: 0; }
   .community span { display: none; }
-  .top .theme { top: 10px; left: 10px; }
+  .top .theme { top: 8px; left: 8px; }
   .navbar { padding-left: 10px; padding-right: 10px; }
   .seg.main { display: flex; width: 100%; }
   .seg.main button { flex: 1 0 auto; padding: 0 8px; font-size: .84rem; }
@@ -365,7 +367,13 @@ a.btn:not(.primary) { color: var(--text); }
     </svg>
   </div>
   <button class="chip" id="simChip" data-go="pc" hidden>Simulated PC</button>
-  <button class="theme" id="themeBtn" type="button" aria-label="Switch theme" title="Light or dark"><svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3 7 7M17 17l1.7 1.7M18.7 5.3 17 7M7 17l-1.7 1.7"/></svg><svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg></button>
+  <button class="theme" id="themeBtn" type="button" aria-label="Switch theme">
+    <svg viewBox="20 20 216 216" aria-hidden="true" stroke-width="9" stroke-linejoin="round">
+      <defs><path id="blossomPetal" d="M128 128C108 112 82 92 86 64C90 40 108 26 121 30L128 42L135 30C148 26 166 40 170 64C174 92 148 112 128 128Z"/></defs>
+      <use href="#blossomPetal" transform="rotate(0 128 128)"/><use href="#blossomPetal" transform="rotate(72 128 128)"/><use href="#blossomPetal" transform="rotate(144 128 128)"/><use href="#blossomPetal" transform="rotate(216 128 128)"/><use href="#blossomPetal" transform="rotate(288 128 128)"/>
+      <circle cx="128" cy="128" r="17"/><circle cx="128" cy="90" r="6" transform="rotate(36 128 128)"/><circle cx="128" cy="90" r="6" transform="rotate(108 128 128)"/><circle cx="128" cy="90" r="6" transform="rotate(180 128 128)"/><circle cx="128" cy="90" r="6" transform="rotate(252 128 128)"/><circle cx="128" cy="90" r="6" transform="rotate(324 128 128)"/>
+    </svg>
+  </button>
   <button class="community" id="communityBtn" data-go="community" aria-label="Community"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.6"/><path d="M2.5 19.5c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6z"/><circle cx="17" cy="9" r="2.8"/><path d="M16.6 13.6c3 .1 5 2.1 5 5.4h-4.5c-.1-2.1-.8-3.9-2.1-5.1.5-.2 1-.3 1.6-.3z"/></svg><span>Community</span></button>
 </header>
 <script>
@@ -1665,8 +1673,17 @@ addEventListener('resize', closeOptions);
 
 /* ---- Light or dark ---- */
 const lightSystem = matchMedia('(prefers-color-scheme: light)');
-const useTheme = theme => { document.documentElement.dataset.theme = theme; };
+const useTheme = theme => {
+  document.documentElement.dataset.theme = theme;
+  const label = theme === 'light' ? 'Switch to the dark theme' : 'Switch to the light theme';
+  $('#themeBtn').setAttribute('aria-label', label);
+  $('#themeBtn').title = label;
+};
+useTheme(document.documentElement.dataset.theme);
+let petalTurn = 0;
 $('#themeBtn').addEventListener('click', () => {
+  petalTurn += 72;
+  $('#themeBtn svg').style.rotate = petalTurn + 'deg';
   const theme = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
   useTheme(theme);
   try { localStorage.setItem('wtl-theme', theme); } catch {}  // Private windows may refuse: it lasts the visit.
