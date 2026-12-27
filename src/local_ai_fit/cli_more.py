@@ -650,9 +650,41 @@ _HEALTH_STATE = {"problem": ("Problem", "bold red"), "update": ("Update", "bold 
                  "unknown": ("Unsure", "dim"), "ok": ("OK", "green")}
 
 
+def _update_model(console: Any, print_json: Any, models: list[health.ModelFile], args: argparse.Namespace) -> int:
+    wanted = args.update.lower()
+    found = [m for m in models if m.name.lower() == wanted] or [m for m in models if wanted in m.name.lower()]
+    if len(found) != 1:
+        names = ", ".join(m.name for m in found or models)
+        raise ValueError(f"{'Several models match' if found else 'No model is called'} \"{args.update}\". Choose one of: {names}")
+    model = found[0]
+    entry = health.check([model])["models"][0]
+    if not entry["update_bytes"]:
+        said = " ".join(f"{f['what']} {f['fix']}".strip() for f in entry["findings"] if f["level"] != "info")
+        raise ValueError(f"{model.name}: {said or 'there is no corrected version to download.'}")
+    if not args.yes:
+        if args.json or not sys.stdin.isatty():
+            raise ValueError("Add --yes to download the new version and replace your copy.")
+        for finding in entry["findings"]:
+            console.print(Text(finding["what"]))
+        console.print(Text(f"This downloads {entry['update_gib']} GiB from {model.repo}, checks it, then replaces {model.paths[0]}."), soft_wrap=True)
+        if input("Go on? [y/N] ").strip().lower() not in ("y", "yes"):
+            console.print("Nothing was changed.")
+            return 0
+    with console.status("Downloading") as status:
+        result = health.update(model, lambda done, total: status.update(Text(
+            f"{model.name}: {done / max(total, 1):.0%} of {total / 1024**3:.2f} GiB")))
+    if args.json:
+        print_json(result)
+    else:
+        console.print(Text(f"{model.name} is now the published version, checksum verified."))
+    return 0
+
+
 def _cmd_health(args: argparse.Namespace) -> int:
     console, print_json = _out()
     models = health.discover([Path(f).expanduser() for f in args.folder or []])
+    if args.update:
+        return _update_model(console, print_json, models, args)
     if args.json:
         print_json(health.check(models, online=not args.offline, deep=args.deep))
         return 0
@@ -667,6 +699,8 @@ def _cmd_health(args: argparse.Namespace) -> int:
             status.update(Text(f"{name}: {done / max(total, 1):.0%}" if args.deep else name))
 
         result = health.check(models, online=not args.offline, deep=args.deep, progress=show)
+    if not args.folder:
+        health.remember(models, result)
     for entry in result["models"]:
         label, style = _HEALTH_STATE[entry["state"]]
         console.print(Text.assemble((f"{label:<8}", style), (entry["name"], "bold"), (f"  {entry['gib']} GiB, {entry['app']}", "dim")))
@@ -675,7 +709,8 @@ def _cmd_health(args: argparse.Namespace) -> int:
                 continue
             console.print(Text(f"        {finding['what']}"))
             if finding["fix"]:
-                console.print(Text(f"        {finding['fix']}", style="cyan"), soft_wrap=True)
+                fix = f"Run: wtl health --update \"{entry['name']}\"" if entry["update_bytes"] and finding["level"] == "update" else finding["fix"]
+                console.print(Text(f"        {fix}", style="cyan"), soft_wrap=True)
     counts = result["counts"]
     console.print(Text(f"{counts['problem']} with a problem, {counts['update']} with a newer version, "
                        f"{counts['unknown']} unsure, {counts['ok']} fine.", style="bold"))
@@ -886,10 +921,12 @@ def register(sub: Any, cli_hw: Callable[[argparse.ArgumentParser], None]) -> Non
     best.set_defaults(func=_cmd_best)
 
     check = sub.add_parser("health", help="Check the models you already have: corrected versions, broken tool calls, "
-                                          "cut files, doubles (read only)")
+                                          "cut files, doubles")
     check.add_argument("--deep", action="store_true", help="Read every file and compare its content with the published one (slow)")
     check.add_argument("--offline", action="store_true", help="Check the files only, ask nothing online")
     check.add_argument("--folder", action="append", metavar="PATH", help="Also check the .gguf files of this folder")
+    check.add_argument("--update", metavar="NAME", help="Download the corrected version of this model, check it, then replace your copy")
+    check.add_argument("--yes", action="store_true", help="Do not ask before --update")
     check.add_argument("--verbose", action="store_true", help="Also show the details of the models that are fine")
     check.add_argument("--json", action="store_true", help="Output as JSON")
     check.set_defaults(func=_cmd_health)

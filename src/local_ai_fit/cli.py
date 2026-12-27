@@ -46,6 +46,7 @@ from .exporter import export_configs
 from .gguf_reader import model_spec_from_gguf
 from .harness import HARNESSES, recommend_harnesses
 from .hardware import detect_hardware_steps
+from .health import reminder
 from .hf_sync import (
     get_hf_cache_status,
     maybe_auto_sync,
@@ -542,6 +543,8 @@ def _cmd_recommend(args: argparse.Namespace) -> int:
         f"[bold]wtl apps[/bold] (LM Studio, Atomic Chat, Herdr...)  |  "
         f"[bold]wtl web[/bold] (Sakura dashboard)[/dim]"
     )
+    if line := reminder():
+        console.print(f"[yellow]{line}[/yellow]")
     return 0
 
 
@@ -2117,7 +2120,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_verify.add_argument("--json", action="store_true", help="JSON output")
     p_verify.set_defaults(func=_cmd_verify)
 
-    p_explore = sub.add_parser("explore", help="Browse every model on Hugging Face by kind: trending, new or most downloaded")
+    p_explore = sub.add_parser("explore", help="Browse every model on Hugging Face by kind: trending, new, most liked or most downloaded")
     p_explore.add_argument("query", nargs="?", help="Only repositories matching this text")
     p_explore.add_argument("--kind", choices=list(EXPLORE_KINDS), default="text")
     p_explore.add_argument("--sort", choices=list(EXPLORE_SORTS), default="trending")

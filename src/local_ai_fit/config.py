@@ -55,6 +55,7 @@ class UserConfig:
     disk_path: str | None = None  # Drive/folder where models are stored (e.g. D:\\)
     ollama_host: str = "http://127.0.0.1:11434"
     auto_sync_hf: bool = True  # Auto-fetches daily GitHub registry/models.json when stale
+    auto_check_models: bool = True  # The dashboard looks once a day for newer versions of downloaded models
     hf_cache_ttl_hours: int = 24
     registry_url: str = "https://raw.githubusercontent.com/tonydetonyprime/What-The-LLM/main/registry/models.json"
     calibration_factor: float = 1.0  # Multiplier updated from real `laf bench`
@@ -134,7 +135,7 @@ def coerce_config_value(key: str, raw_value: str) -> Any:
         if not (0.2 <= v <= 5.0):
             raise ValueError("calibration_factor must be between 0.2 and 5.0")
         return round(v, 4)
-    if key in ("use_total_vram", "use_total_ram", "auto_sync_hf"):
+    if key in ("use_total_vram", "use_total_ram", "auto_sync_hf", "auto_check_models"):
         low = val_s.lower()
         if low in ("1", "true", "yes", "on"):
             return True

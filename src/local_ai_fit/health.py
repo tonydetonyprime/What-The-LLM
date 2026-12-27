@@ -3,15 +3,22 @@
 For each model: was a corrected version published since it was downloaded, will tool calls
 work with its chat template, is the file cut short or missing a part, and is it stored twice.
 It reads the files and, unless offline, asks Hugging Face and the Ollama library about the
-repositories they came from. It changes and deletes nothing.
+repositories they came from. The check changes and deletes nothing.
+
+:func:`update` is the only part that writes, and only when asked to: it downloads the corrected
+file next to the old one, compares its checksum with the published one, then swaps them.
 """
 
 from __future__ import annotations
 
+import hashlib
+import http.client
 import json
 import os
 import re
+import shutil
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -21,7 +28,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
-from .config import get_config_dir
+from .config import get_config_dir, load_config
 from .gguf_reader import read_gguf_stream, template_capabilities
 from .hf_hub import HUB, _fetch_paged, _request, fetch_json
 from .lockfile import file_hash
@@ -33,6 +40,10 @@ _SHARD = re.compile(r"^(.*)-(\d{5})-of-(\d{5})\.gguf$", re.IGNORECASE)
 _HEX64 = re.compile(r"[0-9a-f]{64}")
 _MAX_TEMPLATE = 500_000
 OLLAMA_REGISTRY = "https://registry.ollama.ai"
+DAY = 24 * 3600.0
+_NEW, _OLD = ".wtl-new", ".wtl-old"  # Neither ends in .gguf: no app takes them for models.
+_SPARE = 1024**3  # Left free on the disk after an update
+_TRIES = 8  # In a row without receiving anything: about four minutes of a dead connection
 
 
 @dataclass
@@ -195,7 +206,9 @@ class _Hashes:
             if progress:
                 progress(path.stat().st_size)
             return found
-        digest = file_hash(path, progress)
+        return self.keep(path, file_hash(path, progress))
+
+    def keep(self, path: Path, digest: str) -> str:
         stat = path.stat()
         self.known[str(path)] = [stat.st_size, stat.st_mtime_ns, digest]
         try:
@@ -231,7 +244,7 @@ def published(repo: str, timeout: float = 10.0) -> dict[str, Any]:
     base = (info.get("cardData") or {}).get("base_model")
     base = base[0] if isinstance(base, list) and base else base
     return {
-        "files": files,
+        "sha": str(info["sha"]), "files": files,
         "template": str((info.get("gguf") or {}).get("chat_template") or "")[:_MAX_TEMPLATE],
         "base": str(base) if base and re.fullmatch(r"[\w.-]+/[\w.-]+", str(base)) else "",
     }
@@ -318,6 +331,30 @@ def _again(model: ModelFile) -> str:
     return f'Run: hf download {model.repo} "{model.file}" --force-download'
 
 
+def _to_replace(model: ModelFile, upstream: dict[str, Any], digests: list[str]) -> list[tuple[Path, dict[str, Any]]]:
+    """The parts whose published version can take the place of the copy on this PC.
+
+    Empty when that would not be safe: Ollama and the Hugging Face cache keep files under their
+    checksum, a link belongs to someone else, a file without a checksum cannot be verified, and
+    a copy saved after the last publication may hold changes of your own.
+    """
+    if model.app == "Ollama" or not (model.repo and model.file) or model.missing_parts:
+        return []
+    names = _part_names(model.file, len(model.paths))
+    saved = max(path.stat().st_mtime for path in model.paths)
+    out = []
+    for path, name, digest in zip(model.paths, names, digests):
+        item = _published_file(upstream["files"], name, digest, -1)
+        if (item is None or not _HEX64.fullmatch(item["sha256"]) or item["bytes"] <= 0 or path.is_symlink()
+                or any(part.startswith("models--") for part in path.parts)
+                or item["path"].rsplit("/", 1)[-1].lower() != path.name.lower()):
+            return []
+        if digest != item["sha256"]:
+            out.append((path, item))
+    newer = any(_published_after(item, saved) for _, item in out)
+    return out if newer and len(names) == len(model.paths) else []
+
+
 def check(
     models: list[ModelFile], online: bool = True, deep: bool = False,
     progress: Callable[[int, int, str], None] | None = None,
@@ -341,6 +378,7 @@ def check(
     for model in models:
         findings: list[dict[str, str]] = []
         compared = False
+        replace_bytes = 0
         advance(0, model.name)
         local = read_local(model.paths[0])
         if "error" in local:
@@ -414,6 +452,7 @@ def check(
                         findings.append(_finding(
                             "update", f"A corrected version was published after your download ({_publisher_note(newer[-1])}).",
                             _again(model)))
+                        replace_bytes = sum(item["bytes"] for _, item in _to_replace(model, upstream, digests))
                     elif any(size < item["bytes"] for item, size in zip(items, sizes)):
                         findings.append(_finding(
                             "problem", "It is smaller than the published file: the download did not finish.", _again(model)))
@@ -464,6 +503,9 @@ def check(
         entries.append({
             "name": model.name, "app": model.app, "repo": model.repo, "file": model.file, "path": str(model.paths[0]),
             "gib": round(model.bytes / 1024**3, 2), "state": state, "findings": findings,
+            # What `wtl health --update` would download, or None when it cannot replace this one.
+            "update_gib": round(replace_bytes / 1024**3, 2) if replace_bytes else None,
+            "update_bytes": replace_bytes or None,
         })
 
     duplicates = [paths for paths in checksums.values() if len(paths) > 1]
@@ -480,32 +522,296 @@ def check(
     }
 
 
+# --------------------------------------------------------------------------- the update
+
+
+class Stopped(Exception):
+    """The person asked to stop the download."""
+
+
+def _in_use(path: Path) -> bool:
+    """Whether a program holds the file: Windows then refuses to move it, even onto itself."""
+    try:
+        os.replace(path, path)
+    except OSError:
+        return True
+    return False
+
+
+def _download(url: str, target: Path, item: dict[str, Any], progress: Callable[[int], None], cancelled: threading.Event) -> None:
+    """Write one published file, resuming when the connection drops, and compare its checksum."""
+    size, digest, done, failures = item["bytes"], hashlib.sha256(), 0, 0
+    with target.open("wb") as out:
+        while done < size:
+            block = b""
+            try:
+                with urllib.request.urlopen(_request(url, {"Range": f"bytes={done}-"} if done else None), timeout=30) as response:
+                    if done and response.status != 206:  # It starts over: so do we.
+                        progress(-done)
+                        digest, done = hashlib.sha256(), 0
+                        out.seek(0)
+                        out.truncate()
+                    while done < size:
+                        if cancelled.is_set():
+                            raise Stopped
+                        block = response.read(min(1024**2, size - done))
+                        if not block:
+                            break
+                        try:
+                            out.write(block)
+                        except OSError as exc:  # Not the network: trying again would not help.
+                            raise ValueError(f"The new version could not be written: {exc.strerror or exc}.") from exc
+                        digest.update(block)
+                        done += len(block)
+                        failures = 0
+                        progress(len(block))
+            except urllib.error.HTTPError as exc:
+                if exc.code < 500 and exc.code != 429:
+                    raise ValueError(f"Hugging Face refused the download (HTTP {exc.code}).") from exc
+            except (OSError, http.client.HTTPException):
+                pass  # A dropped connection: go on from where it was.
+            if done < size:
+                failures += 1
+                if failures >= _TRIES:
+                    raise ValueError("The connection was lost. Your copy was not touched: try again later.")
+                if cancelled.wait(min(60, 2**failures)):
+                    raise Stopped
+    if digest.hexdigest() != item["sha256"]:
+        raise ValueError("What was received is not the published file. Your copy was not touched.")
+
+
+def _swap(pairs: list[tuple[Path, Path]]) -> None:
+    """Put the new files in place of the old ones: all of them, or none."""
+    if len(pairs) == 1:
+        os.replace(pairs[0][1], pairs[0][0])
+        return
+    moved: list[tuple[Path, Path, Path]] = []
+    try:
+        for old, new in pairs:
+            backup = old.with_name(old.name + _OLD)
+            os.replace(old, backup)
+            moved.append((old, new, backup))
+            os.replace(new, old)
+    except OSError:
+        for old, new, backup in reversed(moved):
+            if old.exists():
+                os.replace(old, new)
+            os.replace(backup, old)
+        raise
+    for _, _, backup in moved:
+        backup.unlink(missing_ok=True)
+
+
+def update(
+    model: ModelFile, progress: Callable[[int, int], None] | None = None, cancelled: threading.Event | None = None,
+) -> dict[str, Any]:
+    """Replace a model by its corrected version. The old copy stays until the new one is verified."""
+    cancelled = cancelled or threading.Event()
+    hashes = _Hashes()
+    if not model.repo:
+        raise ValueError("Where this model was downloaded from is not known.")
+    try:
+        upstream = published(model.repo)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise ValueError("Hugging Face could not be reached. Nothing was changed.") from exc
+    parts = _to_replace(model, upstream, [hashes.find(path) for path in model.paths])
+    if not parts:
+        raise ValueError(f"This one cannot be updated from here. {_again(model)}")
+    busy = "A program is using this model. Eject it or close that app, then update again."
+    if any(_in_use(path) for path, _ in parts):
+        raise ValueError(busy)
+
+    total, done = sum(item["bytes"] for _, item in parts), 0
+
+    def advance(count: int) -> None:
+        nonlocal done
+        done += count
+        if progress:
+            progress(done, total)
+
+    pairs = [(path, path.with_name(path.name + _NEW)) for path, _ in parts]
+    keep = False
+    try:
+        # A finished download may wait for its turn: the model was in use when it ended.
+        ready = {new for (_, new), (_, item) in zip(pairs, parts)
+                 if new.is_file() and new.stat().st_size == item["bytes"] and file_hash(new) == item["sha256"]}
+        needed = sum(item["bytes"] for (_, new), (_, item) in zip(pairs, parts) if new not in ready)
+        for _, new in pairs:
+            if new not in ready:
+                new.unlink(missing_ok=True)
+        free = shutil.disk_usage(pairs[0][0].parent).free
+        if needed and free < needed + _SPARE:
+            raise ValueError(f"The new version needs {(needed + _SPARE) / 1024**3:.1f} GiB free on the disk of this model, "
+                             f"which has {free / 1024**3:.1f} GiB. Your copy is only replaced once the new one is complete.")
+        advance(total - needed)
+        for (_, new), (_, item) in zip(pairs, parts):
+            if new not in ready:
+                url = f"{HUB}/{urllib.parse.quote(model.repo, safe='/')}/resolve/{upstream['sha']}/{urllib.parse.quote(item['path'])}"
+                _download(url, new, item, advance, cancelled)
+        if parts[0][0] == model.paths[0]:
+            local = read_local(pairs[0][1])
+            if "error" in local or local["cut"]:
+                raise ValueError("The published file itself is damaged. Your copy was not touched.")
+        if cancelled.is_set():
+            raise Stopped
+        try:
+            _swap(pairs)
+        except PermissionError as exc:
+            keep = True
+            raise ValueError(f"The new version is downloaded. {busy} Nothing will be downloaded twice.") from exc
+    finally:
+        if not keep:
+            for _, new in pairs:
+                try:
+                    new.unlink(missing_ok=True)
+                except OSError:
+                    pass
+    for path, item in parts:
+        hashes.keep(path, item["sha256"])
+    return {"name": model.name, "path": str(model.paths[0]), "bytes": total, "repo": model.repo, "sha": upstream["sha"]}
+
+
+# --------------------------------------------------------------------------- the last check, kept
+
+
+def _saved_path() -> Path:
+    return get_config_dir() / "health.json"
+
+
+def _state_of(models: list[ModelFile]) -> str:
+    """Changes as soon as a model is added, removed or replaced."""
+    lines = []
+    for path in sorted(path for model in models for path in model.paths):
+        try:
+            stat = path.stat()
+        except OSError:
+            continue
+        lines.append(f"{path}|{stat.st_size}|{stat.st_mtime_ns}")
+    return hashlib.sha256("\n".join(lines).encode("utf-8", "surrogatepass")).hexdigest()
+
+
+def _saved() -> dict[str, Any]:
+    try:
+        saved = json.loads(_saved_path().read_text(encoding="utf-8"))
+        saved["result"]["counts"]["update"], saved["result"]["models"], float(saved["at"])
+        return saved
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+
+
+def remember(models: list[ModelFile], result: dict[str, Any]) -> None:
+    """Keep a check of every model, so that the next day's reminder needs no new one."""
+    if not result["online"]:
+        return
+    try:
+        _saved_path().parent.mkdir(parents=True, exist_ok=True)
+        _saved_path().write_text(json.dumps({"at": time.time(), "files": _state_of(models), "result": result}), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def recent(models: list[ModelFile]) -> dict[str, Any] | None:
+    """The kept check, when it is of today and of these very files."""
+    saved = _saved()
+    if saved and 0 <= time.time() - saved["at"] < DAY and saved.get("files") == _state_of(models):
+        return saved
+    return None
+
+
+def reminder() -> str:
+    """One line for the terminal, from the last check: nothing is read or asked again."""
+    saved = _saved()
+    names = [m["name"] for m in saved.get("result", {}).get("models", [])
+             if m.get("state") == "update" and Path(m["path"]).is_file() and Path(m["path"]).stat().st_mtime < saved["at"]]
+    if not names:
+        return ""
+    return f"{len(names)} of your downloaded models {'has' if len(names) == 1 else 'have'} a newer version: wtl health"
+
+
 class HealthJob:
-    """The check run in the background for the dashboard: start it, then ask where it is."""
+    """The check and the updates, run in the background for the dashboard."""
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._state: dict[str, Any] = {"state": "idle"}
+        self._update: dict[str, Any] = {"state": "idle"}
+        self._cancelled = threading.Event()
+        self._thread: threading.Thread | None = None
 
     def status(self) -> dict[str, Any]:
         with self._lock:
-            return dict(self._state)
+            return {**self._state, "update": dict(self._update)}
 
-    def start(self, deep: bool = False) -> dict[str, Any]:
+    def start(self, deep: bool = False, daily: bool = False) -> dict[str, Any]:
+        """``daily``: only when the last check is older than a day or the files changed."""
         with self._lock:
-            if self._state["state"] != "running":
-                self._state = {"state": "running", "deep": deep, "done": 0, "total": 0, "name": ""}
-                threading.Thread(target=self._run, args=(deep,), daemon=True).start()
-            return dict(self._state)
+            cfg = load_config()  # Turning off the automatic list update turns this off too.
+            if not daily or (cfg.auto_check_models and cfg.auto_sync_hf):
+                self._launch(deep, daily)
+        return self.status()
+
+    def _launch(self, deep: bool = False, daily: bool = False) -> None:
+        """Start a check unless one is under way. The lock is held by the caller."""
+        if self._state["state"] != "running":
+            self._state = {"state": "running", "deep": deep, "done": 0, "total": 0, "name": ""}
+            threading.Thread(target=self._run, args=(deep, daily), daemon=True).start()
 
     def _progress(self, done: int, total: int, name: str) -> None:
         with self._lock:
             self._state.update(done=done, total=total, name=name)
 
-    def _run(self, deep: bool) -> None:
+    def _run(self, deep: bool, daily: bool = False) -> None:
         try:
-            state: dict[str, Any] = {"state": "done", "result": check(discover(), deep=deep, progress=self._progress)}
+            models = discover()
+            kept = recent(models) if daily else None
+            if kept:
+                state: dict[str, Any] = {"state": "done", "at": kept["at"], "result": kept["result"]}
+            else:
+                state = {"state": "done", "at": time.time(), "result": check(models, deep=deep, progress=self._progress)}
+                remember(models, state["result"])
         except Exception as exc:  # Shown on the page: a thread has nowhere else to say it.
             state = {"state": "failed", "error": str(exc)}
         with self._lock:
             self._state = state
+
+    def update(self, path: str) -> dict[str, Any]:
+        """Replace the model at ``path`` by its corrected version. Only a model found here can be named."""
+        with self._lock:
+            if self._update["state"] == "running":
+                raise ValueError("Another model is being updated: wait for it, or stop it.")
+            if self._state["state"] == "running":
+                raise ValueError("Your models are being checked: wait for the end.")
+            self._cancelled = threading.Event()
+            self._update = {"state": "running", "path": path, "done": 0, "total": 0}
+            self._thread = threading.Thread(target=self._run_update, args=(path, self._cancelled), daemon=True)
+            self._thread.start()
+        return self.status()
+
+    def stop_update(self) -> dict[str, Any]:
+        self._cancelled.set()
+        return self.status()
+
+    def close(self, timeout: float = 10.0) -> None:
+        """The dashboard is shutting down: a half-written download is removed."""
+        if self._thread is not None and self._thread.is_alive():
+            self._cancelled.set()
+            self._thread.join(timeout)
+
+    def _downloaded(self, done: int, total: int) -> None:
+        with self._lock:
+            self._update.update(done=done, total=total)
+
+    def _run_update(self, path: str, cancelled: threading.Event) -> None:
+        try:
+            model = next((m for m in discover() if str(m.paths[0]) == path), None)
+            if model is None:
+                raise ValueError("This model is no longer on this PC. Check again.")
+            state: dict[str, Any] = {"state": "done", "path": path, "result": update(model, self._downloaded, cancelled)}
+        except Stopped:
+            state = {"state": "stopped", "path": path}
+        except Exception as exc:
+            state = {"state": "failed", "path": path, "error": str(exc)}
+        with self._lock:  # Both at once: whoever asks never sees the old result as the last word.
+            self._update = state
+            if state["state"] == "done":
+                self._launch()

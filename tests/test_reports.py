@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import urllib.parse
 from datetime import date
 from typing import Any
 
@@ -167,3 +168,21 @@ def test_browsing_hugging_face_keeps_its_order_and_says_whose_each_model_is(monk
     assert "filter=gguf" not in asked[1] and "pipeline_tag=text-to-video" in asked[1]
     with pytest.raises(ValueError):
         hf_hub.explore("everything")
+
+
+def test_explore_narrows_the_kinds_hugging_face_has_no_task_for(monkeypatch) -> None:
+    asked: list[list[tuple[str, str]]] = []
+
+    def fake(url: str, timeout: float = 0) -> list[dict]:
+        asked.append(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query))
+        return []
+
+    monkeypatch.setattr(hf_hub, "fetch_json", fake)
+    hf_hub.explore("code", "likes")
+    hf_hub.explore("code", "likes", "qwen")
+    hf_hub.explore("reasoning")
+    hf_hub.explore("music")
+    assert ("sort", "likes") in asked[0] and ("search", "coder") in asked[0]
+    assert ("search", "qwen") in asked[1] and ("filter", "code") in asked[1] and ("search", "coder") not in asked[1]
+    assert ("filter", "reasoning") in asked[2] and ("filter", "gguf") in asked[2]
+    assert ("pipeline_tag", "text-to-audio") in asked[3] and ("filter", "gguf") not in asked[3]

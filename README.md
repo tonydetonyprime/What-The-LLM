@@ -4,8 +4,8 @@
 
 <br/>
 
-[![Release](https://img.shields.io/badge/Release-v1.2.0-FF7FA8?style=for-the-badge)](https://github.com/tonydetonyprime/What-The-LLM/releases)
-[![Tests](https://img.shields.io/badge/Tests-286%20passed-10B981?style=for-the-badge)](#development)
+[![Release](https://img.shields.io/badge/Release-v1.3.0-FF7FA8?style=for-the-badge)](https://github.com/tonydetonyprime/What-The-LLM/releases)
+[![Tests](https://img.shields.io/badge/Tests-299%20passed-10B981?style=for-the-badge)](#development)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-22C55E?style=for-the-badge)](https://github.com/tonydetonyprime/What-The-LLM/blob/main/LICENSE)
 
@@ -22,7 +22,7 @@
 `wtl` looks at your GPU, RAM and installed AI apps. It reads the real file sizes and architecture of **any GGUF repository on Hugging Face**, without downloading the model, and answers:
 
 1. **Which model is best at what I do?** Your own requests, tried on your own models, judged blind ([`wtl best`](#the-best-model-for-your-work)).
-2. **Are the models I have still good?** Fixed versions published since, broken tool calls, cut or doubled files ([`wtl health`](#check-the-models-you-already-have)).
+2. **Are the models I have still good?** Fixed versions published since, broken tool calls, cut or doubled files, and the corrected file put in place when you ask ([`wtl health`](#check-the-models-you-already-have)).
 3. **Will a model fit, and how fast?** Which file to download, how many layers go on the GPU, how long the context can be, before you download 20 GB.
 4. **Which settings should I use?** Commands and config files for your app and your agent, with a reason for every value.
 
@@ -32,7 +32,9 @@
 
 ## Quick start
 
-Install with [uv](https://docs.astral.sh/uv/) (recommended), `pipx` or `pip`:
+**Windows, nothing to install:** download [WhatTheLLM.exe](https://github.com/tonydetonyprime/What-The-LLM/releases/latest/download/WhatTheLLM.exe) and double-click it. Your browser opens on the dashboard. The file is not signed yet, so Windows asks before the first start (*More info*, then *Run anyway*); its checksum is published [next to it](https://github.com/tonydetonyprime/What-The-LLM/releases/latest) in `WhatTheLLM.exe.sha256`.
+
+**Or** install the command with [uv](https://docs.astral.sh/uv/) (recommended), `pipx` or `pip`:
 
 ```powershell
 uv tool install git+https://github.com/tonydetonyprime/What-The-LLM.git
@@ -81,14 +83,24 @@ wtl health          # seconds: sizes and publication dates
 wtl health --deep   # reads every file and compares its content (slow on large files)
 ```
 
-Model files are corrected after publication, often for a broken chat template, and no app tells you. For each model in LM Studio, Ollama, the Hugging Face cache (and any `--folder`), `wtl health` says:
+Model files are corrected after publication, often for a broken chat template, and your app usually does not tell you. For each model in LM Studio, Ollama, the Hugging Face cache (and any `--folder`), `wtl health` says:
 
 - whether the publisher changed the file **after you downloaded it**, with the date and what they wrote;
 - whether **tool calls** can work: a template that lost them, compared with the maker's own;
 - whether a file is **cut short**, unreadable or missing a part;
 - whether the **same model is stored twice**, and the space one copy would free.
 
-It only reads: nothing is updated or deleted. It asks Hugging Face about the repositories your files came from (`--offline` to check the files alone), and says *unsure* when it cannot know.
+The check only reads. It asks Hugging Face about the repositories your files came from (`--offline` to check the files alone), and says *unsure* when it cannot know.
+
+**The dashboard looks once a day** and says on its first page when one of your models has a corrected version (turn it off with `wtl config set auto_check_models false`).
+
+**Updating is your choice**, with the *Update* button under *My PC* or:
+
+```powershell
+wtl health --update "Qwythos-9B"   # asks first; --yes does not
+```
+
+The new file is downloaded next to the old one and compared with the published checksum; only then does it take its place. An interrupted download resumes, a failed one leaves your copy untouched, and a model that is in use is left alone. This works for files of LM Studio and plain folders: Ollama and the Hugging Face cache keep their own update commands, which are shown instead.
 
 ## Tune a model for your app and agent
 
@@ -231,7 +243,7 @@ For gated models, accept the license on the model page and set the `HF_TOKEN` en
 
 ## Every model on Hugging Face
 
-The **Search** tab of the dashboard, and `wtl explore`, browse the whole Hub through its public API (no account needed): text, image to text, image, video, speech and search models, trending, new or most downloaded. Each line says who published it and under which license, and *Check on my PC* sizes every file of a GGUF repository for your hardware.
+The **Search** tab of the dashboard, and `wtl explore`, browse the whole Hub through its public API (no account needed): text, code, hard tasks, translation, reading images and documents, creating and editing images, video, speech, music and document search, ordered by trending, newest, most liked or most downloaded. In the dashboard, models that come as GGUF files can also be ordered by size: the best for your PC, lightest or heaviest first. Each line says who published it and under which license, and *Check on my PC* sizes every file of a GGUF repository for your hardware.
 
 ```powershell
 wtl explore --kind vision --sort new
@@ -249,9 +261,9 @@ Under its own short list, the first page of the dashboard also shows what is tre
 | :--- | :--- |
 | `wtl` | Shows your hardware and the best models for it |
 | `wtl best <work>` | Tries your own requests on your own models and ranks them |
-| `wtl health` | Checks the models you have: newer versions, broken tool calls, cut files, doubles |
+| `wtl health` | Checks the models you have: newer versions, broken tool calls, cut files, doubles. `--update NAME` puts the corrected file in place |
 | `wtl hf <repo or text>` | Checks every file of a Hugging Face repository, or searches by text |
-| `wtl explore` | Browses every model on Hugging Face by kind: trending, new or most downloaded |
+| `wtl explore` | Browses every model on Hugging Face by kind: trending, new, most liked or most downloaded |
 | `wtl research "gemma 4"` | Finds models by name and tells you whether they fit |
 | `wtl check <model>` | Gives the full memory and speed breakdown of one model |
 | `wtl compare <model>` | Compares every file with every KV cache type |
@@ -444,11 +456,11 @@ A [scheduled job](https://github.com/tonydetonyprime/What-The-LLM/blob/main/.git
 
 ## Privacy and network
 
-There is no account and no telemetry. `wtl` contacts Hugging Face to read model data (`wtl health` asks about the repositories your files came from, and the Ollama library about your Ollama models), and GitHub to download the daily [model list](https://github.com/tonydetonyprime/What-The-LLM/blob/main/registry/models.json), which is built from Hugging Face, OpenRouter and Ollama. Results are cached for 24 hours, and an old cache is used when you are offline. Typing in a model field of the dashboard searches Hugging Face for that text, and the community lists, reports and doctor findings are read from GitHub (kept 6 hours). The models you follow and your doctor measurements are stored on your PC or in your browser and are never sent.
+There is no account and no telemetry. `wtl` contacts Hugging Face to read model data (`wtl health` asks about the repositories your files came from, and the Ollama library about your Ollama models; the dashboard does this once a day), downloads a model from Hugging Face only when you press *Update* or run `--update`, and contacts GitHub to download the daily [model list](https://github.com/tonydetonyprime/What-The-LLM/blob/main/registry/models.json), which is built from Hugging Face, OpenRouter and Ollama. Results are cached for 24 hours, and an old cache is used when you are offline. Typing in a model field of the dashboard searches Hugging Face for that text, and the community lists, reports and doctor findings are read from GitHub (kept 6 hours). The models you follow and your doctor measurements are stored on your PC or in your browser and are never sent.
 
 The online dashboard loads Python (Pyodide) from the jsDelivr CDN and makes the same requests to Hugging Face and GitHub from your browser. What you type under *My PC* stays in your browser.
 
-To stop the automatic update:
+To stop the automatic update of the list and the daily check of your models:
 
 ```powershell
 wtl config set auto_sync_hf false
@@ -541,7 +553,7 @@ cd What-The-LLM
 uv run --with pytest pytest
 ```
 
-The 286 tests run offline. The core uses only the Python standard library plus Rich, so please keep new code free of extra dependencies.
+The 299 tests run offline. The core uses only the Python standard library plus Rich, so please keep new code free of extra dependencies.
 
 Bug reports and ideas are welcome in the [issues](https://github.com/tonydetonyprime/What-The-LLM/issues). For a wrong estimate, include the output of `wtl check <model> --json` and the speed you measured. Remove personal folder names from the paths first.
 

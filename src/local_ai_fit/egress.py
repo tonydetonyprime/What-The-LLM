@@ -255,7 +255,7 @@ def checklist(result: dict[str, Any], ports: list[dict[str, Any]] | None, auto_s
          if programs else "No connector runs a program"),
         (None if ports is None else not exposed, "Open AI ports could not be listed" if ports is None else
          f"Ports reachable from your network: {', '.join(exposed)}" if exposed else "No AI server is reachable from your network"),
-        (not auto_sync, "What The LLM refreshes its lists online (wtl config set auto_sync_hf false to stop)"
+        (not auto_sync, "What The LLM refreshes its lists, and checks your models once a day, online (wtl config set auto_sync_hf false to stop)"
          if auto_sync else "What The LLM does not refresh its lists online"),
         (None, "Last test, which only you can do: cut the network and run your usual task"),
     ]

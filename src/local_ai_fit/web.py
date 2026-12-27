@@ -12,7 +12,7 @@ When the server only listens on this PC, the page can also start a model
 (:mod:`local_ai_fit.runner`): GET /api/run, GET /api/run/models, POST /api/run,
 POST /api/test (agent check of the running model) and POST /api/stop, GET /api/trial/models and GET or POST
 /api/trial (the same requests tried on several models, ``wtl best``), GET or POST /api/health (the check of the
-downloaded models), and GET or POST /api/doctor (what holds this
+downloaded models, and the update of one of them when asked), and GET or POST /api/doctor (what holds this
 PC back; POST also measures). These only answer to the dashboard's own page.
 """
 
@@ -121,7 +121,14 @@ def create_server(host: str = "127.0.0.1", port: int = 8765, runner: Runner | No
                 elif path == "/api/trial":
                     payload = trials.status() if body is None else trial_request(body)
                 elif path == "/api/health":  # A POST starts the check, a GET says where it is.
-                    payload = health.status() if body is None else health.start(deep=bool(body.get("deep")))
+                    if body is None:
+                        payload = health.status()
+                    elif body.get("action") == "update":
+                        payload = health.update(str(body.get("path") or ""))
+                    elif body.get("action") == "stop":
+                        payload = health.stop_update()
+                    else:
+                        payload = health.start(deep=bool(body.get("deep")), daily=bool(body.get("daily")))
                 elif path == "/api/doctor":  # A POST also measures, to compare before and after a fix.
                     payload = page_report(base_hw, measure=body is not None)
                 elif body is None and path == "/api/run":
@@ -202,6 +209,7 @@ def create_server(host: str = "127.0.0.1", port: int = 8765, runner: Runner | No
     server = ThreadingHTTPServer((host, port), Handler)
     server.runner = runner  # type: ignore[attr-defined]
     server.trials = trials  # type: ignore[attr-defined]
+    server.health = health  # type: ignore[attr-defined]
     return server
 
 
@@ -219,5 +227,6 @@ def serve_web(host: str = "127.0.0.1", port: int = 8765, open_browser: bool = Tr
     finally:
         if server.runner is not None:  # type: ignore[attr-defined]
             server.trials.close()  # type: ignore[attr-defined]
+            server.health.close()  # type: ignore[attr-defined]
             server.runner.close()  # type: ignore[attr-defined]
         server.server_close()

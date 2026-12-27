@@ -307,6 +307,7 @@ button.row.on { background: rgba(255,127,168,.11); }
 .more > summary::-webkit-details-marker { display: none; }
 .more > :not(summary) { text-align: left; margin-top: 12px; }
 .more h2 { text-align: left; }
+.seg .break { flex-basis: 100%; height: 0; }
 .seg.chips { flex-wrap: wrap; justify-content: center; border-radius: 20px; margin: 16px 0 10px; }
 /* The kinds of work: a grid that takes the width it is given, one column beside the rest on a wide window. */
 .seg.chips.side { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); width: 100%; padding: 6px; margin: 0; overflow: visible; }
@@ -347,6 +348,8 @@ button.row.on { background: rgba(255,127,168,.11); }
 .entry .rank { min-width: 1.4em; color: var(--dim); font-variant-numeric: tabular-nums; }
 .entry .votes { align-self: flex-start; white-space: nowrap; background: var(--control); border-radius: 99px; padding: 4px 11px; font-size: .8rem; font-variant-numeric: tabular-nums; }
 .entry .actions { justify-content: flex-start; gap: 8px; margin-top: 10px; }
+.update { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.update .sub { margin: 0; }
 .btn.mini { height: 32px; min-width: 0; padding: 0 14px; font-size: .82rem; }
 a.btn { text-decoration: none; }
 a.btn:not(.primary) { color: var(--text); }
@@ -532,6 +535,7 @@ a.btn:not(.primary) { color: var(--text); }
       <div id="phoneOut" aria-live="polite"><p class="empty">Reading your phone</p></div>
       <p class="small center">Choosing for a computer instead? <button class="link" id="phoneOff">Enter its hardware</button></p>
     </div>
+    <div id="healthNews" hidden></div>
     <p class="intro">Models that run well on your PC. Pick one to see how to get it.</p>
     <div class="center"><div class="seg" id="picks" role="tablist" aria-label="Suggestions"></div><p class="small" id="pickWhy"></p></div>
     <div class="hero center" aria-live="polite">
@@ -673,12 +677,15 @@ a.btn:not(.primary) { color: var(--text); }
     <div id="explore">
       <h2>Or browse everything on Hugging Face</h2>
       <div class="center"><div class="seg chips" id="xKind" role="tablist" aria-label="Kind of model to browse">
-        <button role="tab" data-v="text">Text</button><button role="tab" data-v="vision">Image to text</button><button role="tab" data-v="image">Images</button>
-        <button role="tab" data-v="video">Video</button><button role="tab" data-v="speech">Speech to text</button><button role="tab" data-v="voice">Text to speech</button>
-        <button role="tab" data-v="search">Search</button></div></div>
-      <div class="center"><div class="seg" id="xSort" role="tablist" aria-label="Order of the list">
-        <button role="tab" data-v="trending">Trending</button><button role="tab" data-v="new">New</button><button role="tab" data-v="downloads">Most downloaded</button></div></div>
-      <p class="small center">Hugging Face's own list, in its order. We have not checked these models.</p>
+        <button role="tab" data-v="text" data-gguf>Text</button><button role="tab" data-v="code" data-gguf>Code</button><button role="tab" data-v="reasoning" data-gguf>Hard tasks</button><button role="tab" data-v="translation" data-gguf>Translation</button>
+        <button role="tab" data-v="vision" data-gguf>Read images</button><button role="tab" data-v="documents" data-gguf>Read documents</button>
+        <button role="tab" data-v="image">Create images</button><button role="tab" data-v="edit">Edit images</button><button role="tab" data-v="video">Create video</button>
+        <button role="tab" data-v="speech">Speech to text</button><button role="tab" data-v="voice">Text to speech</button><button role="tab" data-v="music">Music and sound</button>
+        <button role="tab" data-v="search">Document search</button></div></div>
+      <div class="center"><div class="seg chips" id="xSort" role="tablist" aria-label="Order of the list">
+        <button role="tab" data-v="trending">Trending</button><button role="tab" data-v="new">Newest</button><button role="tab" data-v="likes">Most liked</button><button role="tab" data-v="downloads">Most downloaded</button>
+        <i class="break" data-size></i><button role="tab" data-v="fit" data-size>Best for my PC</button><button role="tab" data-v="light" data-size>Lightest</button><button role="tab" data-v="heavy" data-size>Heaviest</button></div></div>
+      <p class="small center" id="xNote"></p>
       <div id="xOut" aria-live="polite"></div>
     </div>
   </section>
@@ -740,16 +747,16 @@ a.btn:not(.primary) { color: var(--text); }
       <div class="actions"><button class="btn" id="myReset">Detect again</button></div>
       <datalist id="gpus"></datalist>
     </div>
+    <h2 id="healthTitle">Are your models up to date?</h2>
+    <p class="small" id="healthIntro">Finds the models corrected since you downloaded them, broken tool calls, cut files and doubles. Hugging Face is asked, once a day, about the repositories your files came from. Nothing is changed unless you press Update.</p>
+    <div class="actions" id="healthActions"><button class="btn" id="healthBtn">Check my models</button><button class="btn" id="healthDeep" hidden>Compare contents (slow)</button></div>
+    <div id="healthOut" aria-live="polite"></div>
+
     <h2>Your computer</h2>
     <div class="list" id="hwList"></div>
     <div id="hwWarn"></div>
     <div class="actions"><button class="btn" id="scanBtn">Scan again</button></div>
     <div class="list" id="scanList" style="margin-top:14px" hidden></div>
-
-    <h2>Models you already have</h2>
-    <p class="small" id="healthIntro">Was a corrected version published since you downloaded them? Will tool calls work? Is a file cut short, or stored twice? Nothing is changed or deleted. Hugging Face is asked about the repositories your files came from.</p>
-    <div class="actions" id="healthActions"><button class="btn" id="healthBtn">Check my models</button><button class="btn" id="healthDeep" hidden>Compare contents (slow)</button></div>
-    <div id="healthOut" aria-live="polite"></div>
 
     <h2>What slows this PC down</h2>
     <p class="small" id="docIntro">Problems that show no error message: slow memory, models on a hard disk, an app using only the processor. The check changes nothing.</p>
@@ -1204,7 +1211,8 @@ const healthFinding = f => `<span class="sub">${esc(f.what)}</span>${!f.fix ? ''
   ? `<span class="sub"><code>${esc(f.fix.slice(5))}</code> <button class="btn mini" data-copy="${esc(f.fix.slice(5))}">Copy</button></span>`
   : `<span class="sub">${linked(f.fix)}</span>`}`;
 const healthRow = m => `<div class="row"><span class="grow"><span class="title">${esc(m.name)}<span class="tag ${HEALTH_TAG[m.state][0]}">${HEALTH_TAG[m.state][1]}</span></span>
-  <span class="sub">${esc(m.gib)} GiB, ${esc(m.app)}${m.repo ? ', ' + esc(m.repo) : ''}</span>${m.findings.map(healthFinding).join('')}</span></div>`;
+  <span class="sub">${esc(m.gib)} GiB, ${esc(m.app)}${m.repo ? ', ' + esc(m.repo) : ''}</span>${m.findings.map(f => healthFinding(m.update_bytes && f.level === 'update' ? { ...f, fix: '' } : f)).join('')}
+  ${m.update_bytes ? `<span class="update" data-update="${esc(m.path)}" data-bytes="${Number(m.update_bytes)}"></span>` : ''}</span></div>`;
 
 function renderHealth(r) {
   if (!r.models.length) { $('#healthOut').innerHTML = '<p>No model file found in LM Studio, Ollama or the Hugging Face cache.</p>'; return; }
@@ -1220,38 +1228,99 @@ function renderHealth(r) {
   ].join('');
 }
 
+const health = { path: '', shown: '', watching: false };  // path: the model whose button was pressed.
+const gib = bytes => (bytes / 1024 ** 3).toFixed(1) + ' GiB';
+
+// The button of a model with a corrected version: ask, download, say how it ended.
+function paintUpdate(u) {
+  $$('#healthOut [data-update]').forEach(box => {
+    const path = box.dataset.update, size = gib(Number(box.dataset.bytes)), mine = u.path === path;
+    const key = mine && u.state === 'running' ? 'running' : u.state === 'running' ? 'wait' : health.path === path ? 'ask' : mine ? u.state : 'idle';
+    if (box.dataset.shown !== key) {
+      box.dataset.shown = key;
+      box.innerHTML = key === 'running' ? '<span class="sub" role="status"></span><button class="btn mini" data-do="stop">Stop</button>'
+        : key === 'wait' ? '<span class="sub">Another model is being updated.</span>'
+        : key === 'ask' ? `<span class="sub">Download ${size}? Your copy is replaced only once the new one is complete and checked.</span>
+            <button class="btn mini primary" data-do="yes">Download and replace</button> <button class="btn mini" data-do="no">Cancel</button>`
+        : `${key === 'failed' ? `<span class="sub">${linked(u.error)}</span>` : ''}<button class="btn mini primary" data-do="ask">Update (${size})</button>`;
+    }
+    if (key === 'running') box.firstChild.textContent = u.total ? `Downloading: ${Math.floor(100 * u.done / u.total)}% of ${gib(u.total)}` : 'Starting';
+  });
+}
+
+async function pressUpdate(e) {
+  const button = e.target.closest('[data-do]');
+  if (!button) return;
+  const path = button.closest('[data-update]').dataset.update, what = button.dataset.do;
+  health.path = what === 'ask' ? path : '';
+  try {
+    const s = what === 'yes' ? await runApi('/api/health', { action: 'update', path })
+      : what === 'stop' ? await runApi('/api/health', { action: 'stop' }) : await runApi('/api/health');
+    paintUpdate(s.update);
+    if (what === 'yes') watchHealth();
+  } catch (error) { paintUpdate({ state: 'failed', path, error: error.message }); }
+}
+
+// On the first page: what the check of the day found, or that nothing was.
+function healthNews(r) {
+  const count = r.counts.update, box = $('#healthNews');
+  box.hidden = !r.models.length;
+  box.innerHTML = count ? `<div class="list"><button class="row" type="button"><span class="grow">
+      <span class="title">${count === 1 ? 'One of your models has' : `${count} of your models have`} a corrected version</span>
+      <span class="sub">${esc(r.models.filter(m => m.state === 'update').map(m => m.name).join(', '))}</span></span><span class="chev"></span></button></div>`
+    : r.online ? `<p class="small center">Your ${r.models.length} downloaded models were checked: no newer version.</p>` : '';
+  if (count) box.querySelector('button').onclick = () => { go('pc'); $('#healthTitle').scrollIntoView({ block: 'start' }); };
+}
+
 async function watchHealth() {
+  if (health.watching) return;
+  health.watching = true;
   const buttons = [$('#healthBtn'), $('#healthDeep')];
   try {
     for (;;) {
-      const s = await runApi('/api/health');
-      if (s.state !== 'running') {
-        if (s.state === 'done') { renderHealth(s.result); $('#healthBtn').textContent = 'Check again'; $('#healthDeep').hidden = s.result.deep || !s.result.models.length; }
-        if (s.state === 'failed') $('#healthOut').innerHTML = note(s.error, 'bad');
-        break;
-      }
-      buttons.forEach(b => b.disabled = true);
-      const share = s.deep && s.total ? `, ${Math.round(100 * s.done / s.total)}%` : '';
-      $('#healthOut').innerHTML = `<p class="small">${s.deep ? 'Reading every file. You can keep using the dashboard' : 'Looking at your models'}${share}. ${esc(s.name)}</p>`;
+      const s = await runApi('/api/health'), checking = s.state === 'running', updating = s.update.state === 'running';
+      buttons.forEach(b => b.disabled = checking || updating);
+      if (checking) {
+        const share = s.deep && s.total ? `, ${Math.round(100 * s.done / s.total)}%` : '';
+        health.shown = '';
+        $('#healthOut').innerHTML = `<p class="small">${s.deep ? 'Reading every file. You can keep using the dashboard' : 'Looking at your models'}${share}. ${esc(s.name)}</p>`;
+      } else if (s.state === 'done') {
+        if (health.shown !== String(s.at)) {
+          health.shown = String(s.at);
+          renderHealth(s.result);
+          healthNews(s.result);
+          if (s.update.state === 'done') $('#healthOut').insertAdjacentHTML('afterbegin', note(`${s.update.result.name} is now the published version.`));
+          $('#healthBtn').textContent = 'Check again';
+          $('#healthDeep').hidden = s.result.deep || !s.result.models.length;
+        }
+        paintUpdate(s.update);
+      } else if (s.state === 'failed') $('#healthOut').innerHTML = note(s.error, 'bad');
+      if (!checking && !updating) break;
       await new Promise(done => setTimeout(done, 700));
     }
   } catch (e) { $('#healthOut').innerHTML = note(e.message, 'bad'); }
-  buttons.forEach(b => b.disabled = false);
+  health.watching = false;
 }
 
 function setUpHealth() {
   if (!O.runToken) {
-    $('#healthActions').remove();
-    $('#healthIntro').textContent = 'A web page cannot open your model files. Install What The LLM and run wtl health on your PC: it finds models with a corrected version, broken tool calls, cut files and doubles, and changes nothing.';
+    $('#healthIntro').textContent = 'A web page cannot open your model files. The app on your PC can: it finds the models corrected since you downloaded them, broken tool calls, cut files and doubles.';
+    $('#healthActions').innerHTML = `<a class="btn primary" href="${REPO_URL}/releases/latest/download/WhatTheLLM.exe">Download for Windows</a>
+      <a class="btn" href="${REPO_URL}#quick-start" target="_blank" rel="noopener">Linux and Mac</a>`;
+    $('#healthNews').hidden = false;
+    $('#healthNews').innerHTML = `<div class="list"><button class="row" type="button"><span class="grow"><span class="title">Already have models on your PC?</span>
+      <span class="sub">See which ones were corrected since you downloaded them</span></span><span class="chev"></span></button></div>`;
+    $('#healthNews button').onclick = () => { go('pc'); $('#healthTitle').scrollIntoView({ block: 'start' }); };
     return;
   }
-  const start = async deep => {
-    try { await runApi('/api/health', { deep }); } catch (e) { $('#healthOut').innerHTML = note(e.message, 'bad'); return; }
+  const start = async options => {
+    try { await runApi('/api/health', options); } catch (e) { $('#healthOut').innerHTML = note(e.message, 'bad'); return; }
     watchHealth();
   };
-  $('#healthBtn').onclick = () => start(false);
-  $('#healthDeep').onclick = () => start(true);
-  watchHealth();  // A check started earlier is still there.
+  $('#healthBtn').onclick = () => start({ deep: false });
+  $('#healthDeep').onclick = () => start({ deep: true });
+  $('#healthOut').addEventListener('click', pressUpdate);
+  start({ daily: true });  // Once a day, unless turned off: a check done earlier is shown again.
 }
 
 /* ---- What slows this PC down (wtl doctor) ---- */
@@ -2158,21 +2227,49 @@ async function openRepo(ref, mine = ++searchSeq) {
 let exploreSeq = 0;
 const many = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1000 ? Math.round(n / 1000) + 'k' : String(n);
 
+// What a list holds when Hugging Face has no category of its own for it.
+const KIND_NOTE = { code: 'Models with "coder" in their name.', reasoning: 'Models their publisher marks for reasoning.', documents: 'Models with "ocr" in their name.' };
+// Hugging Face orders its whole list; by size, only what it listed can be ordered: the files tell.
+const LISTS = { trending: 'trending', new: 'newest', likes: 'most liked', downloads: 'most downloaded' };
+const fitRank = file => ['ok', 'cool', 'pink', 'bad'].indexOf(fitOfFile(file.gib)[0]);
+const BY_SIZE = {
+  // On the graphics card the largest answers best; past it, the smallest is the least slow.
+  fit: ['those that suit this PC best first and modified copies last', (a, b) => fitRank(a) - fitRank(b) || (fitRank(a) ? a.gib - b.gib : b.gib - a.gib)],
+  light: ['lightest first', (a, b) => a.gib - b.gib],
+  heavy: ['heaviest first', (a, b) => b.gib - a.gib],
+};
+
 async function loadExplore() {
-  const out = $('#xOut'), mine = ++exploreSeq, kind = $('#xKind').value(), sort = $('#xSort').value();
-  if (!kind || !sort) return;
+  const out = $('#xOut'), mine = ++exploreSeq, kind = $('#xKind').value(), gguf = !!$('#xKind [data-v="' + kind + '"][data-gguf]');
+  let choice = $('#xSort').value();
+  if (!kind || !choice) return;
   S.explored = true;
+  // Only where models come as GGUF files does their size say what a PC can run.
+  $$('#xSort [data-size]').forEach(button => button.hidden = !gguf);
+  if (!gguf && BY_SIZE[choice]) $('#xSort').pick(choice = S.xList || 'trending');
+  $('#xSort').place();
+  const size = BY_SIZE[choice], sort = size ? S.xList || 'trending' : choice;
+  if (!size) S.xList = choice;
+  $('#xNote').textContent = [KIND_NOTE[kind], size ? `The ${LISTS[sort]} models of Hugging Face, ${size[0]}, by the size of their usual file. We have not checked them.`
+    : "Hugging Face's own list, in its order. We have not checked these models."].filter(Boolean).join(' ');
   out.innerHTML = '<p class="empty">Reading Hugging Face</p>';
   try {
     if (O.static) await window.wtlBrowser.ready;
-    const d = await api('/api/explore', new URLSearchParams({ kind, sort }));
+    const d = await api('/api/explore', new URLSearchParams({ kind, sort, limit: size ? 48 : 24 }));
     if (mine !== exploreSeq) return;
-    const draw = files => d.models.length
-      ? `<div class="list">${d.models.map((m, i) => hfRow(m, files[i])).join('')}</div>` : '<p class="empty">Nothing found.</p>';
-    out.innerHTML = draw([]);
-    if (!S.data || !d.models.length || !d.models[0].gguf) return;
+    const draw = rows => rows.length
+      ? `<div class="list">${rows.map(([m, file]) => hfRow(m, file)).join('')}</div>` : '<p class="empty">Nothing found.</p>';
+    const plain = d.models.map(m => [m]);
+    if (!size) out.innerHTML = draw(plain);
+    else out.innerHTML = '<p class="empty">Reading the size of each file</p>';
+    if (!S.data || !gguf || !d.models.length) { if (size) out.innerHTML = draw(plain); return; }
     const files = await Promise.all(d.models.map(m => mainFile(m.repo)));
-    if (mine === exploreSeq) out.innerHTML = draw(files);
+    if (mine !== exploreSeq) return;
+    let rows = d.models.map((m, i) => [m, files[i]]);
+    // A file that could not be sized goes last.
+    if (size) rows = [...rows.filter(r => r[1]).sort((a, b) => size[1](a[1], b[1])), ...rows.filter(r => !r[1])];
+    if (choice === 'fit') rows.sort((a, b) => MODIFIED.test(a[0].repo) - MODIFIED.test(b[0].repo));  // Stable.
+    out.innerHTML = draw(rows);
   } catch (e) {
     if (mine === exploreSeq) out.innerHTML = note(e.message, 'bad');
   }
@@ -2195,15 +2292,18 @@ function mainFile(repo) {
     const res = await fetch(`${HF}api/models/${hfPath(repo)}/tree/main?recursive=true`);
     if (!res.ok) return null;
     const sizes = {};  // A model split into parts counts whole.
+    const parts = /-\d{5}-of-\d{5}(?=\.gguf$)/i;
     for (const f of await res.json()) {
       if (f.type !== 'file' || !/\.gguf$/i.test(f.path) || ADD_ON.test(f.path)) continue;
-      const name = f.path.replace(/-\d{5}-of-\d{5}(?=\.gguf$)/i, '');
+      // Some repositories publish a file whole and in parts: two copies, not twice the model.
+      const name = f.path.replace(parts, '') + (parts.test(f.path) ? '#' : '');
       sizes[name] = (sizes[name] || 0) + f.size;
     }
     const all = Object.entries(sizes).sort((a, b) => a[1] - b[1]);
     const pick = all.find(([n]) => /q4_k_m/i.test(n)) || all.find(([n]) => /q[45]/i.test(n)) || all[0];
     if (!pick) return null;
-    const label = pick[0].match(/((?:UD-)?(?:I?Q\d[A-Z0-9_]*|BF16|F16))\.gguf$/i)?.[1] || pick[0].split('/').pop();
+    const file = pick[0].replace(/#$/, '');
+    const label = file.match(/((?:UD-)?(?:I?Q\d[A-Z0-9_]*|BF16|F16))\.gguf$/i)?.[1] || file.split('/').pop();
     return { label, gib: pick[1] / 2 ** 30 };
   })().catch(() => { mainFiles.delete(repo); return null; }));  // Offline or refused: ask again later.
   return mainFiles.get(repo);
@@ -2225,7 +2325,7 @@ const fileLine = file => {
 
 function hfRow(m, file) {
   return `<div class="row setup"><span class="grow"><span class="title">${esc(m.repo)}</span>
-      <span class="sub">${file ? fileLine(file) + ', ' : ''}${many(Number(m.downloads))} downloads, created ${esc(m.created)}</span>${trustLine(m.provenance)}</span>
+      <span class="sub">${file ? fileLine(file) + ', ' : ''}${many(Number(m.likes))} likes, ${many(Number(m.downloads))} downloads, created ${esc(m.created)}</span>${trustLine(m.provenance)}</span>
     <span class="pair">${m.gguf ? `<button class="btn mini" data-try="${esc(m.repo)}">Check on my PC</button>` : ''}${outside(HF + hfPath(m.repo), 'Open')}</span></div>`;
 }
 

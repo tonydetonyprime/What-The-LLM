@@ -611,16 +611,27 @@ def enrich_models(models: list[ModelSpec], ttl_hours: float = 24.0, workers: int
 
 # What can be browsed: Hugging Face's own task name, and whether only GGUF repositories are wanted
 # (the ones llama.cpp, LM Studio and Ollama can run).
+# name: (Hugging Face task, whether the files are GGUF, so that their size says what a PC can run)
 EXPLORE_KINDS = {
     "text": ("text-generation", True),
+    "code": ("text-generation", True),
+    "reasoning": ("text-generation", True),
+    "translation": ("translation", True),
     "vision": ("image-text-to-text", True),
+    "documents": ("image-text-to-text", True),
     "image": ("text-to-image", False),
+    "edit": ("image-to-image", False),
     "video": ("text-to-video", False),
     "speech": ("automatic-speech-recognition", False),
     "voice": ("text-to-speech", False),
+    "music": ("text-to-audio", False),
     "search": ("feature-extraction", False),
 }
-EXPLORE_SORTS = {"trending": "trendingScore", "new": "createdAt", "downloads": "downloads"}
+# Kinds with no task on Hugging Face: found by a word in the name (by a tag when words are typed),
+# or by a tag the publisher declares.
+_BY_NAME = {"code": ("coder", "code"), "documents": ("ocr", "ocr")}
+_BY_TAG = {"reasoning": "reasoning"}
+EXPLORE_SORTS = {"trending": "trendingScore", "new": "createdAt", "likes": "likes", "downloads": "downloads"}
 
 
 def explore(kind: str = "text", sort: str = "trending", query: str = "", limit: int = 24, timeout: float = 8.0) -> list[dict[str, Any]]:
@@ -634,8 +645,15 @@ def explore(kind: str = "text", sort: str = "trending", query: str = "", limit: 
     params = [("pipeline_tag", task), ("sort", EXPLORE_SORTS[sort]), ("direction", "-1"), ("limit", str(max(1, min(limit, 100))))]
     if gguf:
         params.append(("filter", "gguf"))
+    if kind in _BY_TAG:
+        params.append(("filter", _BY_TAG[kind]))
+    word, tag = _BY_NAME.get(kind, ("", ""))
     if query.strip():
         params.append(("search", query.strip()[:100]))
+        if tag:  # One name search at a time: the typed words win.
+            params.append(("filter", tag))
+    elif word:
+        params.append(("search", word))
     params += [("expand[]", name) for name in ("cardData", "gated", "downloads", "likes", "createdAt")]
     try:
         items = fetch_json(f"{HUB}/api/models?{urllib.parse.urlencode(params)}", timeout=timeout)
