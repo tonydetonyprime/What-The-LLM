@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "what-the-llm"
 version = "1.2.0"
-description = "What The LLM — physics-based local LLM & media AI hardware analyzer, interactive Web UI, AI harness/app recommender, daily multi-source registry, and optimizer CLI."
+description = "Find the local AI models that fit your PC, get the right settings for your app and coding agent, and check they can use tools."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { file = "LICENSE" }
@@ -16,6 +16,7 @@ classifiers = [
     "Environment :: Console",
     "Intended Audience :: Developers",
     "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
@@ -31,21 +32,20 @@ dependencies = [
 dev = [
     "pytest>=8.0.0",
 ]
-web = [
-    "fastapi>=0.115.0",
-    "uvicorn>=0.30.0",
-]
 
 [project.urls]
-Homepage = "https://github.com/tonydetonyprime/localaifit"
-Repository = "https://github.com/tonydetonyprime/localaifit"
-Issues = "https://github.com/tonydetonyprime/localaifit/issues"
+Homepage = "https://github.com/tonydetonyprime/What-The-LLM"
+Repository = "https://github.com/tonydetonyprime/What-The-LLM"
+Issues = "https://github.com/tonydetonyprime/What-The-LLM/issues"
 
 [project.scripts]
 wtl = "local_ai_fit.cli:main"
 what-the-llm = "local_ai_fit.cli:main"
 local-ai-fit = "local_ai_fit.cli:main"
 laf = "local_ai_fit.cli:main"
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "tests", "assets/sakura-logo.svg", "README.md", "LICENSE"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/local_ai_fit"]

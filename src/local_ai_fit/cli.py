@@ -6,6 +6,8 @@ import argparse
 import json
 import shutil
 import sys
+import time
+import webbrowser
 from pathlib import Path
 from typing import Any
 
@@ -48,6 +50,7 @@ from .hf_sync import (
 from .models import FitResult, HardwareInfo, ModelSpec
 from .quant import validate_quant_label
 from .hf_hub import parse_repo_ref, suggest_repositories
+from . import provenance
 from .service import (
     analyze_catalog,
     analyze_gguf,
@@ -60,6 +63,7 @@ from .service import (
     research_model,
     resolve_model,
 )
+from .runner import ENGINES, LocalModel, Runner
 from .sampling import USES
 from .tuning import APPS as TUNING_APPS
 from .tuning import build_tuning, env_script, llama_server_sees_gpu
@@ -289,7 +293,7 @@ def _render_proposals(proposals: list[dict[str, Any]]) -> None:
             f"[bold]{f['model']['name']}[/bold]\n"
             f"[#ffaec9]{f['quant']['name']}[/#ffaec9] • {ctx_k} ctx • KV {f['kv_cache_type']}\n"
             f"[{tier_style}]{tier_label}[/{tier_style}] ({_placement_text(f['n_gpu_layers'], f['total_layers'], f['n_cpu_moe'])})\n"
-            f"[bold green]{f['speed']['decode_tps']:.1f} tok/s[/bold green] • {f['memory']['gpu_total_gib']:.1f}G VRAM • ★ {f['score']:.0f}"
+            f"[bold green]{f['speed']['decode_tps_low']:.0f}–{f['speed']['decode_tps_high']:.0f} tok/s est.[/bold green] • {f['memory']['gpu_total_gib']:.1f}G VRAM • ★ {f['score']:.0f}"
         )
         cards.append(Panel(body, title=f"[bold #ff7fa8]{pr['label']}[/bold #ff7fa8]", border_style="dim", expand=True))
     console.print(Columns(cards, equal=True, expand=True))
@@ -308,7 +312,7 @@ def _render_recommendations_table(results: list[FitResult], use_total_vram: bool
     table.add_column("GPU", justify="center")
     table.add_column("VRAM", justify="right")
     table.add_column("RAM", justify="right")
-    table.add_column("Tok/s", justify="right")
+    table.add_column("Tok/s (est.)", justify="right")
     table.add_column("Speed", justify="left")
     table.add_column("Mode", justify="center")
     table.add_column("★", justify="right", style="bold")
@@ -316,14 +320,15 @@ def _render_recommendations_table(results: list[FitResult], use_total_vram: bool
     max_tps = max((r.speed.decode_tps for r in results), default=10.0) or 10.0
     for r in results:
         tier_label, tier_style = _TIER_STYLE[r.fit_tier]
-        tps_txt = f"{r.speed.decode_tps:.1f}" if r.fit_tier != "too_large" else "[red]<1[/red]"
+        tps_txt = r.speed.range_text() if r.fit_tier != "too_large" else "[red]<1[/red]"
         ctx_k = f"{r.ctx_size // 1024}k" if r.ctx_size >= 1024 else str(r.ctx_size)
         vram_txt = f"{r.memory.gpu_total_gib:.1f}G" if r.n_gpu_layers > 0 else "—"
         ram_txt = f"{r.memory.ram_total_gib:.1f}G" if r.memory.ram_total_gib > 0.05 else "—"
         tag = " [dim](MoE)[/dim]" if (r.model.is_moe and "moe" not in r.model.name.lower()) else ""
         pct = min(100.0, (r.speed.decode_tps / max_tps) * 100.0)
+        trust = provenance.of(r.model)
         table.add_row(
-            f"{r.model.name}{tag}\n[dim]{r.model.id}[/dim]",
+            f"{r.model.name}{tag}\n[dim]{r.model.id}[/dim]" + (f"\n[dim]{provenance.short(trust)}[/dim]" if trust else ""),
             r.quant.name,
             f"{ctx_k}/{r.kv_cache_type}",
             f"{r.n_gpu_layers}/{r.total_layers}" + (f"\n[dim]{r.n_cpu_moe} MoE→RAM[/dim]" if r.n_cpu_moe else ""),
@@ -335,6 +340,7 @@ def _render_recommendations_table(results: list[FitResult], use_total_vram: bool
             f"{r.score:.0f}",
         )
     console.print(table)
+    console.print("[dim]Speeds are estimates from memory bandwidth, not measurements. To measure yours: wtl verify[/dim]")
 
 
 def _render_memory_bar(fit: FitResult) -> Text:
@@ -389,19 +395,29 @@ def _render_fit_detail(fit: FitResult, engine_filter: str = "all") -> None:
         )
     summary.add_row("VRAM Map", _render_memory_bar(fit))
     mm_txt = f" + [#f472b6]MMProj {mem.mmproj_gib:.2f}G[/#f472b6]" if mem.mmproj_gib > 0 else ""
+    slots = f"{fit.n_parallel} slot{'s' if fit.n_parallel > 1 else ''}"
     summary.add_row(
-        "Breakdown",
-        f"[#ff7fa8]Weights {mem.weights_gib:.2f}G[/#ff7fa8] + [#38bdf8]KV {mem.kv_cache_gib:.2f}G[/#38bdf8]{mm_txt} + "
-        f"[#a78bfa]Compute {mem.compute_buffer_gib:.2f}G[/#a78bfa] + [#f59e0b]Overhead {mem.runtime_overhead_gib:.2f}G[/#f59e0b] = [bold]{mem.total_gib:.2f} GiB[/bold]",
+        "Memory",
+        f"[#ff7fa8]1. Weights {mem.weights_gib:.2f}G[/#ff7fa8]{mm_txt}\n[#38bdf8]2. KV cache {mem.kv_cache_gib:.2f}G ({slots})[/#38bdf8]\n"
+        f"[#a78bfa]3. Compute buffers {mem.compute_buffer_gib:.2f}G[/#a78bfa]\n"
+        f"[#f59e0b]4. Overhead: runtime {mem.runtime_overhead_gib:.2f}G"
+        + (f", system, screen and reserve {max(0.0, fit.card_vram_gib - fit.vram_budget_gib):.2f}G" if fit.card_vram_gib and fit.n_gpu_layers else "")
+        + f"[/#f59e0b]\nModel total [bold]{mem.total_gib:.2f} GiB[/bold]",
     )
+    if fit.n_gpu_layers:
+        headroom = fit.vram_budget_gib - mem.gpu_total_gib
+        little = "  [yellow]little: 0.5 GiB or more is advised[/yellow]" if headroom < 0.5 else ""
+        summary.add_row("Headroom", f"{max(0.0, headroom):.2f} GiB of graphics memory left{little}")
     summary.add_row(
         "Placement",
         f"GPU: {mem.gpu_total_gib:.2f} / {fit.vram_budget_gib:.2f} GiB ({_placement_text(fit.n_gpu_layers, fit.total_layers, fit.n_cpu_moe)} layers)  |  "
         f"RAM: {mem.ram_total_gib:.2f} / {fit.ram_budget_gib:.1f} GiB",
     )
+    if trust := provenance.of(fit.model):
+        summary.add_row("Publisher", provenance.describe(trust))
     summary.add_row(
-        "Roofline Speed",
-        f"Decode: [bold green]{sp.decode_tps:.1f} tok/s[/bold green] ({sp.decode_tps_low:.1f}–{sp.decode_tps_high:.1f}) | "
+        "Estimated speed",
+        f"Decode: [bold green]{sp.range_text()} tok/s[/bold green] | "
         f"Prefill: ~{sp.prefill_tps:.0f} tok/s | Bottleneck: {sp.bottleneck} "
         f"(eff. {sp.effective_gpu_bw_gbps:.0f} GB/s GPU, {sp.effective_ram_bw_gbps:.1f} GB/s RAM)",
     )
@@ -849,7 +865,8 @@ def _cmd_vs(args: argparse.Namespace) -> int:
         ("MMProj (vision)", f"{fa.memory.mmproj_gib:.2f} GiB", f"{fb.memory.mmproj_gib:.2f} GiB"),
         ("Context / MaxGPU", f"{fa.ctx_size // 1024}k / {(fa.max_gpu_ctx or 0) // 1024}k", f"{fb.ctx_size // 1024}k / {(fb.max_gpu_ctx or 0) // 1024}k"),
         ("KV cache", f"{fa.kv_cache_type} ({fa.memory.kv_cache_gib:.2f} GiB)", f"{fb.kv_cache_type} ({fb.memory.kv_cache_gib:.2f} GiB)"),
-        ("Decode speed", f"{fa.speed.decode_tps:.1f} tok/s", f"{fb.speed.decode_tps:.1f} tok/s"),
+        ("Decode speed (est.)", f"{fa.speed.range_text()} tok/s", f"{fb.speed.range_text()} tok/s"),
+        ("Publisher", *(provenance.short(p) if (p := provenance.of(f.model)) else "—" for f in (fa, fb))),
         ("Prefill speed", f"~{fa.speed.prefill_tps:.0f} tok/s", f"~{fb.speed.prefill_tps:.0f} tok/s"),
         ("Temperature", str((fa.sampling or {}).get("temperature", "—")), str((fb.sampling or {}).get("temperature", "—"))),
         ("Composite score", f"{fa.score:.0f} / 100", f"{fb.score:.0f} / 100"),
@@ -1141,7 +1158,7 @@ def _cmd_research(args: argparse.Namespace) -> int:
             f"[bold]{top['verdict']}[/bold] — {top['summary']}\n"
             f"Best config: [bold]{tf['model']['name']}[/bold] • [#ffaec9]{tf['quant']['name']}[/#ffaec9] • "
             f"ctx={tf['ctx_size']} (max 100%-GPU: {tf.get('max_gpu_ctx') or 0}) • KV={tf['kv_cache_type']} • "
-            f"{_placement_text(tf['n_gpu_layers'], tf['total_layers'], tf['n_cpu_moe'])} GPU layers • [bold green]{tf['speed']['decode_tps']:.1f} tok/s[/bold green]\n"
+            f"{_placement_text(tf['n_gpu_layers'], tf['total_layers'], tf['n_cpu_moe'])} GPU layers • [bold green]{tf['speed']['decode_tps_low']:.0f}–{tf['speed']['decode_tps_high']:.0f} tok/s est.[/bold green]\n"
             f"Sampling: temp=[bold]{ts.get('temperature')}[/bold], top_p={ts.get('top_p')}, top_k={ts.get('top_k')}, "
             f"min_p={ts.get('min_p')}, repeat_penalty={ts.get('repeat_penalty')}\n"
             f"[dim]{ts.get('note', '')}[/dim]\n\n"
@@ -1191,7 +1208,9 @@ def _cmd_hf(args: argparse.Namespace) -> int:
     console.print(Panel(
         f"[bold]{model.hf_gguf_repo or model.name}[/bold]\n"
         f"{params}  |  {model.family}, {model.n_layers} layers  |  up to {_ctx_text(model.max_ctx)} context{downloads}\n"
-        f"Capabilities: {', '.join(traits) or 'text only'}  |  License: {model.license or 'see model page'}\n"
+        f"Capabilities: {', '.join(traits) or 'text only'}\n"
+        + (f"{provenance.describe(p)}\n" if (p := provenance.of(model)) else "")
+        +
         f"[dim]{model.notes}[/dim]",
         title="[bold #ff7fa8]Hugging Face Model[/bold #ff7fa8]", border_style="#ff7fa8",
     ))
@@ -1204,7 +1223,7 @@ def _cmd_hf(args: argparse.Namespace) -> int:
         box=box.SIMPLE_HEAD, pad_edge=False,
     )
     tbl.add_column("  Quant", style="bold", no_wrap=True)
-    for name in ("Size", "Bits", "Qual.", "GPU", *(["CPU MoE"] if moe else []), *(["VRAM"] if wide else []), "Tok/s", "GPU ctx"):
+    for name in ("Size", "Bits", "Qual.", "GPU", *(["CPU MoE"] if moe else []), *(["VRAM"] if wide else []), "Tok/s est.", "GPU ctx"):
         tbl.add_column(name, justify="right", no_wrap=True)
     tbl.add_column("Mode", justify="center", no_wrap=True)
     for f in shown:
@@ -1218,7 +1237,7 @@ def _cmd_hf(args: argparse.Namespace) -> int:
             f"{f.n_gpu_layers}/{f.total_layers}",
             *([str(f.n_cpu_moe or "—")] if moe else []),
             *([f"{f.memory.gpu_total_gib:.1f}G" if f.n_gpu_layers else "—"] if wide else []),
-            "—" if f.fit_tier == "too_large" else f"{f.speed.decode_tps:.1f}",
+            "—" if f.fit_tier == "too_large" else f.speed.range_text(),
             _ctx_text(f.max_gpu_ctx),
             Text(label, style=style),
         )
@@ -1314,7 +1333,7 @@ def _cmd_tune(args: argparse.Namespace) -> int:
         f"[bold]{model.name}[/bold]  [#ffaec9]{f.quant.name}[/#ffaec9]  →  [bold]{profile.app.name}[/bold]"
         + (f"  →  [bold]{profile.harness}[/bold]" if profile.harness else "")
         + f"\n[{style}]{tier}[/{style}]  |  {_placement_text(f.n_gpu_layers, f.total_layers, f.n_cpu_moe)} layers on GPU  |  "
-        f"{_ctx_text(f.ctx_size)} context  |  [bold green]~{f.speed.decode_tps:.0f} tok/s[/bold green]  |  "
+        f"{_ctx_text(f.ctx_size)} context  |  [bold green]{f.speed.range_text()} tok/s est.[/bold green]  |  "
         f"{f.memory.gpu_total_gib:.1f}/{f.vram_budget_gib:.1f} GiB VRAM  |  {f.memory.ram_total_gib:.1f} GiB RAM\n"
         f"[dim]Task: {profile.task}{mode}{vision}[/dim]",
         title="[bold #ff7fa8]Tuned Profile[/bold #ff7fa8]", border_style="#ff7fa8",
@@ -1322,6 +1341,8 @@ def _cmd_tune(args: argparse.Namespace) -> int:
     if profile.warnings:
         console.print(Panel("\n".join(f"• {w}" for w in profile.warnings), title="[bold yellow]Check first[/bold yellow]", border_style="yellow"))
     console.print(_settings_table(profile.settings, f"[bold #ff7fa8]{profile.app.name} settings[/bold #ff7fa8]"))
+    if trust := provenance.of(profile.fit.model):
+        console.print(f"[dim]{provenance.describe(trust)}[/dim]", highlight=False)
     if profile.sampling.source:
         console.print(f"[dim]Sampling values published at {profile.sampling.source}[/dim]", highlight=False, soft_wrap=True)
     if profile.wiring:
@@ -1552,6 +1573,96 @@ def _cmd_test(args: argparse.Namespace) -> int:
         console.print(f"[dim]{args.agent} needs at least {agent['min_context']:,} tokens of context; check the server's setting.[/dim]")
     console.print("[dim]A short check of tool use. It does not measure how good the model's code is.[/dim]")
     return 0 if ok else 1
+
+
+def _pick_local(models: list[LocalModel], wanted: str) -> LocalModel:
+    exact = [m for m in models if wanted in (m.key, m.name)]
+    low = wanted.lower()
+    close = exact or [m for m in models if low in m.name.lower() or low in m.key.lower()]
+    if exact or len(close) == 1:
+        return close[0]
+    if not close:
+        raise UsageError(f"No model on this PC matches {wanted!r}. Run `wtl verify` to list them.")
+    raise UsageError(f"Several models match {wanted!r}: " + ", ".join(m.key for m in close[:8]))
+
+
+def _cmd_verify(args: argparse.Namespace) -> int:
+    """Load a model, check that it can use tools, time it, and prepare what others could reuse."""
+    cfg = load_config()
+    hw = detect_hardware(disk_path=cfg.disk_path)
+    runner = Runner(lambda: hw, open_url=lambda url: None, open_app=False)
+    local = runner.models()
+    if not args.model:
+        if args.json:
+            _print_json({"models": [m.to_dict() for m in local]})
+            return 0
+        if not local:
+            console.print("No model that llama.cpp or LM Studio can run was found on this PC.")
+            return 1
+        table = Table(title="Models on this PC", box=box.ROUNDED)
+        for column in ("Name to type", "Model", "Size", "Can be shared"):
+            table.add_column(column, overflow="fold")
+        for m in local:
+            table.add_row(m.key, f"{m.name} {m.quant}", f"{m.size_gib:.1f} GiB", "yes" if m.repo and m.file else "no, source unknown")
+        console.print(table)
+        console.print("Then: wtl verify <name>")
+        return 0
+
+    model = _pick_local(local, args.model)
+    unicode_ok = console.encoding.lower().startswith("utf")
+    try:
+        state = runner.start(model.key, args.engine)
+        console.print(Text.assemble(("Loading ", "bold"), (model.name, "bold #ff7fa8"), (f" with {ENGINES[state['engine']]}", "dim")))
+        while state["state"] == "starting":
+            time.sleep(0.5)
+            state = runner.status()
+        if state["state"] != "ready":
+            raise RuntimeError(state.get("message") or "The model did not start.")
+        console.print("Checking that it can use tools, then timing it. This can take a few minutes.")
+        runner.test()
+        shown = 0
+        while True:
+            state = runner.status()
+            test = state.get("test") or {}
+            for check in test.get("checks", [])[shown:]:
+                mark = ("✓" if unicode_ok else "OK", "bold green") if check["passed"] else ("✗" if unicode_ok else "NO", "bold red")
+                console.print(Text.assemble("  ", mark, f" {check['title']}" + ("" if check["passed"] else f": {check['detail']}")))
+            shown = len(test.get("checks", []))
+            if not test.get("running"):
+                break
+            time.sleep(0.5)
+        runner.wait_test()
+    finally:
+        runner.stop()
+
+    test, share = state.get("test") or {}, state.get("share") or {}
+    if test.get("error"):
+        raise RuntimeError(test["error"])
+    if args.json:
+        _print_json({
+            "model": model.to_dict(), "engine": state["engine"], "checks": test["checks"], "passed": test["passed"],
+            "total": test["total"], "tps": test["tps"], "tps_includes_prompt": test["tps_includes_prompt"],
+            "setup": share.get("setup"), "share_url": share.get("url"), "why_not": share.get("why_not"),
+        })
+        return 0
+
+    speed = "not measured"
+    if test["tps"]:
+        speed = f"{test['tps']} tokens a second" + (", prompt reading included" if test["tps_includes_prompt"] else " while writing")
+    console.print(Text.assemble((f"\n{test['passed']} of {test['total']} checks passed", "bold"), f", {speed}."))
+    if share.get("url"):
+        setup = share["setup"]
+        console.print(Text(
+            f"\nTo help people with the same card, share: {setup['gpu']}, {setup['vram_gib']} GiB of video memory, "
+            f"{setup['ram_gib']} GiB of RAM, {setup['os']}, {setup['repo']}, {setup['file']}, the settings and this result."
+        ))
+        console.print("It would be public under your GitHub name. Nothing is sent until you submit the form there.")
+        console.print(Text(share["url"], style="dim"), soft_wrap=True)
+        if args.open:
+            webbrowser.open(share["url"])
+    elif share.get("why_not"):
+        console.print(Text(share["why_not"], style="yellow"))
+    return 0
 
 
 def _cmd_web(args: argparse.Namespace) -> int:
@@ -1830,6 +1941,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_test.add_argument("--timeout", type=float, default=180.0, help="Longest wait for one answer, in seconds (default: 180)")
     p_test.add_argument("--json", action="store_true", help="JSON output")
     p_test.set_defaults(func=_cmd_test)
+
+    p_verify = sub.add_parser("verify", help="Run a model on this PC, check tool use, time it and share the result")
+    p_verify.add_argument("model", nargs="?", help="Name of a model on this PC; leave out to list them")
+    p_verify.add_argument("--engine", choices=["auto", *ENGINES], default="auto", help="Program that runs the model (default: the best installed)")
+    p_verify.add_argument("--open", action="store_true", help="Open the sharing form in the browser")
+    p_verify.add_argument("--json", action="store_true", help="JSON output")
+    p_verify.set_defaults(func=_cmd_verify)
 
     p_doc = sub.add_parser("doctor", help="System diagnostics (PATH, GPU, RAM, disk, runtimes)")
     p_doc.add_argument("--json", action="store_true")

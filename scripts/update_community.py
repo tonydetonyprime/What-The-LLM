@@ -24,6 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from local_ai_fit.hf_hub import HUB, HubError, fetch_json, parse_repo_ref, resolve_hf_model  # noqa: E402
+from local_ai_fit.provenance import badge  # noqa: E402
 from local_ai_fit.setups import clean_setup  # noqa: E402
 
 API = "https://api.github.com"
@@ -167,6 +168,7 @@ def build(
         models[key] = {
             **{name: entry[name] for name in _CHECKED},
             **{name: entry[name] for name in _EXTRA if name in entry},
+            "provenance": badge(entry["repo"], entry.get("license"), entry.get("gated")),
             "good_at": good_at,
             "why": _clean(fields.get("why", ""), 280),
             "hardware": _clean(fields.get("hardware", ""), 60),

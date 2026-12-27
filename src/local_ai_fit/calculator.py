@@ -447,8 +447,10 @@ def estimate_fit(
     t_decode += 0.0006 if n_gpu_layers > 0 else 0.001
     cal = max(0.2, min(5.0, calibration_factor))
     decode_tps = (1.0 / max(1e-4, t_decode)) * cal
-    decode_tps_low = decode_tps * 0.80
-    decode_tps_high = min(decode_tps * 1.15, decode_tps * 1.18)
+    # Always a range. Uncalibrated, the real speeds measured so far were 10 to 35% above the
+    # estimate; the 20% below is our own margin for other PCs. A calibration narrows it.
+    low, high = (0.90, 1.10) if cal != 1.0 else (0.80, 1.35)
+    decode_tps_low, decode_tps_high = decode_tps * low, decode_tps * high
 
     # --- Prefill Speed Estimate (compute bound) ---
     # FLOPs per prompt token ~= 2 * active_params
@@ -501,4 +503,6 @@ def estimate_fit(
         score=score,
         warnings=warnings,
         n_cpu_moe=n_cpu_moe,
+        n_parallel=n_parallel,
+        card_vram_gib=hw.total_vram_gib if hw.gpus else 0.0,
     )

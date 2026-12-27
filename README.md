@@ -1,13 +1,13 @@
 <div align="center">
 
-<img src="assets/banner.svg" alt="What The LLM" width="100%"/>
+<img src="https://raw.githubusercontent.com/tonydetonyprime/What-The-LLM/main/assets/banner.svg" alt="What The LLM" width="100%"/>
 
 <br/>
 
 [![Release](https://img.shields.io/badge/Release-v1.2.0-FF7FA8?style=for-the-badge)](https://github.com/tonydetonyprime/What-The-LLM/releases)
 [![Tests](https://img.shields.io/badge/Tests-115%20passed-10B981?style=for-the-badge)](#development)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-22C55E?style=for-the-badge)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-22C55E?style=for-the-badge)](https://github.com/tonydetonyprime/What-The-LLM/blob/main/LICENSE)
 
 **Find the local AI models that really fit your PC, then run them with the right settings for your app and your coding agent.**
 
@@ -26,7 +26,7 @@
 3. **Which settings should I use?** Commands and config files for your app and your agent, with a reason for every value.
 
 <div align="center">
-  <img src="assets/terminal-hf.svg" alt="wtl hf lists every published file of a Hugging Face model with its size, quality, GPU placement and estimated speed" width="85%"/>
+  <img src="https://raw.githubusercontent.com/tonydetonyprime/What-The-LLM/main/assets/terminal-hf.svg" alt="wtl hf lists every published file of a Hugging Face model with its size, quality, GPU placement and estimated speed" width="85%"/>
 </div>
 
 ## Quick start
@@ -60,7 +60,7 @@ It runs on Windows, Linux and macOS with Python 3.10 or newer. The only dependen
 A model that works in a chat window can fail in a coding agent, usually because the context is too short or the sampling is wrong. `wtl tune` chooses the file, context, KV cache type, GPU/CPU split, batch sizes, sampling and thinking mode **together**, then explains each choice.
 
 <div align="center">
-  <img src="assets/terminal-tune.svg" alt="wtl tune shows every LM Studio and OpenCode setting for a model, with the reason for each value" width="85%"/>
+  <img src="https://raw.githubusercontent.com/tonydetonyprime/What-The-LLM/main/assets/terminal-tune.svg" alt="wtl tune shows every LM Studio and OpenCode setting for a model, with the reason for each value" width="85%"/>
 </div>
 
 The output ends with the commands that start the model and the configuration of your agent, ready to paste. Add `--out` to write them to a folder:
@@ -235,7 +235,7 @@ wtl web
 ```
 
 <div align="center">
-  <img src="assets/dashboard.png" alt="The What The LLM dashboard: the best model for this PC with its speed in words a second, the memory it uses and how many words it remembers, then the list of models that run" width="80%"/>
+  <img src="https://raw.githubusercontent.com/tonydetonyprime/What-The-LLM/main/assets/dashboard.png" alt="The What The LLM dashboard: the best model for this PC with its speed in words a second, the memory it uses and how many words it remembers, then the list of models that run" width="80%"/>
 </div>
 
 The dashboard runs locally at `http://127.0.0.1:8765`. It has a dark theme, plum fading into night, and a light one, white and blossom pink: it follows your system, and the sakura blossom at the top left switches it. It speaks plain words (*Runs well*, *very fast*, *12k words remembered*) and keeps the technical figures behind *Technical details* and *Advanced* buttons.
@@ -283,11 +283,11 @@ The *Community* button, at the top right of the dashboard, holds what people sha
 
 Results are reported by the people who share them and are not verified. A shared setup can only carry a few known settings within fixed limits, never a command or a file path.
 
-A [scheduled job](.github/workflows/community.yml) rebuilds [the model list](registry/community.json) and [the tested settings](registry/setups.json) every 3 hours. To have an AI assistant look for new models for you, give it [this prompt](docs/scout-prompt.md).
+A [scheduled job](https://github.com/tonydetonyprime/What-The-LLM/blob/main/.github/workflows/community.yml) rebuilds [the model list](https://github.com/tonydetonyprime/What-The-LLM/blob/main/registry/community.json) and [the tested settings](https://github.com/tonydetonyprime/What-The-LLM/blob/main/registry/setups.json) every 3 hours. To have an AI assistant look for new models for you, give it [this prompt](https://github.com/tonydetonyprime/What-The-LLM/blob/main/docs/scout-prompt.md).
 
 ## Privacy and network
 
-There is no account and no telemetry. `wtl` contacts Hugging Face to read model data, and GitHub to download the daily [model list](registry/models.json), which is built from Hugging Face, OpenRouter and Ollama. Results are cached for 24 hours, and an old cache is used when you are offline. Typing in a model field of the dashboard searches Hugging Face for that text, and the community lists are read from GitHub.
+There is no account and no telemetry. `wtl` contacts Hugging Face to read model data, and GitHub to download the daily [model list](https://github.com/tonydetonyprime/What-The-LLM/blob/main/registry/models.json), which is built from Hugging Face, OpenRouter and Ollama. Results are cached for 24 hours, and an old cache is used when you are offline. Typing in a model field of the dashboard searches Hugging Face for that text, and the community lists are read from GitHub.
 
 The online dashboard loads Python (Pyodide) from the jsDelivr CDN and makes the same requests to Hugging Face and GitHub from your browser. What you type under *My PC* stays in your browser.
 
@@ -390,4 +390,4 @@ Bug reports and ideas are welcome in the [issues](https://github.com/tonydetonyp
 
 ## License
 
-[MIT](LICENSE). Built with a sakura soul 🌸
+[MIT](https://github.com/tonydetonyprime/What-The-LLM/blob/main/LICENSE). Built with a sakura soul 🌸

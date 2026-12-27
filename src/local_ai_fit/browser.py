@@ -26,6 +26,7 @@ from .catalog import get_all_models
 from .gpu_db import estimate_ram_bandwidth_gbps, lookup_gpu_specs
 from .hf_sync import sync_from_registry
 from .models import CpuInfo, DetectedRuntimes, DiskInfo, GpuInfo, HardwareInfo, RamInfo
+from .provenance import badge
 from .quant import get_quant
 from .web_api import dispatch, options
 
@@ -179,6 +180,7 @@ def phone_models(ram_gib: float) -> dict[str, Any]:
             continue
         found.append({
             "name": model.name, "repo": model.hf_gguf_repo, "quant": _PHONE_QUANT, "rank": model.quality_rank,
+            "provenance": badge(model.hf_gguf_repo, model.license),
             "memory_gib": round(memory.total_gib, 1), "file_gib": round(published.get("size_gib") or memory.weights_gib, 1),
         })
     found.sort(key=lambda m: (-m["rank"], -m["memory_gib"]))

@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from local_ai_fit.agent_check import ServerError, find_server, run_checks
+from local_ai_fit.agent_check import Server, ServerError, find_server, measure_speed, run_checks
 from local_ai_fit.cli import main
 
 
@@ -66,6 +66,8 @@ class _Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if self.path != "/v1/chat/completions":
+            return self._send(404, {})
         message = self.behaviour(request["messages"])
         self._send(200, {"choices": [{"message": message}], "timings": {"predicted_n": 20, "predicted_ms": 1000}})
 
@@ -89,6 +91,26 @@ def test_a_capable_model_passes_every_check(server: str) -> None:
     report = run_checks(found, seed=1)
     assert [c.passed for c in report.checks] == [True] * 4, [c.detail for c in report.checks]
     assert report.verdict == "passed" and report.tokens_per_second == 20.0
+
+
+def test_speed_is_the_one_the_server_timed(monkeypatch: pytest.MonkeyPatch) -> None:
+    replies = {
+        "/api/v0/chat/completions": {"stats": {"tokens_per_second": 25.0}, "usage": {"completion_tokens": 100}},
+        "/v1/chat/completions": {"timings": {"predicted_n": 200, "predicted_ms": 4000}},
+        "/api/generate": {"eval_count": 120, "eval_duration": 2_000_000_000},
+    }
+    for path, speed in zip(replies, (25.0, 50.0, 60.0)):
+
+        def answer(url: str, payload: Any = None, timeout: float = 0, only: str = path) -> Any:
+            if not url.endswith(only):
+                raise OSError("no such route")
+            return replies[only]
+
+        monkeypatch.setattr("local_ai_fit.agent_check._request", answer)
+        assert measure_speed(Server("http://127.0.0.1:1", "m")) == speed
+    # A handful of tokens is not a measurement.
+    monkeypatch.setattr("local_ai_fit.agent_check._request", lambda *a, **k: {"timings": {"predicted_n": 3, "predicted_ms": 10}})
+    assert measure_speed(Server("http://127.0.0.1:1", "m")) is None
 
 
 def test_tool_calls_left_in_the_text_are_explained(server: str) -> None:

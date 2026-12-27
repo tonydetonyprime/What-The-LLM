@@ -17,6 +17,7 @@ from .hf_hub import HubError, parse_repo_ref, suggest_repositories
 from .hf_sync import get_hf_cache_status, search_huggingface_models, sync_from_registry, sync_huggingface_models
 from .media import analyze_media_models
 from .models import HardwareInfo, KvCacheType
+from .provenance import label
 from .service import (
     analyze_catalog,
     analyze_model,
@@ -119,7 +120,7 @@ def dispatch(path: str, qs: Query, base_hw: HardwareInfo) -> tuple[int, Any]:
         return 500, {"error": str(exc)}
     if payload is None:
         return 404, {"error": "Not found"}
-    return 200, payload
+    return 200, label(payload)  # No model is proposed without saying whose it is.
 
 
 def _route(path: str, qs: Query, cfg: UserConfig, base_hw: HardwareInfo) -> Any:

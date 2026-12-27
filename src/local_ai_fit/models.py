@@ -255,6 +255,10 @@ class SpeedEstimate:
     effective_gpu_bw_gbps: float
     effective_ram_bw_gbps: float
 
+    def range_text(self) -> str:
+        """The estimated tokens a second as ``low–high``, never as a single figure."""
+        return "–".join(f"{v:.1f}" if v < 10 else f"{v:.0f}" for v in (self.decode_tps_low, self.decode_tps_high))
+
     def to_dict(self) -> dict[str, Any]:
         return {k: round(v, 2) if isinstance(v, float) else v for k, v in asdict(self).items()}
 
@@ -291,6 +295,8 @@ class FitResult:
     sampling: dict[str, Any] | None = None
     max_gpu_ctx: int | None = None
     n_cpu_moe: int = 0  # MoE layers whose experts stay in RAM (llama.cpp --n-cpu-moe)
+    n_parallel: int = 1  # Conversations served at once; each has its own KV cache
+    card_vram_gib: float = 0.0  # All the graphics memory there is, free or not
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -302,6 +308,8 @@ class FitResult:
             "n_gpu_layers": self.n_gpu_layers,
             "total_layers": self.total_layers,
             "fit_tier": self.fit_tier,
+            "n_parallel": self.n_parallel,
+            "card_vram_gib": round(self.card_vram_gib, 2),
             "memory": self.memory.to_dict(),
             "speed": self.speed.to_dict(),
             "vram_budget_gib": round(self.vram_budget_gib, 3),

@@ -19,6 +19,9 @@ from typing import Any
 
 DEFAULT_SERVERS = ("http://127.0.0.1:8080", "http://127.0.0.1:1234", "http://127.0.0.1:11434")
 _MAX_STEPS = 6
+_SPEED_PROMPT = "Count from 1 to 300 in digits, separated by spaces. Write nothing else."
+_SPEED_TOKENS = 200
+_SPEED_MIN_TOKENS = 32  # Fewer than this says nothing about speed.
 _MAX_TOKENS = 2048
 _SYSTEM = "You are a coding agent. Use the tools to inspect and change files. Be brief."
 # A tool call that ended up in the text: the server did not turn it into a real call.
@@ -283,6 +286,40 @@ def _run_task(server: Server, task: Task, timeout: float, usage: dict[str, float
     return done(f"still calling tools after {_MAX_STEPS} rounds")
 
 
+def measure_speed(server: Server, timeout: float = 180.0) -> float | None:
+    """Tokens written per second, timed by the server itself; None when it gives no timing.
+
+    Reading the prompt is not counted. llama.cpp reports this with every answer, LM Studio on
+    its own route and Ollama on its own.
+    """
+    messages = [{"role": "user", "content": _SPEED_PROMPT}]
+    chat = {"model": server.model, "messages": messages, "temperature": 0, "max_tokens": _SPEED_TOKENS, "stream": False}
+
+    def rate(tokens: Any, seconds: float) -> float | None:
+        if not isinstance(tokens, (int, float)) or tokens < _SPEED_MIN_TOKENS or seconds <= 0:
+            return None
+        return round(tokens / seconds, 1)
+
+    for path in ("/api/v0/chat/completions", "/v1/chat/completions", "/api/generate"):
+        payload = chat
+        if path == "/api/generate":
+            payload = {"model": server.model, "prompt": _SPEED_PROMPT, "stream": False,
+                       "options": {"temperature": 0, "num_predict": _SPEED_TOKENS}}
+        try:
+            reply = _request(f"{server.url}{path}", payload, timeout)
+            stats, timings = reply.get("stats") or {}, reply.get("timings") or {}
+            if stats.get("tokens_per_second"):  # LM Studio
+                tokens = (reply.get("usage") or {}).get("completion_tokens") or 0
+                return rate(tokens, tokens / float(stats["tokens_per_second"]))
+            if timings.get("predicted_n"):  # llama.cpp
+                return rate(timings["predicted_n"], float(timings.get("predicted_ms") or 0) / 1000)
+            if reply.get("eval_duration"):  # Ollama, in nanoseconds
+                return rate(reply.get("eval_count"), float(reply["eval_duration"]) / 1e9)
+        except (OSError, ValueError, TypeError, AttributeError):
+            continue
+    return None
+
+
 def run_checks(
     server: Server,
     timeout: float = 180.0,
@@ -297,7 +334,9 @@ def run_checks(
         report.checks.append(check)
         if on_check:
             on_check(check)
-    if usage["seconds"]:
+    if measured := measure_speed(server, timeout):
+        report.tokens_per_second = measured
+    elif usage["seconds"]:
         report.tokens_per_second = round(usage["tokens"] / usage["seconds"], 1)
     elif usage["overall_seconds"] and usage["overall_tokens"]:
         report.tokens_per_second = round(usage["overall_tokens"] / usage["overall_seconds"], 1)

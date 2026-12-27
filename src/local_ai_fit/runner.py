@@ -203,10 +203,13 @@ class Runner:
         hardware: Callable[[], HardwareInfo],
         open_url: Callable[[str], Any] = webbrowser.open,
         load_timeout: float = 900.0,
+        open_app: bool = True,
     ) -> None:
         self._hardware = hardware
         self._open_url = open_url
         self._load_timeout = load_timeout
+        self._open_app = open_app  # Whether to bring up the LM Studio window after loading.
+        self._testing: threading.Thread | None = None
         self._lock = threading.Lock()
         self._state: dict[str, Any] = {"state": "idle"}
         self._process: subprocess.Popen[Any] | None = None
@@ -401,7 +404,7 @@ class Runner:
             return
         if process.returncode:
             raise RuntimeError(f"LM Studio could not load the model:\n{_ANSI.sub('', output or '').strip()[-600:]}")
-        app = lmstudio_app()
+        app = lmstudio_app() if self._open_app else None
         if app:
             subprocess.Popen(app, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                              creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
@@ -420,8 +423,14 @@ class Runner:
             generation = self._generation
             self._state["test"] = {"running": True, "checks": []}
             self._state.pop("share", None)
-        threading.Thread(target=self._test, args=(generation,), daemon=True).start()
+        self._testing = threading.Thread(target=self._test, args=(generation,), daemon=True)
+        self._testing.start()
         return self.status()
+
+    def wait_test(self) -> None:
+        """Block until the check is over and anything it started has been stopped."""
+        if self._testing:
+            self._testing.join()
 
     def _test(self, generation: int) -> None:
         checks: list[dict[str, Any]] = []

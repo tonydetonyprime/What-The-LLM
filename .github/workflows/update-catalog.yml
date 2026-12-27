@@ -29,6 +29,9 @@ jobs:
       - name: Copy each maker's sampling defaults
         run: python scripts/update_sampling.py
 
+      - name: Copy each repository's licence and access rule
+        run: python scripts/update_repo_facts.py
+
       - name: Verify test suite still passes
         run: pytest -v
 
@@ -36,13 +39,13 @@ jobs:
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
         run: |
-          if git diff --quiet -- registry/models.json src/local_ai_fit/maker_sampling.py; then
+          if git diff --quiet -- registry/models.json src/local_ai_fit/maker_sampling.py src/local_ai_fit/repo_facts.py; then
             echo "Registry unchanged — nothing to commit."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add registry/models.json src/local_ai_fit/maker_sampling.py
+          git add registry/models.json src/local_ai_fit/maker_sampling.py src/local_ai_fit/repo_facts.py
           git commit -m "chore(registry): auto-update models ($(date -u +%Y-%m-%d))"
           git push
           if [ -n "$DISCORD_WEBHOOK_URL" ]; then

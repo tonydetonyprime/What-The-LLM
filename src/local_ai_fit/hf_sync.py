@@ -25,7 +25,7 @@ from .models import ModelSpec
 
 _HF_API = "https://huggingface.co/api/models"
 _USER_AGENT = f"what-the-llm/{__version__}"
-DEFAULT_REGISTRY_URL = "https://raw.githubusercontent.com/tonydetonyprime/localaifit/main/registry/models.json"
+DEFAULT_REGISTRY_URL = "https://raw.githubusercontent.com/tonydetonyprime/What-The-LLM/main/registry/models.json"
 
 _TRUSTED_PUBLISHERS: tuple[str, ...] = (
     "unsloth",

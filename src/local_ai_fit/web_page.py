@@ -162,10 +162,10 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
 }
 .seg::-webkit-scrollbar { display: none; }
 .seg .thumb {
-  position: absolute; top: 3px; bottom: 3px; left: 0; border-radius: 99px; pointer-events: none;
+  position: absolute; top: 0; left: 0; border-radius: 99px; pointer-events: none;
   background: var(--thumb); box-shadow: 0 1px 4px var(--shadow); opacity: 0;
 }
-.seg.ready .thumb { transition: transform .48s var(--ease), width .48s var(--ease), opacity .2s; }
+.seg.ready .thumb { transition: transform .48s var(--ease), width .48s var(--ease), height .48s var(--ease), opacity .2s; }
 .seg button {
   position: relative; z-index: 1; flex: 0 0 auto; height: 30px; padding: 0 15px; border-radius: 99px;
   font-size: .86rem; font-weight: 550; white-space: nowrap; transition: color .3s;
@@ -275,6 +275,8 @@ button.row.on { background: rgba(255,127,168,.11); }
 .note.warn { background: rgba(255,159,10,.14); color: var(--warn-text); }
 .note.bad { background: rgba(255,105,97,.13); color: var(--bad-text); }
 .note.pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.trust.unknown { color: var(--warn-text); }
+#mTrust { margin: 2px 0 0; }
 /* A phone gets its own short page: the models tab of a computer does not apply to it. */
 .phone #models > :not(#phone), .phone #tabs button:not([data-v="models"]) { display: none; }
 #phone .seg { flex-wrap: nowrap; margin: 0 auto; }
@@ -289,8 +291,6 @@ button.row.on { background: rgba(255,127,168,.11); }
 .more > :not(summary) { text-align: left; margin-top: 12px; }
 .more h2 { text-align: left; }
 .seg.chips { flex-wrap: wrap; justify-content: center; border-radius: 20px; margin: 16px 0 10px; }
-.seg.chips .thumb { display: none; }
-.seg.chips button[aria-selected="true"] { background: var(--thumb); box-shadow: 0 1px 4px var(--shadow); }
 .intro { text-align: center; color: var(--dim); margin: 14px auto 16px; max-width: 46ch; }
 .empty { text-align: center; color: var(--dim); padding: 48px 12px; margin: 0; }
 .small { font-size: .82rem; color: var(--dim); }
@@ -492,6 +492,7 @@ a.btn:not(.primary) { color: var(--text); }
       <div class="readout" id="mReadout"></div>
       <h1 class="name" id="mName">Reading your hardware</h1>
       <p class="meta" id="mMeta"></p>
+      <p class="small" id="mTrust"></p>
       <div id="mBody" hidden>
         <div class="meter" id="mMeter"></div>
         <p class="small" id="mMeterText"></p>
@@ -507,7 +508,7 @@ a.btn:not(.primary) { color: var(--text); }
       <div class="legend" id="mLegend"></div>
       <h2>How it would run</h2>
       <div class="list" id="mParams"></div>
-      <h2>Speed of every version, in tokens a second</h2>
+      <h2>Estimated tokens a second of every version</h2>
       <div id="mHeat"></div>
     </div></div>
 
@@ -745,6 +746,14 @@ const asWords = tokens => Math.round(tokens * 0.75);
 const shortWords = tokens => asWords(tokens) >= 1000 ? Math.round(asWords(tokens) / 1000) + 'k' : String(asWords(tokens));
 const manyWords = tokens => (asWords(tokens) >= 1000 ? Math.round(asWords(tokens) / 1000) * 1000 : asWords(tokens)).toLocaleString('en');
 const speedWord = tps => tps >= 30 ? 'very fast' : tps >= 12 ? 'fast' : tps >= 5 ? 'comfortable' : 'slow';
+// A speed is always shown with where it comes from: an estimate is a word or a range, never a bare figure.
+const figure = v => v < 10 ? v.toFixed(1) : v.toFixed(0);
+const tokRange = s => `${figure(s.decode_tps_low)} to ${figure(s.decode_tps_high)} tok/s`;
+const speedText = s => `${speedWord(s.decode_tps)}, estimated`;
+const PUBLISHERS = { official: 'Official publisher', converter: 'Known converter', unknown: 'Unknown publisher' };
+const COMMERCIAL = { yes: 'commercial use allowed', conditions: 'commercial use with conditions', no: 'no commercial use', unknown: 'read the licence' };
+const trust = p => p ? `${PUBLISHERS[p.publisher]}, ${p.license}, ${COMMERCIAL[p.commercial]}, ${p.gated == null ? 'login not checked' : p.gated ? 'login required' : 'no login'}` : '';
+const trustLine = p => p ? `<span class="sub trust ${p.publisher}">${esc(trust(p))}</span>` : '';
 const dot = t => `<i class="dot ${(TIERS[t] || ['pink'])[0]}"></i>`;
 const tierName = t => (TIERS[t] || [null, t])[1];
 const ctxK = n => !n ? '0' : n >= 1024 ? Math.round(n / 1024) + 'k' : String(n);
@@ -785,7 +794,9 @@ function segmented(el, onChange) {
     if (!on || !on.offsetWidth) { thumb.style.opacity = 0; el.classList.remove('ready'); return; }
     thumb.style.opacity = 1;
     thumb.style.width = on.offsetWidth + 'px';
-    thumb.style.transform = `translateX(${on.offsetLeft}px)`;
+    thumb.style.height = on.offsetHeight + 'px';
+    // Across and down: a row of choices can wrap onto a second line.
+    thumb.style.transform = `translate(${on.offsetLeft}px, ${on.offsetTop}px)`;
     // Transitions start after the first placement, so nothing slides in from the edge on load.
     if (!el.classList.contains('ready')) { void thumb.offsetWidth; el.classList.add('ready'); }
   };
@@ -828,6 +839,7 @@ function readout(el, items) {
 }
 
 function count(el, to, digits, suffix) {
+  if (typeof to === 'string') { el.dataset.n = 0; el.textContent = to; return; }  // A range.
   const from = Number(el.dataset.n) || 0;
   const write = v => { el.textContent = v.toFixed(digits) + suffix; };
   el.dataset.n = to;
@@ -845,7 +857,7 @@ function count(el, to, digits, suffix) {
 }
 
 const speedItems = f => [
-  ['words a second', f.speed.decode_tps * 0.75, f.speed.decode_tps * 0.75 < 10 ? 1 : 0],
+  ['words a second, estimated', `${(f.speed.decode_tps_low * 0.75).toFixed(0)}–${(f.speed.decode_tps_high * 0.75).toFixed(0)}`],
   f.n_gpu_layers ? ['GiB of graphics memory', f.memory.gpu_total_gib, 1] : ['GiB of RAM', f.memory.ram_total_gib, 1],
   ['words it remembers', asWords(f.ctx_size) >= 1000 ? Math.round(asWords(f.ctx_size) / 1000) : asWords(f.ctx_size), 0, asWords(f.ctx_size) >= 1000 ? 'k' : ''],
 ];
@@ -914,7 +926,7 @@ function renderRun(run) {
   const title = { starting: 'Starting', ready: 'Ready', failed: 'Could not start' }[run.state];
   const facts = [
     run.context && `remembers about ${manyWords(run.context)} words`,
-    run.tps && speedWord(run.tps),
+    run.tps && `${speedWord(run.tps)}, estimated`,
   ].filter(Boolean).join(', ');
   const open = run.state === 'ready' && run.url ? `<a class="btn primary" href="${esc(run.url)}" target="_blank" rel="noopener">Open chat</a>` : '';
   const testIt = run.state === 'ready' && !run.test?.running ? `<button class="btn" data-check>${run.test ? 'Check again' : 'Check it works for code'}</button>` : '';
@@ -980,7 +992,7 @@ function setupRow(s, action, showCard) {
     showCard && `${s.gpu}${s.uses_gpu ? '' : ' (processor only)'}`,
     !showCard && !s.uses_gpu && 'processor only',
     `remembers ${shortWords(Number(s.settings.context))} words`,
-    s.tps && speedWord(Number(s.tps)),
+    s.tps && `${figure(Number(s.tps))} tok/s measured`,
     s.engine === 'lmstudio' ? 'LM Studio' : 'llama.cpp',
     `by ${s.author}`,
   ].filter(Boolean).join(', ');
@@ -1111,14 +1123,15 @@ function renderModelPage({ model: m, files, recommended }) {
   };
   const fileRow = f => `<div class="row ${f.quant.name === recommended ? 'on' : ''}"><span class="grow">
       <span class="title">${esc(f.quant.name)}${f.quant.name === recommended ? '<span class="tag">Best for this PC</span>' : ''}</span>
-      <span class="sub">${dot(f.fit_tier)}${tierName(f.fit_tier)}, ${sizeOf(f).toFixed(1)} GiB${f.fit_tier === 'too_large' ? '' : ', ' + speedWord(f.speed.decode_tps)}</span></span>
+      <span class="sub">${dot(f.fit_tier)}${tierName(f.fit_tier)}, ${sizeOf(f).toFixed(1)} GiB${f.fit_tier === 'too_large' ? '' : ', ' + speedText(f.speed)}</span></span>
       ${getButton(f, 'Download', 'btn mini')}</div>`;
   const best = files.find(f => f.quant.name === recommended);
   const fitting = files.filter(f => f.fit_tier !== 'too_large');
   const large = files.filter(f => f.fit_tier === 'too_large');
   let html = `<button class="btn mini back" data-go="models">Back to models</button>
     <div class="center"><h1 class="name">${esc(m.name)}</h1>
-      <p class="meta">${best ? `${dot(best.fit_tier)}${tierName(best.fit_tier)}, ${speedWord(best.speed.decode_tps)}` : 'Too big for this PC'}${untested(m)}</p>
+      <p class="meta">${best ? `${dot(best.fit_tier)}${tierName(best.fit_tier)}, ${speedText(best.speed)}` : 'Too big for this PC'}${untested(m)}</p>
+      <p class="small">${esc(trust(m.provenance))}</p>
       <div class="actions">${best ? getButton(best, `Download (${sizeOf(best).toFixed(1)} GiB)`, 'btn primary') : ''}
         ${repo ? outside(HF + repo, 'See on Hugging Face', 'btn') : ''}</div></div>`;
   if (repo && best) {
@@ -1189,7 +1202,7 @@ function renderList() {
   $('#modelList').innerHTML = list.map((f, i) => `
     <button class="row ${S.sel && S.sel.model.id === f.model.id ? 'on' : ''}" data-fit="${i}">
       <span class="grow"><span class="title">${esc(f.model.name)}${untested(f.model)}</span>
-        <span class="sub">${dot(f.fit_tier)}${tierName(f.fit_tier)}${f.fit_tier === 'too_large' ? '' : ', ' + speedWord(f.speed.decode_tps)}</span></span>
+        <span class="sub">${dot(f.fit_tier)}${tierName(f.fit_tier)}${f.fit_tier === 'too_large' ? '' : ', ' + speedText(f.speed)}</span>${trustLine(f.model.provenance)}</span>
       <span class="val">${shortWords(f.ctx_size)} words<span class="sub">remembered</span></span>
     </button>`).join('') || '<p class="empty">No model matches. Change the use, or show the models that don\'t fit.</p>';
   $('#untestedNote').hidden = !list.some(f => untested(f.model));
@@ -1199,6 +1212,7 @@ function show(fit) {
   S.sel = fit || null;
   $('#mBody').hidden = !fit;
   if (!fit) {
+    $('#mTrust').textContent = '';
     $('#mReadout').innerHTML = '';
     $('#mName').textContent = 'No model fits';
     $('#mMeta').textContent = 'Pick another use, or lower the conversation memory under My PC, Advanced settings.';
@@ -1209,18 +1223,21 @@ function show(fit) {
   $('#picks').pick(same(S.data.proposals[current]) ? current : String(S.data.proposals.findIndex(same)));
   readout($('#mReadout'), speedItems(fit));
   $('#mName').textContent = fit.model.name;
-  $('#mMeta').innerHTML = `${dot(fit.fit_tier)}${tierName(fit.fit_tier)}, ${speedWord(fit.speed.decode_tps)}${untested(fit.model)}`;
+  $('#mMeta').innerHTML = `${dot(fit.fit_tier)}${tierName(fit.fit_tier)}, ${tokRange(fit.speed)} estimated${untested(fit.model)}`;
+  $('#mTrust').textContent = trust(fit.model.provenance);
 
   const m = fit.memory, gpu = fit.n_gpu_layers > 0;
+  // What the screen and other programs hold, and what you set aside, is memory the model cannot have.
+  const taken = gpu ? Math.max(0, fit.card_vram_gib - fit.vram_budget_gib) : 0;
   const parts = [
-    ['Weights', gpu ? m.gpu_weights_gib : m.weights_gib, 'var(--meter-1)'],
-    ['KV cache', gpu ? m.gpu_kv_gib : m.kv_cache_gib, 'var(--meter-2)'],
-    ['Vision encoder', gpu ? m.mmproj_gib || 0 : 0, 'var(--meter-3)'],
-    ['Compute', m.compute_buffer_gib, 'var(--meter-4)'],
-    ['Overhead', m.runtime_overhead_gib, 'var(--meter-5)'],
+    ['Weights', (gpu ? m.gpu_weights_gib + (m.mmproj_gib || 0) : m.weights_gib), 'var(--meter-1)'],
+    [`KV cache, ${fit.n_parallel} slot${fit.n_parallel > 1 ? 's' : ''}`, gpu ? m.gpu_kv_gib : m.kv_cache_gib, 'var(--meter-2)'],
+    ['Compute buffers', m.compute_buffer_gib, 'var(--meter-4)'],
+    ['Overhead: runtime', m.runtime_overhead_gib, 'var(--meter-5)'],
+    ['Overhead: system, screen, set aside', taken, 'var(--meter-3)'],
   ].filter(([, v]) => v > 0);
   const used = parts.reduce((sum, p) => sum + p[1], 0);
-  const budget = Math.max(gpu ? fit.vram_budget_gib : fit.ram_budget_gib, used, 0.1);
+  const budget = Math.max(gpu ? fit.card_vram_gib : fit.ram_budget_gib, used, 0.1);
   const meter = $('#mMeter');
   if (!meter.firstElementChild) meter.innerHTML = '<span><i></i><i></i><i></i><i></i><i></i></span>';
   [...meter.firstElementChild.children].forEach((bar, n) => {
@@ -1235,15 +1252,17 @@ function show(fit) {
     void meter.offsetWidth;  // Restarts the animation.
     meter.classList.add('slide');
   }
-  $('#mMeterText').textContent = `Uses ${used.toFixed(1)} of your ${budget.toFixed(1)} GiB of ${gpu ? 'graphics memory' : 'RAM'}. Speed and memory are estimates, not measurements.`;
+  const free = Math.max(0, budget - used);
+  $('#mMeterText').textContent = `${used.toFixed(1)} of ${budget.toFixed(1)} GiB of ${gpu ? 'graphics memory' : 'RAM'}, ${free.toFixed(1)} GiB of headroom. ` +
+    (free < 0.5 ? 'That is little: we advise 0.5 GiB or more. ' : '') + (O.static && gpu ? 'A web page cannot see what your screen already uses. ' : '') + 'Estimates, not measurements.';
   $('#mLegend').innerHTML = parts.map(([k, v, c]) => `<span><i style="background:${c}"></i>${k} ${v.toFixed(2)} GiB</span>`).join('');
 
   const s = fit.speed, sm = fit.sampling || {};
   const rows = [
     ['Version of the file', fit.quant.name],
     ['Layers on the GPU', `${fit.n_gpu_layers} of ${fit.total_layers}`],
-    ['Expected speed', `${s.decode_tps_low.toFixed(0)} to ${s.decode_tps_high.toFixed(0)} tok/s`],
-    ['Prompt reading', `${s.prefill_tps.toFixed(0)} tok/s`],
+    ['Speed, estimated', tokRange(s)],
+    ['Prompt reading, estimated', `about ${s.prefill_tps.toFixed(0)} tok/s`],
     ['Limited by', s.bottleneck.replaceAll('_', ' ').replace('gpu', 'GPU').replace('ram', 'RAM').replace('cpu', 'CPU')],
     ['KV cache type', fit.kv_cache_type],
     ['Longest context on the GPU', fit.max_gpu_ctx ? ctxK(fit.max_gpu_ctx) : 'None'],
@@ -1269,7 +1288,7 @@ async function loadHeat() {
       m.quants.map(q => `<tr><td>${esc(q)}</td>` + m.kv_types.map(kv => {
         const n = m.cells.findIndex(c => c.quant.name === q && c.kv_cache_type === kv), c = m.cells[n];
         if (!c) return '<td></td>';
-        return `<td><button data-cell="${n}" title="${tierName(c.fit_tier)}, ${c.memory.total_gib.toFixed(1)} GiB">${dot(c.fit_tier)}${c.fit_tier === 'too_large' ? 'no' : c.speed.decode_tps.toFixed(0)}</button></td>`;
+        return `<td><button data-cell="${n}" title="${tierName(c.fit_tier)}, ${c.memory.total_gib.toFixed(1)} GiB">${dot(c.fit_tier)}${c.fit_tier === 'too_large' ? 'no' : figure(c.speed.decode_tps_low) + '–' + figure(c.speed.decode_tps_high)}</button></td>`;
       }).join('') + '</tr>').join('') + '</tbody></table>';
   } catch (e) {
     if (mine === heatSeq) $('#mHeat').innerHTML = note(e.message, 'bad');
@@ -1337,7 +1356,8 @@ async function tune() {
     const appFiles = ['Modelfile', 'start-llama-server.ps1', 'start-llama-server.sh'];
     let html = `<div class="center"><div class="readout" id="tReadout"></div>
       <h1 class="name">${esc(t.model_name)}</h1>
-      <p class="meta">${dot(f.fit_tier)}${tierName(f.fit_tier)}, ${speedWord(f.speed.decode_tps)} (estimated), in ${esc(t.app_name)}</p></div>`;
+      <p class="meta">${dot(f.fit_tier)}${tierName(f.fit_tier)}, ${tokRange(f.speed)} estimated, in ${esc(t.app_name)}</p>
+      <p class="small">${esc(trust(f.model.provenance))}</p></div>`;
     html += t.warnings.map(w => note(w, 'warn')).join('');
     html += settingsToUse(t);
 
@@ -1408,10 +1428,10 @@ function renderCommunity() {
     const language = ['text', 'vision'].includes(m.kind || 'text');
     const facts = [m.good_at, language && `${Number(m.params_b).toFixed(1)} billion parameters`,
       m.size === 'largest' ? `largest file ${Number(m.min_gib).toFixed(1)} GiB` : `files from ${Number(m.min_gib).toFixed(1)} GiB`,
-      m.license && `license ${m.license}`, m.gated && 'access to request'].filter(Boolean);
+      ].filter(Boolean);
     const measured = m.speed ? ` They report ${m.speed}${m.hardware ? ' on ' + m.hardware : ''}.` : '';
     return `<article class="entry"><span class="rank">${i + 1}</span>
-      <div class="grow"><p class="title">${esc(m.name)}</p><p class="small">${esc(facts.join(', '))}</p>
+      <div class="grow"><p class="title">${esc(m.name)}</p><p class="small">${esc(facts.join(', '))}</p><p class="small">${esc(trust(m.provenance))}</p>
         <p class="why">${esc(m.why)}</p><p class="small">${esc(`Shared by ${m.author}, in their own words: nothing here is checked.${measured}`)}</p>
         <div class="actions">${language ? `<button class="btn mini" data-try="${esc(m.repo)}">Check on my PC</button>` : outside(HF + hfPath(m.repo), 'Get it on Hugging Face', 'btn mini')}
           <a class="btn mini" href="${REPO_URL}/issues/${Number(m.issue)}" target="_blank" rel="noopener">Vote on GitHub</a></div></div>
@@ -1435,8 +1455,8 @@ async function search(query) {
         out.innerHTML = '<h2>Matching models</h2><div class="list">' + d.verdicts.map(v => {
           const f = v.fit, repo = f.model.hf_gguf_repo;
           return `<button class="row" ${repo ? `data-repo="${esc(repo)}"` : `data-tune="${esc(f.model.id)}"`}>
-            <span class="grow"><span class="title">${esc(f.model.name)}${untested(f.model)}</span><span class="sub">${dot(f.fit_tier)}${tierName(f.fit_tier)}, ${esc(f.quant.name)}</span></span>
-            <span class="val">${f.fit_tier === 'too_large' ? '' : speedWord(f.speed.decode_tps)}</span><span class="chev"></span></button>`;
+            <span class="grow"><span class="title">${esc(f.model.name)}${untested(f.model)}</span><span class="sub">${dot(f.fit_tier)}${tierName(f.fit_tier)}, ${esc(f.quant.name)}</span>${trustLine(f.model.provenance)}</span>
+            <span class="val">${f.fit_tier === 'too_large' ? '' : speedText(f.speed)}</span><span class="chev"></span></button>`;
         }).join('') + '</div>';
         return;
       }
@@ -1463,6 +1483,7 @@ async function openRepo(ref, mine = ++searchSeq) {
     const traits = [m.supports_tools && 'tool calls', m.supports_thinking && 'thinking', m.mmproj_gib > 0 && 'vision'].filter(Boolean);
     out.innerHTML = `<div class="center" style="margin-top:28px"><h1 class="name">${esc(repo || m.name)}</h1>
         <p class="meta">${m.params_b.toFixed(1)}B parameters, up to ${ctxK(m.max_ctx)} context${traits.length ? ', ' + traits.join(', ') : ''}${untested(m)}</p>
+        <p class="small">${esc(trust(m.provenance))}</p>
         ${repo ? `<div class="actions">${outside(HF + repo, 'Download on Hugging Face')}</div>` : ''}</div>
       <h2>Versions to choose from</h2>`;
     const row = f => {
@@ -1471,7 +1492,7 @@ async function openRepo(ref, mine = ++searchSeq) {
       return `<button class="row ${best ? 'on' : ''}" data-tune="${esc(target)}">
         <span class="grow"><span class="title">${esc(f.quant.name)}${best ? '<span class="tag">Best for this PC</span>' : ''}</span>
           <span class="sub">${dot(f.fit_tier)}${tierName(f.fit_tier)}, ${f.memory.weights_gib.toFixed(1)} GiB, ${(f.quant.quality_score * 100).toFixed(0)}% of full quality</span></span>
-        <span class="val">${f.fit_tier === 'too_large' ? '' : speedWord(f.speed.decode_tps)}</span><span class="chev"></span></button>`;
+        <span class="val">${f.fit_tier === 'too_large' ? '' : speedText(f.speed)}</span><span class="chev"></span></button>`;
     };
     const fitting = d.files.filter(f => f.fit_tier !== 'too_large').sort((a, b) => (b.quant.name === d.recommended) - (a.quant.name === d.recommended));
     const large = d.files.filter(f => f.fit_tier === 'too_large');
@@ -1496,7 +1517,8 @@ async function compare() {
     const x = d.model_a, y = d.model_b;
     const rows = [
       ['Version of the file', f => f.quant.name],
-      ['Words a second', f => (f.speed.decode_tps * 0.75).toFixed(1), f => f.speed.decode_tps],
+      ['Words a second, estimated', f => `${figure(f.speed.decode_tps_low * 0.75)} to ${figure(f.speed.decode_tps_high * 0.75)}`, f => f.speed.decode_tps],
+      ['Publisher and licence', f => trust(f.model.provenance)],
       ['Graphics memory', f => f.memory.gpu_total_gib.toFixed(1) + ' GiB'],
       ['Words it can remember', f => f.max_gpu_ctx ? manyWords(f.max_gpu_ctx) : 'Not on the graphics card', f => f.max_gpu_ctx || 0],
       ['Fit score', f => f.score.toFixed(0), f => f.score],
@@ -1607,7 +1629,7 @@ function startOnPhone(web) {
         <h2>2. In PocketPal, search for one of these and download its ${esc(data.models[0]?.quant || 'Q4_K_M')} file</h2>
         <div class="list">${data.models.map(m => `
           <div class="row"><span class="grow"><span class="title">${esc(m.name)}</span><span class="sub">${esc(m.repo)}</span>
-            <span class="sub">${m.file_gib.toFixed(1)} GiB to download, about ${m.memory_gib.toFixed(1)} GiB of memory to run</span></span>
+            <span class="sub">${m.file_gib.toFixed(1)} GiB to download, about ${m.memory_gib.toFixed(1)} GiB of memory to run</span>${trustLine(m.provenance)}</span>
             <button class="btn mini" data-copy="${esc(m.repo)}">Copy</button></div>`).join('') || '<p class="empty">No model whose file we could check is small enough for this much memory.</p>'}</div>
         <p class="note">These fit in ${data.budget_gib.toFixed(0)} GiB, half of your memory: your phone needs the rest. That share is our own cautious choice. No speed is shown: it depends on your phone's chip and we have not measured it. A bigger model answers more slowly, so start with a small one.</p>`;
     } catch (e) {
@@ -1714,7 +1736,7 @@ function showOptions(input, typed, online = []) {
   const all = [...input.source.options].map(o => {
     const { f, rank = 1e9 } = fits.get(o.value) || {};
     return { value: o.value, title: o.textContent || o.value, rank,
-      sub: f ? `${tierName(f.fit_tier)}, ${speedWord(f.speed.decode_tps)}` : o.textContent ? o.value : '' };
+      sub: f ? `${tierName(f.fit_tier)}, ${speedText(f.speed)}` : o.textContent ? o.value : '' };
   }).sort((a, b) => a.rank - b.rank);
   // "4b" must not find "14b".
   const has = (in_, w) => new RegExp((/^\d/.test(w) ? '(?<!\\d)' : '') + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).test(in_);
