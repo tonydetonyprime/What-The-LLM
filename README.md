@@ -5,7 +5,7 @@
 <br/>
 
 [![Release](https://img.shields.io/badge/Release-v1.2.0-FF7FA8?style=for-the-badge)](https://github.com/tonydetonyprime/What-The-LLM/releases)
-[![Tests](https://img.shields.io/badge/Tests-285%20passed-10B981?style=for-the-badge)](#development)
+[![Tests](https://img.shields.io/badge/Tests-286%20passed-10B981?style=for-the-badge)](#development)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-22C55E?style=for-the-badge)](https://github.com/tonydetonyprime/What-The-LLM/blob/main/LICENSE)
 
@@ -72,7 +72,7 @@ Up to four of your models are loaded one after another, with this PC's settings 
 - **Images, video, speech, document search**: these cannot be tried from `wtl`, so it lists the models that fit your PC and the program that runs them.
 - **Models you do not have**: it names a few that fit your PC and are worth downloading for that work. Nothing is downloaded for you.
 
-The same is in the dashboard, under **My work**. A few requests are a small sample: the more of your own you give, the more the answer means.
+The dashboard does the same with our requests, under **My work**. A few requests are a small sample: the more of your own you give to the command, the more the answer means.
 
 ## Check the models you already have
 
@@ -368,7 +368,7 @@ The dashboard runs locally at `http://127.0.0.1:8765`. It has a dark theme, plum
 | Tab | What you do there |
 | :--- | :--- |
 | **Models** | See what runs well on your PC, then **Get this model** for download links |
-| **My work** | Find the best of your models for your own requests, like `wtl best` |
+| **My work** | Choose a kind of work, and find which of your models is best at it |
 | **Chat** | Talk to a model you already have, in one click |
 | **Settings** | Say what it is for and get temperature, top-p, top-k and context, with where they come from |
 | **Search** | Check any Hugging Face repository, like `wtl hf` |
@@ -541,7 +541,7 @@ cd What-The-LLM
 uv run --with pytest pytest
 ```
 
-The 285 tests run offline. The core uses only the Python standard library plus Rich, so please keep new code free of extra dependencies.
+The 286 tests run offline. The core uses only the Python standard library plus Rich, so please keep new code free of extra dependencies.
 
 Bug reports and ideas are welcome in the [issues](https://github.com/tonydetonyprime/What-The-LLM/issues). For a wrong estimate, include the output of `wtl check <model> --json` and the speed you measured. Remove personal folder names from the paths first.
 

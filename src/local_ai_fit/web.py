@@ -72,19 +72,10 @@ def create_server(host: str = "127.0.0.1", port: int = 8765, runner: Runner | No
             raise ValueError("That cannot be tested.")
         if runner.status()["state"] not in ("idle", "failed"):
             raise ValueError("Stop the model running in the Chat tab first: a test loads models one after another.")
-        image = str(body.get("image") or "") if work.kind == "vision" else ""
-        if image and not image.startswith(("data:image/png;base64,", "data:image/jpeg;base64,", "data:image/webp;base64,")):
-            raise ValueError("Use a .png, .jpg or .webp picture.")
-        given = [e for e in body.get("examples") or [] if isinstance(e, dict)]
-        asked = trial.own_examples(given, image)
-        if image and not asked:
-            raise ValueError("Say what to ask about your picture.")
-        if not asked or body.get("ours"):
-            asked += trial.examples(work.id, str(body.get("lang") or "en"))
         models = [str(k) for k in body.get("models") or []][:4]
         if not models:
             raise ValueError("Choose at least one model.")
-        return trials.start(work.id, asked, models)
+        return trials.start(work.id, trial.examples(work.id, str(body.get("lang") or "en")), models)
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format: str, *args: Any) -> None:
@@ -153,12 +144,9 @@ def create_server(host: str = "127.0.0.1", port: int = 8765, runner: Runner | No
             self._send_json(payload)
 
         def do_POST(self) -> None:
-            path = urlparse(self.path).path
-            # A test can carry long requests and a picture; only our own page may send that much.
-            limit = 8_000_000 if path == "/api/trial" and self._from_own_page() else 4096
             try:
                 length = int(self.headers.get("Content-Length") or 0)
-                if not 0 <= length <= limit:
+                if not 0 <= length <= 4096:
                     raise ValueError
                 body = json.loads(self.rfile.read(length) or b"{}")
                 if not isinstance(body, dict):
@@ -167,7 +155,7 @@ def create_server(host: str = "127.0.0.1", port: int = 8765, runner: Runner | No
                 self._send_json({"error": "The request is not valid JSON."}, 400)
                 return
             try:
-                self._run_api(path, body)
+                self._run_api(urlparse(self.path).path, body)
             except Exception as exc:
                 self._send_json({"error": str(exc)}, status=500)
 
@@ -213,6 +201,7 @@ def create_server(host: str = "127.0.0.1", port: int = 8765, runner: Runner | No
 
     server = ThreadingHTTPServer((host, port), Handler)
     server.runner = runner  # type: ignore[attr-defined]
+    server.trials = trials  # type: ignore[attr-defined]
     return server
 
 
@@ -229,5 +218,6 @@ def serve_web(host: str = "127.0.0.1", port: int = 8765, open_browser: bool = Tr
         print("\nShutting down dashboard.")
     finally:
         if server.runner is not None:  # type: ignore[attr-defined]
+            server.trials.close()  # type: ignore[attr-defined]
             server.runner.close()  # type: ignore[attr-defined]
         server.server_close()

@@ -321,10 +321,6 @@ button.row.on { background: rgba(255,127,168,.11); }
 }
 .toggles { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 12px 0; }
 .toggles .btn[aria-pressed="true"] { background: var(--pink-fill); color: var(--plum); box-shadow: inset 0 1px 0 rgba(255,255,255,.55); }
-.request { display: flex; gap: 8px; align-items: flex-start; margin-top: 10px; }
-.request > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
-.request textarea { min-height: 72px; }
-.request input { width: 100%; }
 .answer { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 260px; overflow: auto; margin: 6px 0 10px; font-size: .9rem; }
 .row.chosen { box-shadow: inset 3px 0 0 var(--pink); }
 .row .btn[aria-pressed="true"] { background: var(--pink-fill); color: var(--plum); }
@@ -599,26 +595,19 @@ a.btn:not(.primary) { color: var(--text); }
       </div>
       <div class="work-main">
         <div id="wText" hidden>
-          <div id="wTry">
-            <h2>2. Your requests</h2>
-            <p class="small">Paste things you really ask an AI. Nothing in mind? Leave it empty: our examples are used.</p>
-            <div id="wRequests"></div>
-            <div class="actions" id="wImageRow" hidden><label class="field">Your picture<input type="file" id="wImage" accept="image/png,image/jpeg,image/webp"></label></div>
-            <div class="actions"><button class="btn" id="wAdd">Add a request</button></div>
-          </div>
-          <details class="more" id="wOursBox"><summary class="btn small">See our examples</summary>
-            <p class="small">Used only when you write nothing yourself. Choose the language you work in: a model can be good in English and poor in another.</p>
-            <label class="field">Language<select id="wLang" style="width:180px"></select></label>
-            <div id="wOurs"></div>
-          </details>
           <div id="wLocal">
-            <h2>3. Models to compare</h2>
-            <p class="small">Each one answers in turn. Then you choose the best answer without knowing which model wrote it.</p>
+            <h2>2. Models to compare</h2>
+            <p class="small">Each one answers the same questions. Then you choose the best answer without knowing which model wrote it.</p>
             <div class="toggles" id="wModels"></div>
             <p class="small center" id="wModelsNote"></p>
             <div class="actions"><button class="btn primary" id="wStart">Start the test</button><button class="btn" id="wStop" hidden>Stop</button></div>
             <div id="wOut" aria-live="polite"></div>
           </div>
+          <details class="more" id="wOursBox"><summary class="btn small">See the questions</summary>
+            <p class="small">Choose the language you work in: a model can be good in English and poor in another.</p>
+            <label class="field">Language<select id="wLang" style="width:180px"></select></label>
+            <div id="wOurs"></div>
+          </details>
         </div>
         <div id="wIdeas" aria-live="polite"></div>
       </div>
@@ -1071,31 +1060,19 @@ async function loadWork() {
     segmented($('#wTask'), pickWork);
     $('#wTask').pick(work.task);
     $('#wLang').onchange = () => pickWork(work.task);
-    $('#wAdd').onclick = () => addRequest();
     if (O.runToken) { $('#wStart').onclick = startTest; $('#wStop').onclick = () => runApi('/api/trial', { action: 'stop' }).catch(() => {}); }
     else {
-      $('#wTry').hidden = true;
-      $('#wLocal').innerHTML = `<h2>Try it on your PC</h2><p class="small">A web page cannot start your models. Install What The LLM, then this tab tries your own requests on them.</p>${code('Install and open', 'uv tool install git+' + REPO_URL + '.git\nwtl web')}`;
+      $('#wLocal').innerHTML = `<h2>Try it on your PC</h2><p class="small">A web page cannot start your models. Install What The LLM, then this tab tries them on the work you choose.</p>${code('Install and open', 'uv tool install git+' + REPO_URL + '.git\nwtl web')}`;
     }
-    addRequest();
     await pickWork(work.task);
     if (O.runToken) watchTest();  // A test started earlier is still there.
   } catch (e) { $('#wIdeas').innerHTML = note(e.message, 'bad'); }
-}
-
-function addRequest() {
-  if ($$('#wRequests .request').length >= 8) return;
-  $('#wRequests').insertAdjacentHTML('beforeend', `<div class="request"><div>
-    <textarea maxlength="8000" aria-label="Your request" placeholder="Something you really ask an AI"></textarea>
-    <input type="text" maxlength="200" aria-label="Words a good answer must contain (optional)" placeholder="Optional: a word a good answer must contain">
-  </div></div>`);
 }
 
 async function pickWork(id) {
   work.task = id;
   const mine = ++work.seq, kind = work.tasks.find(t => t.id === id).kind;
   $('#wText').hidden = kind === 'media';
-  $('#wImageRow').hidden = kind !== 'vision';
   $('#wIdeas').innerHTML = '';
   renderTryModels();
   const p = params();
@@ -1147,31 +1124,10 @@ async function loadCandidates() {
   } catch (e) { $('#wModels').innerHTML = note(e.message, 'bad'); }
 }
 
-// Sent small: a phone photo is larger than any model reads.
-function smallPicture(file) {
-  return new Promise((done, failed) => {
-    const img = new Image(), url = URL.createObjectURL(file);
-    img.onload = () => {
-      const scale = Math.min(1, 1280 / Math.max(img.width, img.height));
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.round(img.width * scale);
-      canvas.height = Math.round(img.height * scale);
-      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-      URL.revokeObjectURL(url);
-      done(canvas.toDataURL('image/jpeg', .9));
-    };
-    img.onerror = () => { URL.revokeObjectURL(url); failed(new Error('This picture cannot be read.')); };
-    img.src = url;
-  });
-}
-
 async function startTest() {
-  const examples = $$('#wRequests .request').map(r => ({ prompt: r.querySelector('textarea').value.trim(), expect: r.querySelector('input').value.trim() })).filter(e => e.prompt);
   $('#wOut').innerHTML = '';
   try {
-    const file = work.task === 'vision' ? $('#wImage').files[0] : null;
-    const image = file ? await smallPicture(file) : '';
-    await runApi('/api/trial', { action: 'start', task: work.task, examples, image, lang: $('#wLang').value, models: work.chosen[work.task] || [] });
+    await runApi('/api/trial', { action: 'start', task: work.task, lang: $('#wLang').value, models: work.chosen[work.task] || [] });
     watchTest();
   } catch (e) { $('#wOut').innerHTML = note(e.message, 'bad'); }
 }

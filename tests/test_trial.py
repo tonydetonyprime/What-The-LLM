@@ -187,6 +187,24 @@ def test_job_reports_the_result_and_takes_votes(server) -> None:
     assert job.vote({"0": "bad"})["board"][0]["key"] == "bad"
 
 
+def test_closing_the_dashboard_ends_a_test_under_way() -> None:
+    class _Loading(_Runner):  # Never ready until it is stopped, like a large model on a slow disk.
+        def start(self, key: str) -> None:
+            self.state = {"state": "starting"}
+
+        def stop(self) -> None:
+            super().stop()
+            self.state = {"state": "idle"}
+
+    runner = _Loading("http://127.0.0.1:1")
+    job = trial.TrialJob(runner)
+    job.close()
+    assert runner.stops == 0  # Nothing was started: nothing to stop.
+    job.start("chat", trial.own_examples([{"prompt": "x"}]), ["good", "bad"])
+    job.close(timeout=10)
+    assert not job.running and runner.stops >= 1
+
+
 def test_nothing_to_try_is_an_error() -> None:
     runner = _Runner("http://127.0.0.1:1")
     with pytest.raises(ValueError):

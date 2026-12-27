@@ -623,6 +623,7 @@ class TrialJob:
         self._runner = runner
         self._lock = threading.Lock()
         self._cancelled = threading.Event()
+        self._thread: threading.Thread | None = None
         self._state: dict[str, Any] = {"state": "idle"}
 
     @property
@@ -639,13 +640,20 @@ class TrialJob:
             if self._state["state"] != "running":
                 self._cancelled = threading.Event()
                 self._state = {"state": "running", "task": task, "message": "Starting"}
-                threading.Thread(target=self._run, args=(task, asked, keys, self._cancelled), daemon=True).start()
+                self._thread = threading.Thread(target=self._run, args=(task, asked, keys, self._cancelled), daemon=True)
+                self._thread.start()
             return dict(self._state)
 
     def stop(self) -> dict[str, Any]:
         self._cancelled.set()
         self._runner.stop()
         return self.status()
+
+    def close(self, timeout: float = 30.0) -> None:
+        """The dashboard is shutting down: a test under way must not leave its model in memory."""
+        if self.running and self._thread is not None:
+            self.stop()
+            self._thread.join(timeout)
 
     def vote(self, picks: dict[str, str]) -> dict[str, Any]:
         with self._lock:
