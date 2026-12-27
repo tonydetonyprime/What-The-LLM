@@ -144,7 +144,9 @@ The **Search** tab of the dashboard, and `wtl explore`, browse the whole Hub thr
 wtl explore --kind vision --sort new
 ```
 
-This is Hugging Face's own list, in its order. `wtl` has not checked those models; only the list on the first page is chosen by hand.
+This is Hugging Face's own list, in its order. `wtl` has not checked those models.
+
+Under its own short list, the first page of the dashboard also shows what is trending or much downloaded on Hugging Face this year and would fit your PC, judged by the size of the published files. Only model makers and well-known converters appear there; modified copies and add-on files are left out, and stay visible in *Search*.
 
 ## Commands
 

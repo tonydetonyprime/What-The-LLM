@@ -546,6 +546,7 @@ a.btn:not(.primary) { color: var(--text); }
     <div class="list" id="tooLargeRow" style="margin-top:12px">
       <label class="row"><span class="grow">Also show models too big for this PC</span><input type="checkbox" class="switch" id="showAll"></label>
     </div>
+    <div id="hfPicks" aria-live="polite"></div>
   </section>
 
   <section class="panel" id="model" role="tabpanel" hidden>
@@ -1343,6 +1344,7 @@ async function load() {
     renderModels();
     renderNews();
     renderWorksHere();
+    renderHfPicks();
     renderHardware(data.hardware, data.config);
     if ($('#kind').value() === 'media') loadMedia();
     if (S.tab === 'pc') loadPc();
@@ -1695,13 +1697,99 @@ async function loadExplore() {
     if (O.static) await window.wtlBrowser.ready;
     const d = await api('/api/explore', new URLSearchParams({ kind, sort }));
     if (mine !== exploreSeq) return;
-    out.innerHTML = d.models.length ? `<div class="list">${d.models.map(m => `<div class="row setup"><span class="grow">
-        <span class="title">${esc(m.repo)}</span><span class="sub">${many(Number(m.downloads))} downloads, ${many(Number(m.likes))} likes, created ${esc(m.created)}</span>
-        ${trustLine(m.provenance)}</span><span class="pair">${m.gguf ? `<button class="btn mini" data-try="${esc(m.repo)}">Check on my PC</button>` : ''}
-        ${outside(HF + hfPath(m.repo), 'Open')}</span></div>`).join('')}</div>`
-      : '<p class="empty">Nothing found.</p>';
+    const draw = files => d.models.length
+      ? `<div class="list">${d.models.map((m, i) => hfRow(m, files[i])).join('')}</div>` : '<p class="empty">Nothing found.</p>';
+    out.innerHTML = draw([]);
+    if (!S.data || !d.models.length || !d.models[0].gguf) return;
+    const files = await Promise.all(d.models.map(m => mainFile(m.repo)));
+    if (mine === exploreSeq) out.innerHTML = draw(files);
   } catch (e) {
     if (mine === exploreSeq) out.innerHTML = note(e.message, 'bad');
+  }
+}
+
+/* ---- Hugging Face models that fit: judged by the size of their published files ---- */
+// Modified copies, add-ons and speed-up helpers are not models to chat with.
+const MODIFIED = /abliterat|heretic|uncensored|obliterat|chips-|unbound|gsq-rco|nsfw/i;
+const ADD_ON = /lora|adapter|projector|mmproj|draft|dflash|dspark|eagle\d?[-_.]|(^|[\/_-])mtp[-_.]|imatrix\.gguf$/i;
+// A 4 to 8 bit file far smaller than the name's parameter count is a helper, whatever it is called.
+const tooSmall = (repo, file) => {
+  const billions = Number(repo.match(/(\d+(?:\.\d+)?)B(?![a-z])/i)?.[1] || 0);
+  return /q[45678]|f16/i.test(file.label) && file.gib < 0.3 * billions;
+};
+const mainFiles = new Map();  // repository -> promise of the file to judge it by
+let hfSeq = 0;
+
+function mainFile(repo) {
+  if (!mainFiles.has(repo)) mainFiles.set(repo, (async () => {
+    const res = await fetch(`${HF}api/models/${hfPath(repo)}/tree/main?recursive=true`);
+    if (!res.ok) return null;
+    const sizes = {};  // A model split into parts counts whole.
+    for (const f of await res.json()) {
+      if (f.type !== 'file' || !/\.gguf$/i.test(f.path) || ADD_ON.test(f.path)) continue;
+      const name = f.path.replace(/-\d{5}-of-\d{5}(?=\.gguf$)/i, '');
+      sizes[name] = (sizes[name] || 0) + f.size;
+    }
+    const all = Object.entries(sizes).sort((a, b) => a[1] - b[1]);
+    const pick = all.find(([n]) => /q4_k_m/i.test(n)) || all.find(([n]) => /q[45]/i.test(n)) || all[0];
+    if (!pick) return null;
+    const label = pick[0].match(/((?:UD-)?(?:I?Q\d[A-Z0-9_]*|BF16|F16))\.gguf$/i)?.[1] || pick[0].split('/').pop();
+    return { label, gib: pick[1] / 2 ** 30 };
+  })().catch(() => { mainFiles.delete(repo); return null; }));  // Offline or refused: ask again later.
+  return mainFiles.get(repo);
+}
+
+// The file plus about 1 GiB for the program and the text it keeps in mind: [colour, words, fits well enough to propose].
+function fitOfFile(gib) {
+  const hw = S.data.hardware, card = (hw.gpus || []).reduce((sum, g) => sum + g.vram_total_gib, 0), need = gib + 1;
+  const room = card + hw.ram.total_gib - 4;  // Leaving the system some memory.
+  if (need <= card) return ['ok', 'Fits your graphics card', true];
+  if (card && need <= Math.min(2 * card, room)) return ['cool', 'Runs, partly on the processor', true];
+  if (need <= room) return ['pink', card ? 'Slow, mostly on the processor' : 'Runs on the processor', !card];
+  return ['bad', 'Too big for this PC', false];
+}
+const fileLine = file => {
+  const [colour, words] = fitOfFile(file.gib);
+  return `<i class="dot ${colour}"></i>${words}, ${esc(file.label)} file of ${file.gib.toFixed(1)} GiB`;
+};
+
+function hfRow(m, file) {
+  return `<div class="row setup"><span class="grow"><span class="title">${esc(m.repo)}</span>
+      <span class="sub">${file ? fileLine(file) + ', ' : ''}${many(Number(m.downloads))} downloads, created ${esc(m.created)}</span>${trustLine(m.provenance)}</span>
+    <span class="pair">${m.gguf ? `<button class="btn mini" data-try="${esc(m.repo)}">Check on my PC</button>` : ''}${outside(HF + hfPath(m.repo), 'Open')}</span></div>`;
+}
+
+// Under our own short list: what is trending on Hugging Face and would fit this PC.
+async function renderHfPicks() {
+  const box = $('#hfPicks'), mine = ++hfSeq;
+  box.hidden = $('#kind').value() === 'media';
+  // With automatic updates off, nothing is asked of Hugging Face on its own.
+  if (!S.data || S.data.config?.auto_sync_hf === false) { box.innerHTML = ''; return; }
+  try {
+    if (!S.hfTrending) {  // What is rising, then what is used most.
+      S.hfTrending = Promise.all(['trending', 'downloads'].map(sort => api('/api/explore', new URLSearchParams({ kind: 'text', sort, limit: 100 }))))
+        .then(([rising, used]) => ({ models: [...rising.models, ...used.models] }));
+    }
+    const d = await S.hfTrending, seen = new Set(S.data.recommendations.map(f => modelKey(f.model.hf_gguf_repo || f.model.id)));
+    const lastYear = new Date(Date.now() - 365 * 864e5).toISOString().slice(0, 10);
+    const candidates = d.models.filter(m => {
+      const key = modelKey(m.repo);
+      // Only publishers we know: a trending name alone says nothing about what is inside.
+      if (m.provenance.publisher === 'unknown' || MODIFIED.test(m.repo) || ADD_ON.test(m.repo) || seen.has(key)) return false;
+      if (m.created < lastYear) return false;  // This part is about what is new.
+      seen.add(key);  // One conversion of each model is enough.
+      return true;
+    }).slice(0, 24);
+    const files = await Promise.all(candidates.map(m => mainFile(m.repo)));
+    if (mine !== hfSeq) return;
+    const fit = candidates.map((m, i) => [m, files[i]]).filter(([m, file]) => file && !tooSmall(m.repo, file) && fitOfFile(file.gib)[2]).slice(0, 8);
+    box.innerHTML = fit.length ? `<h2>More from Hugging Face that fits your PC</h2>
+      <p class="small">Trending or much downloaded this year, from model makers and well-known converters. Not chosen or tested by us; judged by the size of their files.</p>
+      <div class="list">${fit.map(([m, file]) => hfRow(m, file)).join('')}</div>
+      <div class="actions"><button class="btn" data-go="search">Browse all of Hugging Face</button></div>` : '';
+  } catch {
+    S.hfTrending = null;
+    box.innerHTML = '';
   }
 }
 
@@ -2063,7 +2151,7 @@ function init() {
   segmented($('#tabs'), go);
   segmented($('#picks'), i => show(S.data.proposals[i].fit));
   segmented($('#kind'), kind => {
-    $('#chatFilters').hidden = $('#tooLargeRow').hidden = kind === 'media';
+    $('#chatFilters').hidden = $('#tooLargeRow').hidden = $('#hfPicks').hidden = kind === 'media';
     kind === 'media' ? loadMedia() : renderList();
   }).pick('chat');
   segmented($('#tThink')).pick('auto');
