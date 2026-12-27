@@ -26,11 +26,22 @@ from .recommender import (
     ollama_source,
     optimize_for_model,
 )
-from .sampling import SamplingParams, recommend_sampling
+from .sampling import USES, SamplingParams, reasoning_level, recommend_sampling
 from .wiring import HARNESS_NEEDS, ConfigFile, Endpoint, HarnessNeeds, HarnessWiring, Setting, wire_harness
 
 _MIB = 1024.0 ** 2
 _GIB_IN_MIB = 1024.0
+
+# The context each use asks for: (enough to work, as much as helps). This is wtl's own
+# choice, not a published figure; it only grows while speed and quality hold.
+USE_CONTEXT: dict[str, tuple[int, int]] = {
+    "general": (8192, 32768),
+    "coding": (32768, 131072),
+    "reasoning": (16384, 65536),
+    "writing": (16384, 65536),
+    "translation": (8192, 16384),
+    "documents": (32768, 262144),
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -236,16 +247,21 @@ class _AppSetup:
 
 def _ctx_reason(p: _Plan) -> str:
     if p.fit.ctx_size >= p.needs.min_ctx:
-        return f"Covers what {p.needs.id} needs ({p.needs.min_ctx // 1024}k minimum: {p.needs.source})" if p.needs.id != "none" else "Largest window that keeps the best placement"
+        if p.needs.id != "none":
+            return f"Covers what {p.needs.id} needs ({p.needs.min_ctx // 1024}k minimum: {p.needs.source})"
+        if p.needs.task in USES:
+            return f"Room for {USES[p.needs.task]} on this PC (wtl's choice, not a published figure)"
+        return "Largest window that keeps the best placement"
     return "Largest window this machine can hold"
 
 
 def _sampling_settings(samp: SamplingParams, names: dict[str, str]) -> list[Setting]:
     """Sampling parameters spelled for one application; neutral penalties are left out."""
+    same = "Part of the same usual starting point" if samp.basis == "usual" else "Published with the temperature above"
     why = {
         "temperature": samp.note,
-        "top_p": "Published with the temperature above",
-        "top_k": "0 disables it" if samp.top_k == 0 else "Published with the temperature above",
+        "top_p": "1.0 = off" if samp.top_p >= 1 else same,
+        "top_k": "0 disables it" if samp.top_k == 0 else same,
         "min_p": "Explicit, because engine defaults differ (llama.cpp uses 0.05)",
         "repeat_penalty": "1.0 = off; penalties break code indentation and JSON",
         "presence_penalty": "Published by the model author to avoid endless repetition",
@@ -667,7 +683,8 @@ def build_tuning(
         needs = HARNESS_NEEDS[harness]
     else:
         task = use_case if use_case and use_case != "all" else (model.use_cases[0] if model.use_cases else "general")
-        needs = HarnessNeeds("none", task, min(8192, model.recommended_ctx), 32768, False, "openai", "")
+        least, most = USE_CONTEXT.get(use_case or "", (min(8192, model.recommended_ctx), 32768))
+        needs = HarnessNeeds("none", task, least, most, False, "openai", "")
     task = use_case if use_case and use_case != "all" else needs.task
     # Vision costs VRAM: only keep the encoder when it was asked for or is the point of the task.
     with_vision = model.mmproj_gib > 0 and (vision if vision is not None else task == "vision")
@@ -704,6 +721,8 @@ def build_tuning(
             api_key=target.api_key,
         ))
     notes = list(setup.notes)
+    if line := reasoning_level(model, task):
+        notes.append(f'Add "{line}" to the system prompt: gpt-oss reads it to decide how long to think (model card).')
     if slow:
         notes.append(f"Reading a completely full context takes about {_full_read_seconds(fit) / 60:.0f} min at ~{fit.speed.prefill_tps:.0f} tok/s; the prompt cache then makes the next requests fast.")
     return TuningProfile(

@@ -123,7 +123,20 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
 .petals i { position: absolute; left: var(--x); top: var(--y); width: var(--s); height: var(--s); opacity: var(--o); filter: blur(var(--b, 0px)); animation: fall var(--t) linear var(--w) infinite; }
 .petals i::before { content: ""; display: block; width: 100%; height: 100%; background: var(--petal-color);
   -webkit-mask: var(--petal) center / contain no-repeat; mask: var(--petal) center / contain no-repeat; }
-.petals { --petal: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M50 96C20 76 4 46 20 22C30 7 44 8 50 24C56 8 70 7 80 22C96 46 80 76 50 96Z'/%3E%3C/svg%3E"); }
+:root { --petal: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M50 96C20 76 4 46 20 22C30 7 44 8 50 24C56 8 70 7 80 22C96 46 80 76 50 96Z'/%3E%3C/svg%3E"); }
+/* A shower of petals covers the change between light and dark */
+.shower { position: fixed; inset: 0; z-index: 50; overflow: hidden; pointer-events: none; }
+.shower i { position: absolute; left: var(--x); top: -30px; width: var(--s); height: var(--s); background: var(--c);
+  -webkit-mask: var(--petal) center / contain no-repeat; mask: var(--petal) center / contain no-repeat;
+  animation: shower var(--t) cubic-bezier(.3, .15, .6, 1) var(--w) both; }
+@keyframes shower {
+  from { translate: 0 0; rotate: var(--r); opacity: 0; }
+  12% { opacity: var(--o); }
+  50% { translate: calc(var(--dx) * .9) 55vh; }
+  85% { opacity: var(--o); }
+  to { translate: calc(var(--dx) * .4) calc(100vh + 60px); rotate: calc(var(--r) + 420deg); opacity: 0; }
+}
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .9s; animation-timing-function: ease-in-out; }
 @keyframes fall {
   from { translate: 0 calc(-28px - var(--y)); rotate: var(--r); }
   50% { translate: 22px calc(72px - var(--y)); }
@@ -500,7 +513,7 @@ a.btn:not(.primary) { color: var(--text); }
       </div>
     </div>
     <div class="list" id="modelList"></div>
-    <p class="small center" id="untestedNote" hidden>Not tested: nobody has published a test of this model, so its quality is a guess from its size, age and popularity.</p>
+    <p class="small center" id="untestedNote" hidden>Not ranked: a new model, placed by its size, age and popularity. The order of this list is our own, not a benchmark.</p>
     <div class="list" id="tooLargeRow" style="margin-top:12px">
       <label class="row"><span class="grow">Also show models too big for this PC</span><input type="checkbox" class="switch" id="showAll"></label>
     </div>
@@ -526,6 +539,10 @@ a.btn:not(.primary) { color: var(--text); }
       <label class="field wide">Model
         <input type="text" id="tModel" list="catalog" autocomplete="off" spellcheck="false" placeholder="For example qwen3.5-4b">
       </label>
+      <label class="field">What for<select id="tUse">
+        <option value="general">Everyday chat</option><option value="coding">Writing code</option><option value="reasoning">Hard problems</option>
+        <option value="writing">Writing texts</option><option value="translation">Translation</option><option value="documents">Long documents</option>
+      </select></label>
       <label class="field">App that runs the model<select id="tApp"></select></label>
       <label class="field">What you use it with<select id="tHarness"></select></label>
       <details class="more wide"><summary class="btn">Advanced choices</summary><div class="form">
@@ -691,7 +708,10 @@ const PRESETS = {
 const TABS = ['models', 'run', 'tune', 'search', 'compare', 'pc', 'community', 'model'];  // The last two have no tab.
 const GROUPS = ['Model', 'Memory', 'Speed', 'Sampling', 'Behavior', 'Server', 'Harness'];
 const GROUP_NAMES = { Sampling: 'How it writes', Server: 'Local server', Harness: 'Assistant' };
-const USES = { coding: 'writing code', reasoning: 'hard problems', general: 'everyday chat', vision: 'reading images', fast: 'quick answers' };
+const USES = { coding: 'writing code', reasoning: 'hard problems', general: 'everyday chat', vision: 'reading images', fast: 'quick answers',
+  writing: 'writing texts', translation: 'translation', documents: 'long documents' };
+// Where a sampling value comes from.
+const BASIS = { card: "maker's model card", maker: "maker's own file", file: 'stored in the model file', usual: 'not from the maker' };
 
 const S = {
   tab: 'models', data: null, sel: null, compared: false, community: null,
@@ -704,7 +724,7 @@ const APP_NAMES = {
   lmstudio_path: 'LM Studio', atomic_chat_path: 'Atomic Chat', unsloth_path: 'Unsloth', herdr_path: 'Herdr',
   jan_path: 'Jan', koboldcpp_path: 'KoboldCpp',
 };
-const untested = m => m.score_source === 'estimated' ? '<span class="tag plain">Not tested</span>' : '';
+const untested = m => m.score_source === 'estimated' ? '<span class="tag plain">Not ranked</span>' : '';
 // Plain words for technical figures. A token is about three quarters of an English word.
 const asWords = tokens => Math.round(tokens * 0.75);
 const shortWords = tokens => asWords(tokens) >= 1000 ? Math.round(asWords(tokens) / 1000) + 'k' : String(asWords(tokens));
@@ -1060,7 +1080,7 @@ function renderModelPage({ model: m, files, recommended }) {
     ['Can remember up to', `about ${manyWords(m.max_ctx)} words`],
     ['Size of the model', `${m.params_b.toFixed(1)} billion parameters`],
     ['Times downloaded', m.downloads ? m.downloads.toLocaleString('en') : null],
-    ['Quality score', `${m.quality_rank.toFixed(0)} of 100${m.score_source === 'estimated' ? ', a guess' : ''}`],
+    ['Place in our list', m.score_source === 'estimated' ? 'Not ranked: placed by its size and popularity' : 'Chosen by hand, not by a benchmark'],
   ].filter(([, v]) => v);
   const published = new Map((m.files || []).map(f => [f.quant, f]));
   const sizeOf = f => published.get(f.quant.name)?.size_gib ?? f.memory.weights_gib;
@@ -1194,7 +1214,7 @@ function show(fit) {
     void meter.offsetWidth;  // Restarts the animation.
     meter.classList.add('slide');
   }
-  $('#mMeterText').textContent = `Uses ${used.toFixed(1)} of your ${budget.toFixed(1)} GiB of ${gpu ? 'graphics memory' : 'RAM'}`;
+  $('#mMeterText').textContent = `Uses ${used.toFixed(1)} of your ${budget.toFixed(1)} GiB of ${gpu ? 'graphics memory' : 'RAM'}. Speed and memory are estimates, not measurements.`;
   $('#mLegend').innerHTML = parts.map(([k, v, c]) => `<span><i style="background:${c}"></i>${k} ${v.toFixed(2)} GiB</span>`).join('');
 
   const s = fit.speed, sm = fit.sampling || {};
@@ -1207,9 +1227,9 @@ function show(fit) {
     ['KV cache type', fit.kv_cache_type],
     ['Longest context on the GPU', fit.max_gpu_ctx ? ctxK(fit.max_gpu_ctx) : 'None'],
     ['RAM used', `${m.ram_total_gib.toFixed(1)} of ${fit.ram_budget_gib.toFixed(1)} GiB`],
-    ['Temperature', sm.temperature],
+    ['Temperature', sm.temperature != null ? `${sm.temperature}, ${BASIS[sm.basis]}` : null],
     ['Top-p, top-k', sm.top_p != null ? `${sm.top_p}, ${sm.top_k}` : null],
-    ['Score', `${fit.score.toFixed(0)} of 100`],
+    ['Fit score, our own formula', `${fit.score.toFixed(0)} of 100`],
   ].filter(([, v]) => v !== null && v !== undefined);
   $('#mParams').innerHTML = rows.map(([k, v]) => `<div class="row"><span>${k}</span><span class="val">${esc(v)}</span></div>`).join('');
   if ($('#details').classList.contains('open')) loadHeat();
@@ -1262,12 +1282,31 @@ function settingRows(settings) {
       <span class="val">${esc(s.value)}</span></div>`).join('') + '</div>';
 }
 
+// The handful of values to type into any app, and where they come from.
+function settingsToUse(t) {
+  const s = t.sampling, f = t.fit;
+  const rows = [
+    ['Temperature', s.temperature],
+    ['Top-p', s.top_p],
+    ['Top-k', s.top_k || 'off'],
+    ['Min-p', s.min_p],
+    ['Repeat penalty', s.repeat_penalty],
+    s.presence_penalty > 0 ? ['Presence penalty', s.presence_penalty] : null,
+    ['Context', `${ctxK(f.ctx_size)} tokens, about ${manyWords(f.ctx_size)} words`],
+    t.thinking === null ? null : ['Think before answering', t.thinking ? 'On' : 'Off'],
+  ].filter(Boolean);
+  const source = s.source ? ' ' + outside(s.source, 'Check the source', 'link') : '';
+  return `<h2>Settings for ${esc(USES[t.task] || t.task)}</h2>
+    <div class="list">${rows.map(([k, v]) => `<div class="row"><span class="grow">${k}</span><span class="val">${esc(v)}</span></div>`).join('')}</div>
+    <p class="note${s.basis === 'usual' ? ' warn' : ''}">${esc(s.note)}${source}</p>`;
+}
+
 let tuneSeq = 0;
 async function tune() {
   const model = $('#tModel').value.trim(), out = $('#tuneOut'), mine = ++tuneSeq;
   if (!model) { out.innerHTML = note('Type a model name or a Hugging Face repository first.', 'warn'); $('#tModel').focus(); return; }
   out.innerHTML = '<p class="empty">Working out the settings</p>';
-  const p = params({ model, app: $('#tApp').value, harness: $('#tHarness').value, thinking: $('#tThink').value() });
+  const p = params({ model, use_case: $('#tUse').value, app: $('#tApp').value, harness: $('#tHarness').value, thinking: $('#tThink').value() });
   [['ctx', '#tCtx'], ['kv', '#tKv']].forEach(([key, id]) => { p.delete(key); if ($(id).value) p.set(key, $(id).value); });
   try {
     const t = await api('/api/tune', p);
@@ -1277,8 +1316,9 @@ async function tune() {
     const appFiles = ['Modelfile', 'start-llama-server.ps1', 'start-llama-server.sh'];
     let html = `<div class="center"><div class="readout" id="tReadout"></div>
       <h1 class="name">${esc(t.model_name)}</h1>
-      <p class="meta">${dot(f.fit_tier)}${tierName(f.fit_tier)}, ${speedWord(f.speed.decode_tps)}, in ${esc(t.app_name)}</p></div>`;
+      <p class="meta">${dot(f.fit_tier)}${tierName(f.fit_tier)}, ${speedWord(f.speed.decode_tps)} (estimated), in ${esc(t.app_name)}</p></div>`;
     html += t.warnings.map(w => note(w, 'warn')).join('');
+    html += settingsToUse(t);
 
     if (t.commands.length) {
       html += '<h2>Start the model</h2>';
@@ -1348,10 +1388,10 @@ function renderCommunity() {
     const facts = [m.good_at, language && `${Number(m.params_b).toFixed(1)} billion parameters`,
       m.size === 'largest' ? `largest file ${Number(m.min_gib).toFixed(1)} GiB` : `files from ${Number(m.min_gib).toFixed(1)} GiB`,
       m.license && `license ${m.license}`, m.gated && 'access to request'].filter(Boolean);
-    const measured = m.speed ? ` Measured ${m.speed}${m.hardware ? ' on ' + m.hardware : ''}.` : '';
+    const measured = m.speed ? ` They report ${m.speed}${m.hardware ? ' on ' + m.hardware : ''}.` : '';
     return `<article class="entry"><span class="rank">${i + 1}</span>
       <div class="grow"><p class="title">${esc(m.name)}</p><p class="small">${esc(facts.join(', '))}</p>
-        <p class="why">${esc(m.why)}</p><p class="small">${esc(`Shared by ${m.author}.${measured}`)}</p>
+        <p class="why">${esc(m.why)}</p><p class="small">${esc(`Shared by ${m.author}, in their own words: nothing here is checked.${measured}`)}</p>
         <div class="actions">${language ? `<button class="btn mini" data-try="${esc(m.repo)}">Check on my PC</button>` : outside(HF + hfPath(m.repo), 'Get it on Hugging Face', 'btn mini')}
           <a class="btn mini" href="${REPO_URL}/issues/${Number(m.issue)}" target="_blank" rel="noopener">Vote on GitHub</a></div></div>
       <span class="votes">👍 ${Number(m.up)} 👎 ${Number(m.down)}</span></article>`;
@@ -1438,7 +1478,7 @@ async function compare() {
       ['Words a second', f => (f.speed.decode_tps * 0.75).toFixed(1), f => f.speed.decode_tps],
       ['Graphics memory', f => f.memory.gpu_total_gib.toFixed(1) + ' GiB'],
       ['Words it can remember', f => f.max_gpu_ctx ? manyWords(f.max_gpu_ctx) : 'Not on the graphics card', f => f.max_gpu_ctx || 0],
-      ['Score', f => f.score.toFixed(0), f => f.score],
+      ['Fit score', f => f.score.toFixed(0), f => f.score],
     ];
     out.innerHTML = '<div class="list versus" style="margin-top:24px">' +
       `<div>${esc(x.model.name)}${untested(x.model)}</div><div></div><div>${esc(y.model.name)}${untested(y.model)}</div>` +
@@ -1680,12 +1720,35 @@ const useTheme = theme => {
   $('#themeBtn').title = label;
 };
 useTheme(document.documentElement.dataset.theme);
+function petalShower(theme) {
+  $('.shower')?.remove();
+  const colors = theme === 'light' ? ['#ff8fb4', '#ffb3cc', '#ff6f9e', '#ffc9da'] : ['#ffe4ec', '#ffc2d6', '#ff9dbd', '#fff6f9'];
+  const box = document.createElement('div');
+  box.className = 'shower';
+  box.setAttribute('aria-hidden', 'true');
+  const count = Math.round(Math.min(90, Math.max(40, innerWidth / 14)));
+  for (let k = 0; k < count; k++) {
+    const petal = document.createElement('i'), near = Math.random();  // Near petals are larger, clearer and faster.
+    petal.style.cssText = `--x:${(k + Math.random()) / count * 100}%;--s:${9 + near * 17}px;--o:${.45 + near * .5};` +
+      `--c:${colors[k % colors.length]};--r:${Math.random() * 360}deg;--dx:${(Math.random() - .35) * 180}px;` +
+      `--t:${1.5 + (1 - near)}s;--w:${Math.random() * .6}s`;
+    box.append(petal);
+  }
+  document.body.append(box);
+  setTimeout(() => box.remove(), 3300);
+}
 let petalTurn = 0;
 $('#themeBtn').addEventListener('click', () => {
   petalTurn += 72;
   $('#themeBtn svg').style.rotate = petalTurn + 'deg';
   const theme = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
-  useTheme(theme);
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (still) useTheme(theme);
+  else {
+    petalShower(theme);
+    if (document.startViewTransition) document.startViewTransition(() => useTheme(theme)).ready.catch(() => {});
+    else useTheme(theme);
+  }
   try { localStorage.setItem('wtl-theme', theme); } catch {}  // Private windows may refuse: it lasts the visit.
 });
 lightSystem.addEventListener('change', () => {
@@ -1699,7 +1762,14 @@ function init() {
   $('#tApp').innerHTML = O.apps.map(a => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('');
   $('#tApp').value = O.installedApp;
   $('#tHarness').innerHTML = '<option value="none">None</option>' + O.harnesses.map(h => `<option value="${esc(h)}">${esc(h)}</option>`).join('');
-  $('#tHarness').value = 'opencode';
+  $('#tHarness').value = 'none';
+  // A coding tool means writing code, and any other use has no coding tool.
+  $('#tHarness').addEventListener('change', () => {
+    if (!['none', 'open-webui', 'anythingllm'].includes($('#tHarness').value)) $('#tUse').value = 'coding';
+  });
+  $('#tUse').addEventListener('change', () => {
+    if ($('#tUse').value !== 'coding' && !['open-webui', 'anythingllm'].includes($('#tHarness').value)) $('#tHarness').value = 'none';
+  });
 
   $$('input[list]').forEach(suggest);
   segmented($('#tabs'), go);

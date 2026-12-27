@@ -27,7 +27,7 @@ from .service import (
     research_model,
     resolve_model,
 )
-from .tuning import APPS, build_tuning, env_script, installed_app
+from .tuning import APPS, USE_CONTEXT, build_tuning, env_script, installed_app
 from .wiring import HARNESS_NEEDS
 
 Query = dict[str, list[str]]
@@ -221,6 +221,7 @@ def _route(path: str, qs: Query, cfg: UserConfig, base_hw: HardwareInfo) -> Any:
             model=model,
             app=_qstr(qs, "app", "auto") or "auto",
             harness=None if harness in (None, "none") else harness,
+            use_case=use if (use := _qstr(qs, "use_case")) in USE_CONTEXT else None,
             ctx_size=ctx_size,
             quant_name=_qstr(qs, "quant") or named_quant,
             kv_cache_type=kv_type,

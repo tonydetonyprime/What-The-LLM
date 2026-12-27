@@ -60,6 +60,7 @@ from .service import (
     research_model,
     resolve_model,
 )
+from .sampling import USES
 from .tuning import APPS as TUNING_APPS
 from .tuning import build_tuning, env_script, llama_server_sees_gpu
 from .web import serve_web
@@ -1321,6 +1322,8 @@ def _cmd_tune(args: argparse.Namespace) -> int:
     if profile.warnings:
         console.print(Panel("\n".join(f"• {w}" for w in profile.warnings), title="[bold yellow]Check first[/bold yellow]", border_style="yellow"))
     console.print(_settings_table(profile.settings, f"[bold #ff7fa8]{profile.app.name} settings[/bold #ff7fa8]"))
+    if profile.sampling.source:
+        console.print(f"[dim]Sampling values published at {profile.sampling.source}[/dim]", highlight=False, soft_wrap=True)
     if profile.wiring:
         console.print(_settings_table(profile.wiring.settings, f"[bold #ff7fa8]{profile.harness} settings[/bold #ff7fa8]"))
 
@@ -1615,7 +1618,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_model_args(p_tune)
     p_tune.add_argument("--app", choices=["auto", *TUNING_APPS], default=None, help="Application that runs the model (default: best one installed)")
     p_tune.add_argument("--harness", choices=["none", *HARNESS_NEEDS], default=None, help="Agent, IDE extension or chat UI that uses it")
-    p_tune.add_argument("--use-case", choices=["general", "coding", "reasoning", "vision", "fast"], default=None)
+    p_tune.add_argument("--use-case", choices=[*USES, "vision", "fast"], default=None, help="What you use the model for: it sets the context and the sampling")
     p_tune.add_argument("--ctx", type=int, default=None, help="Force a context size instead of the one the harness needs")
     p_tune.add_argument("--quant", type=_quant_label, default=None, help="Force a published quantization format")
     p_tune.add_argument("--kv", choices=_CTX_KV, default=None, help="Force KV cache type")

@@ -174,7 +174,7 @@ class ModelSpec:
     hf_gguf_repo: str | None = None
     lmstudio_search: str | None = None
     quality_rank: float = 70.0  # 0..100 rough capability benchmark tier
-    score_source: str = "benchmark"  # benchmark | estimated
+    score_source: str = "curated"  # curated (our ordering) | estimated (by size)
     mmproj_gib: float = 0.0  # Extra VRAM for vision/audio encoder projector when active
     recommended_ctx: int = 8192
     release_date: str | None = None  # YYYY-MM

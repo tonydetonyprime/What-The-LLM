@@ -1,15 +1,15 @@
-"""Benchmark quality-score lookup (LiveBench / Arena / coding reference tiers).
+"""Hand-written quality ranking, used only to order models.
 
-Provides transparent `score_source` tagging (`benchmark` vs `estimated`) so
-users can distinguish curated benchmark anchors from parameter-scaled estimates.
+These numbers are wtl's own rough judgement, informed by public evaluations. They
+are not benchmark results and are never shown as scores. ``score_source`` tells a
+hand-placed model (``curated``) from one placed by its size (``estimated``).
 """
 
 from __future__ import annotations
 
 import re
 
-# Normalized substring -> approximate composite quality score (0..100).
-# Anchored on relative 2025-2026 open-weight public evaluation tiers (LiveBench / Arena / SWE).
+# Normalized substring -> place in our ordering (0..100).
 _BENCHMARK_ANCHORS: tuple[tuple[str, float], ...] = (
     ("deepseek-r1-671b", 99.0),
     ("deepseek-v4", 99.0),
@@ -58,5 +58,5 @@ def lookup_benchmark_score(identifier: str) -> tuple[float | None, str]:
     norm = re.sub(r"[^a-z0-9.]+", "-", identifier.lower()).strip("-")
     for pattern, score in _BENCHMARK_ANCHORS:
         if pattern in norm:
-            return score, "benchmark"
+            return score, "curated"
     return None, "estimated"

@@ -526,7 +526,7 @@ def test_untested_model_is_never_ranked_above_measured_ones() -> None:
 
     # Lists written with the older, higher guesses are corrected when they are read.
     stale = _spec_dict(id="hf-unknown-20b", quality_rank=99.0, score_source="estimated", params_b=20.4)
-    measured = _spec_dict(id="hf-measured-20b", quality_rank=92.0, score_source="benchmark", params_b=20.4)
+    measured = _spec_dict(id="hf-measured-20b", quality_rank=92.0, score_source="curated", params_b=20.4)
     path = get_hf_cache_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"models": [stale, measured]}), encoding="utf-8")

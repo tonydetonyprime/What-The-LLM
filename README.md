@@ -92,6 +92,25 @@ wtl tune Qwen/Qwen3.6-35B-A3B --app lmstudio --harness opencode --out ./my-setup
 
 If you leave out `--app`, `wtl` picks the best one installed on your PC.
 
+### Settings you can check
+
+Say what the model is for with `--use-case` (`general`, `coding`, `reasoning`, `writing`, `translation`, `documents`), or pick it in the dashboard:
+
+```powershell
+wtl tune qwen3.5-9b --use-case translation
+```
+
+Every temperature says where it comes from, with a link when there is a page to check:
+
+| Source | What it means |
+| :--- | :--- |
+| Model card | The maker's advice for this use and thinking mode, only for that maker's own model and version |
+| Maker's file | `generation_config.json` of the maker: one setting for every use |
+| Model file | Values stored in the GGUF by whoever published it |
+| Usual starting point | The maker publishes nothing. `wtl` says so and you adjust to taste |
+
+The maker's files are copied by `scripts/update_sampling.py`, never typed by hand. The context depends on your hardware and on the use (long documents ask for more than translation); those targets are `wtl`'s own choice.
+
 ## Check that it works with your agent
 
 Fitting in memory is not enough for a coding agent: the model has to call tools correctly through your server. Start a model, then run:
@@ -207,7 +226,7 @@ wtl bench --ollama qwen3:4b --calibrate
 
 Models without any GGUF file, and gated models you have no access to, rely on estimates for their architecture too.
 
-The dashboard labels models that have no public test result as *Not tested*: their quality score is an estimate.
+**The order of the model list is `wtl`'s own**, chosen by hand and informed by public evaluations. It is not a benchmark, and no score is presented as one. Models placed automatically by their size are labelled *Not ranked*.
 
 ## Web dashboard
 
@@ -225,7 +244,7 @@ The dashboard runs locally at `http://127.0.0.1:8765`. It has a dark theme, plum
 | :--- | :--- |
 | **Models** | See what runs well on your PC, then **Get this model** for download links |
 | **Chat** | Talk to a model you already have, in one click |
-| **Settings** | Get the settings of `wtl tune` for the app and coding agent you use |
+| **Settings** | Say what it is for and get temperature, top-p, top-k and context, with where they come from |
 | **Search** | Check any Hugging Face repository, like `wtl hf` |
 | **Compare** | Put two models side by side |
 | **My PC** | See your hardware, or try another computer |

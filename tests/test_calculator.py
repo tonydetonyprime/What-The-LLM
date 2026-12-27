@@ -386,7 +386,7 @@ def test_launcher_media_and_benchmarks_db() -> None:
     from local_ai_fit.media import analyze_media_models
 
     score, src = lookup_benchmark_score("unsloth/Qwen4-35B-A3B-GGUF")
-    assert score is not None and src == "benchmark"
+    assert score is not None and src == "curated"
     _, est_src = lookup_benchmark_score("unknown/brand-new-xyz-7b")
     assert est_src == "estimated"
 
