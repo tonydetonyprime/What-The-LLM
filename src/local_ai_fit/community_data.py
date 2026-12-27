@@ -15,6 +15,7 @@ from .config import get_config_dir, load_config
 from .reports import advice, agent_matrix
 from .blueprints import clean_blueprint
 from .doctor import TITLES
+from .wanted import clean_entry, order
 from .language import clean_report
 from .setups import clean_setup
 
@@ -22,6 +23,7 @@ SETUPS_URL = "https://raw.githubusercontent.com/tonydetonyprime/What-The-LLM/mai
 TRAPS_URL = "https://raw.githubusercontent.com/tonydetonyprime/What-The-LLM/main/registry/traps.json"
 WORDS_URL = "https://raw.githubusercontent.com/tonydetonyprime/What-The-LLM/main/registry/words.json"
 BLUEPRINTS_URL = "https://raw.githubusercontent.com/tonydetonyprime/What-The-LLM/main/registry/blueprints.json"
+WANTED_URL = "https://raw.githubusercontent.com/tonydetonyprime/What-The-LLM/main/registry/wanted.json"
 _TTL_SECONDS = 6 * 3600
 _MAX_BYTES = 5_000_000
 
@@ -105,6 +107,19 @@ def load_blueprints(offline: bool = False, timeout: float = 4.0) -> list[dict[st
         except (KeyError, TypeError, ValueError):
             continue
     return out
+
+
+def load_wanted(offline: bool = False, timeout: float = 4.0) -> list[dict[str, Any]]:
+    """The wanted board, each request checked again here."""
+    payload = _shared(WANTED_URL, "wanted.json", offline, timeout)
+    entries = payload.get("requests") if isinstance(payload, dict) else None
+    out = []
+    for raw in entries if isinstance(entries, list) else []:
+        try:
+            out.append(clean_entry(raw))
+        except (ValueError, TypeError):
+            continue
+    return order(out)
 
 
 def load_followed() -> dict[str, Any]:

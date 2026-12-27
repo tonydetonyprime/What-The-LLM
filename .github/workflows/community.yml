@@ -3,12 +3,14 @@ name: Community models
 on:
   issues:
     types: [opened, edited, closed, reopened, deleted]
+  issue_comment: # Pledges and deliveries on the wanted board.
+    types: [created, edited, deleted]
   schedule:
     - cron: "17 */3 * * *" # Reactions do not trigger workflows: read the votes every 3 hours.
   workflow_dispatch:
   push: # New publishing rules apply at once.
     branches: [main]
-    paths: [scripts/update_community.py, .github/workflows/community.yml, registry/seed_setups.json, src/local_ai_fit/reports.py, src/local_ai_fit/doctor.py, src/local_ai_fit/language.py, src/local_ai_fit/blueprints.py]
+    paths: [scripts/update_community.py, .github/workflows/community.yml, registry/seed_setups.json, src/local_ai_fit/reports.py, src/local_ai_fit/doctor.py, src/local_ai_fit/language.py, src/local_ai_fit/blueprints.py, src/local_ai_fit/wanted.py]
 
 permissions:
   contents: write
@@ -19,6 +21,7 @@ concurrency:
 
 jobs:
   update:
+    if: github.event_name != 'issue_comment' || startsWith(github.event.issue.title, '[Wanted]')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

@@ -29,9 +29,10 @@ from . import (
     planner,
     sustain,
     tiers,
+    wanted,
 )
 from .agent_check import ServerError, find_server, measure_speed
-from .community_data import load_blueprints, load_words
+from .community_data import load_blueprints, load_wanted, load_words
 from .config import load_config
 from .service import resolve_model
 
@@ -609,6 +610,34 @@ def _cmd_sustain(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_wanted(args: argparse.Namespace) -> int:
+    console, print_json = _out()
+    if getattr(args, "what", None):
+        url = wanted.ask_url(args.what, args.done or "")
+        if args.json:
+            print_json({"ask_url": url})
+            return 0
+        console.print("Nothing is sent until you submit the form on GitHub:")
+        console.print(Text(url, style="dim"), soft_wrap=True)
+        return 0
+    entries = load_wanted()
+    if args.json:
+        print_json({"requests": entries})
+        return 0
+    if not entries:
+        console.print("No request yet. Add yours: wtl wanted ask \"what you need\" --done \"how to check it\"")
+        return 0
+    table = Table(box=box.SIMPLE_HEAD)
+    for column in ("Wanted", "State", "Votes", "Pledges", "Where"):
+        table.add_column(column, overflow="fold")
+    for e in entries:
+        where = e["deliverable"] or e["url"]
+        table.add_row(Text(e["what"]), e["state"], str(e["votes"]), str(len(e["pledges"])), Text(where))
+    console.print(table)
+    console.print("To help, comment /pledge on the request; when done, comment /done <link>. No money is involved.")
+    return 0
+
+
 def register(sub: Any, cli_hw: Callable[[argparse.ArgumentParser], None]) -> None:
     """Add these commands to the parser built by :mod:`local_ai_fit.cli`."""
     words = sub.add_parser("words", help="How many words and pages fit, in your language, counted with your model")
@@ -717,6 +746,16 @@ def register(sub: Any, cli_hw: Callable[[argparse.ArgumentParser], None]) -> Non
     heat.add_argument("--label", help="cold, hot, battery, night... (default: mains or battery)")
     heat.add_argument("--json", action="store_true", help="Output as JSON")
     heat.set_defaults(func=_cmd_sustain)
+
+    board = sub.add_parser("wanted", help="What people need: see it, ask for something")
+    board.add_argument("--json", action="store_true", help="Output as JSON")
+    board.set_defaults(func=_cmd_wanted, what=None)
+    board_actions = board.add_subparsers(dest="action")
+    ask = board_actions.add_parser("ask", help="Ask for something (opens a GitHub form to submit)")
+    ask.add_argument("what")
+    ask.add_argument("--done", help="How anyone can check it is done")
+    ask.add_argument("--json", action="store_true", help="Output as JSON")
+    ask.set_defaults(func=_cmd_wanted)
 
     moving = sub.add_parser("migrate", help="Move an Ollama or llama.cpp setup to another program, line by line")
     moving.add_argument("source", nargs="?", help="A Modelfile, or a file holding a llama-server command")

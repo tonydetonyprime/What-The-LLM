@@ -27,6 +27,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from local_ai_fit.doctor import clean_trap  # noqa: E402
 from local_ai_fit.language import clean_report as clean_words  # noqa: E402
+from local_ai_fit import wanted  # noqa: E402
 from local_ai_fit.blueprints import BUILTIN, clean_blueprint  # noqa: E402
 from local_ai_fit.hf_hub import HUB, HubError, fetch_json, parse_repo_ref, resolve_hf_model  # noqa: E402
 from local_ai_fit.provenance import badge  # noqa: E402
@@ -362,10 +363,25 @@ def _github(path: str, token: str | None, payload: dict[str, Any] | None = None)
         return json.load(res)
 
 
-def fetch_issues(repo: str, token: str | None) -> list[dict[str, Any]]:
+def build_wanted(issues: list[dict[str, Any]], comments: Callable[[int], list[dict[str, Any]]]) -> list[dict[str, Any]]:
+    """The wanted board from every request issue, closed ones included."""
+    entries = []
+    for issue in issues:
+        if not str(issue.get("title") or "").startswith("[Wanted]"):
+            continue
+        try:
+            entry = wanted.from_issue(issue, comments(issue["number"]) if issue.get("comments") else [])
+        except (ValueError, TypeError, KeyError):
+            continue
+        if entry:
+            entries.append(entry)
+    return wanted.order(entries)
+
+
+def fetch_issues(repo: str, token: str | None, state: str = "open") -> list[dict[str, Any]]:
     issues: list[dict[str, Any]] = []
     for page in range(1, 11):
-        batch = _github(f"/repos/{repo}/issues?state=open&per_page=100&page={page}", token)
+        batch = _github(f"/repos/{repo}/issues?state={state}&per_page=100&page={page}", token)
         issues += batch
         if len(batch) < 100:
             break
@@ -409,6 +425,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--traps-out", type=Path, default=ROOT / "registry" / "traps.json")
     parser.add_argument("--words-out", type=Path, default=ROOT / "registry" / "words.json")
     parser.add_argument("--blueprints-out", type=Path, default=ROOT / "registry" / "blueprints.json")
+    parser.add_argument("--wanted-out", type=Path, default=ROOT / "registry" / "wanted.json")
     args = parser.parse_args(argv)
     token = os.environ.get("GITHUB_TOKEN")
 
@@ -419,6 +436,8 @@ def main(argv: list[str] | None = None) -> int:
     traps, bad_traps = build_traps(issues)
     words, bad_words = build_words(issues)
     shared, bad_blueprints = build_blueprints(issues)
+    requests = build_wanted(fetch_issues(args.repo, token, "all"),
+                            lambda number: _github(f"/repos/{args.repo}/issues/{number}/comments?per_page=100", token))
     for issue, reason in rejected + bad_setups + bad_traps + bad_words + bad_blueprints:
         print(f"#{issue['number']} left out: {reason}")
         if token and not _temporary(reason):
@@ -427,6 +446,7 @@ def main(argv: list[str] | None = None) -> int:
     _write(args.traps_out, "boards", traps, _read(args.traps_out, "boards"))
     _write(args.words_out, "models", words, _read(args.words_out, "models"))
     _write(args.blueprints_out, "blueprints", shared, _read(args.blueprints_out, "blueprints"))
+    _write(args.wanted_out, "requests", requests, _read(args.wanted_out, "requests"))
     setups = rate(read_seeds(args.seeds) + setups, args.repo.split("/")[0])
     _write(args.setups_out, "setups", setups, old_setups, {
         "summaries": [{**x, "provenance": badge(x["repo"])} for x in summarize(setups)], "matrix": agent_matrix(setups), "regressions": regressions(setups), "rules": TIER_RULES,

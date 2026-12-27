@@ -1,0 +1,23 @@
+name: Ask for something
+description: A need, with a way to check it is met. No money involved.
+title: "[Wanted] "
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Others vote with 👍 and pledge help with a comment starting with `/pledge`. Whoever delivers comments
+        `/done <link to GitHub or Hugging Face>`. The request counts as delivered only when it is closed with such a link.
+  - type: textarea
+    id: what
+    attributes:
+      label: What is wanted
+      description: One thing, in a few lines.
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: How to check it is done
+      description: What anyone can run or open to see it works.
+    validations:
+      required: true
