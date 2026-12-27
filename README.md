@@ -5,11 +5,13 @@
 <br/>
 
 [![Release](https://img.shields.io/badge/Release-v1.2.0-FF7FA8?style=for-the-badge)](https://github.com/tonydetonyprime/localaifit/releases)
-[![Tests](https://img.shields.io/badge/Tests-68%20passed-10B981?style=for-the-badge)](#development)
+[![Tests](https://img.shields.io/badge/Tests-73%20passed-10B981?style=for-the-badge)](#development)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-22C55E?style=for-the-badge)](LICENSE)
 
 **Find the local AI models that really fit your PC, then run them with the right settings for your app and your coding agent.**
+
+**[Try it in your browser](https://tonydetonyprime.github.io/localaifit/)** (nothing to install)
 
 [Quick start](#quick-start) • [Tune](#tune-a-model-for-your-app-and-agent) • [Commands](#commands) • [Accuracy](#how-accurate-is-it) • [Dashboard](#web-dashboard) • [Troubleshooting](#troubleshooting)
 
@@ -185,6 +187,8 @@ Models without any GGUF file, and gated models you have no access to, rely on es
 
 ## Web dashboard
 
+The dashboard is also online at **[tonydetonyprime.github.io/localaifit](https://tonydetonyprime.github.io/localaifit/)**. The same Python engine runs inside the page, with no server. A browser only reveals the name of your graphics card and the number of processor threads, so check your video memory and RAM under *My PC*. For an exact scan and measured speeds, run `wtl` on your computer.
+
 ```powershell
 wtl web
 ```
@@ -198,6 +202,8 @@ The dashboard runs locally at `http://127.0.0.1:8765` and has five tabs: **Model
 ## Privacy and network
 
 There is no account and no telemetry. `wtl` contacts Hugging Face to read model data, and GitHub to download the daily [model list](registry/models.json), which is built from Hugging Face, OpenRouter and Ollama. Results are cached for 24 hours, and an old cache is used when you are offline.
+
+The online dashboard loads Python (Pyodide) from the jsDelivr CDN and makes the same requests to Hugging Face and GitHub from your browser. What you type under *My PC* stays in your browser.
 
 To stop the automatic update:
 
@@ -292,7 +298,7 @@ cd localaifit
 uv run --with pytest pytest
 ```
 
-The 68 tests run offline. The core uses only the Python standard library plus Rich, so please keep new code free of extra dependencies.
+The 73 tests run offline. The core uses only the Python standard library plus Rich, so please keep new code free of extra dependencies.
 
 Bug reports and ideas are welcome in the [issues](https://github.com/tonydetonyprime/localaifit/issues). For a wrong estimate, include the output of `wtl check <model> --json` and the speed you measured. Remove personal folder names from the paths first.
 

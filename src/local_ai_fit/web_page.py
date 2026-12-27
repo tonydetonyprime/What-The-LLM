@@ -34,7 +34,7 @@ def render_page(options: dict[str, Any]) -> str:
     # "<" is escaped so that no model name can close the script element.
     data = json.dumps(options, ensure_ascii=False).replace("<", "\\u003c")
     return (
-        _PAGE.replace("__LOGO__", logo.replace('width="256" height="256"', 'width="30" height="30"'))
+        _PAGE.replace("__LOGO__", logo.replace('width="256" height="256"', 'width="128" height="128"'))
         .replace("__FAVICON__", favicon)
         .replace("__OPTIONS__", data)
     )
@@ -71,11 +71,36 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
 :focus-visible { outline: 2px solid var(--pink-soft); outline-offset: 2px; }
 .wrap, .top, .navbar { max-width: 760px; margin: 0 auto; }
 .wrap { padding: 0 18px 80px; }
+.link { color: var(--pink-soft); text-decoration: underline; text-underline-offset: 2px; }
 
 /* Header and tab bar */
-.top { display: flex; align-items: center; justify-content: space-between; padding: 16px 18px 4px; min-height: 62px; }
-.brand { display: flex; align-items: center; gap: 10px; font-weight: 650; font-size: 1.02rem; letter-spacing: -.01em; }
-.brand svg { display: block; }
+.top { position: relative; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; row-gap: 8px; padding: 12px 18px 2px; }
+.brand { grid-column: 2; position: relative; display: flex; align-items: center; justify-content: center; width: min(340px, 100%); height: 118px; }
+.brand::before { content: ""; position: absolute; inset: -16px -30px; background: radial-gradient(closest-side, rgba(255,127,168,.17), transparent); pointer-events: none; }
+.top .chip { grid-column: 3; justify-self: end; position: relative; }
+
+/* A few petals drifting across the header; the far ones are smaller and soft */
+.petals { position: absolute; inset: 0; overflow: hidden; pointer-events: none;
+  -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
+.petals i { position: absolute; left: var(--x); top: var(--y); width: var(--s); height: var(--s); opacity: var(--o); filter: blur(var(--b, 0px)); animation: fall var(--t) linear var(--w) infinite; }
+.petals i::before { content: ""; display: block; width: 100%; height: 100%; background: #ffa3c1;
+  -webkit-mask: var(--petal) center / contain no-repeat; mask: var(--petal) center / contain no-repeat; }
+.petals { --petal: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M50 96C20 76 4 46 20 22C30 7 44 8 50 24C56 8 70 7 80 22C96 46 80 76 50 96Z'/%3E%3C/svg%3E"); }
+@keyframes fall {
+  from { translate: 0 calc(-28px - var(--y)); rotate: var(--r); }
+  50% { translate: 22px calc(72px - var(--y)); }
+  to { translate: -8px calc(172px - var(--y)); rotate: calc(var(--r) + 240deg); }
+}
+
+/* The blossom writes the title, then settles behind it and keeps swaying */
+.brand { cursor: pointer; }
+.bloom { position: absolute; left: 14px; top: -6px; opacity: .26; transform: rotate(-14deg); pointer-events: none; }
+.bloom svg { display: block; animation: sway 7s ease-in-out infinite alternate; }
+@keyframes sway { from { transform: rotate(-9deg) scale(.97); } to { transform: rotate(11deg) scale(1.04); } }
+
+/* The wordmark is written by the script under the header */
+.wordmark { position: relative; width: 272px; height: 52px; fill: none; stroke: url(#wordmarkFill); stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; }
+.wordmark path { stroke-dasharray: 1; }
 .chip { background: var(--control); border-radius: 99px; padding: 5px 12px; font-size: .8rem; color: var(--pink-soft); }
 .navbar { position: sticky; top: 0; z-index: 10; display: flex; justify-content: center; padding: 10px 18px; }
 
@@ -162,8 +187,11 @@ button.row.on { background: rgba(255,127,168,.11); }
 .readout i { font-style: normal; font-size: clamp(30px, 7vw, 52px); font-weight: 300; color: var(--dim); line-height: 1.55; }
 .name { font-size: 1.3rem; font-weight: 650; letter-spacing: -.015em; margin: 6px 0 2px; overflow-wrap: anywhere; }
 .meta { color: var(--dim); font-size: .9rem; margin: 0; }
-.meter { display: flex; height: 8px; max-width: 460px; margin: 20px auto 7px; background: var(--control); border-radius: 99px; overflow: hidden; }
-.meter i { display: block; height: 100%; width: 0; transition: width .6s var(--ease); }
+.meter { height: 8px; max-width: 460px; margin: 20px auto 7px; background: var(--control); border-radius: 99px; overflow: hidden; }
+.meter span { display: flex; height: 100%; }
+.meter i { display: block; height: 100%; width: 0; }
+.meter.slide span { animation: slide-in 1.2s var(--ease) .1s both; }
+@keyframes slide-in { from { transform: translateX(-100%); } to { transform: translateX(0); } }
 .legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 16px; color: var(--dim); font-size: .8rem; margin-top: 20px; }
 .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 6px; }
 
@@ -207,6 +235,8 @@ button.row.on { background: rgba(255,127,168,.11); }
 .versus .best { color: var(--pink-soft); font-weight: 650; }
 
 @media (max-width: 560px) {
+  .top { grid-template-columns: 1fr; justify-items: center; }
+  .top .brand, .top .chip { grid-column: 1; justify-self: center; }
   .wrap { padding: 0 12px 60px; }
   .top { padding-left: 14px; padding-right: 14px; }
   .navbar { padding-left: 10px; padding-right: 10px; }
@@ -225,9 +255,105 @@ button.row.on { background: rgba(255,127,168,.11); }
 </head>
 <body>
 <header class="top">
-  <div class="brand">__LOGO__<span>What The LLM</span></div>
+  <div class="petals" aria-hidden="true">
+    <i style="--x:5%;--y:22px;--s:22px;--r:-30deg;--o:0.85;--b:0px;--t:11s;--w:-2s"></i>
+    <i style="--x:14%;--y:86px;--s:12px;--r:40deg;--o:0.5;--b:1.5px;--t:14s;--w:-9s"></i>
+    <i style="--x:22%;--y:30px;--s:9px;--r:120deg;--o:0.35;--b:2.5px;--t:17s;--w:-5s"></i>
+    <i style="--x:28%;--y:104px;--s:17px;--r:-70deg;--o:0.65;--b:0px;--t:12s;--w:-7s"></i>
+    <i style="--x:36%;--y:8px;--s:10px;--r:65deg;--o:0.45;--b:1px;--t:15s;--w:-12s"></i>
+    <i style="--x:63%;--y:12px;--s:13px;--r:-15deg;--o:0.55;--b:0.8px;--t:13s;--w:-4s"></i>
+    <i style="--x:70%;--y:90px;--s:19px;--r:105deg;--o:0.75;--b:0px;--t:10s;--w:-6s"></i>
+    <i style="--x:76%;--y:34px;--s:10px;--r:-120deg;--o:0.4;--b:2px;--t:16s;--w:-1s"></i>
+    <i style="--x:83%;--y:80px;--s:13px;--r:35deg;--o:0.6;--b:0.5px;--t:12s;--w:-10s"></i>
+    <i style="--x:91%;--y:18px;--s:24px;--r:70deg;--o:0.85;--b:0px;--t:9s;--w:-3s"></i>
+    <i style="--x:96%;--y:102px;--s:11px;--r:-40deg;--o:0.35;--b:2.5px;--t:18s;--w:-14s"></i>
+  </div>
+  <div class="brand" id="brand">
+    <span class="bloom" aria-hidden="true">__LOGO__</span>
+    <svg class="wordmark" viewBox="0 0 545 104" role="img" aria-label="What The LLM">
+      <defs><linearGradient id="wordmarkFill" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="545" y2="0">
+        <stop offset="0" stop-color="#ffd3e1"/><stop offset=".5" stop-color="#ffa3c1"/><stop offset="1" stop-color="#ff7fa8"/>
+      </linearGradient></defs>
+      <g transform="translate(20 0) skewX(-11)">
+        <path pathLength="1" d="M10 72C14 62 19 53 25 53C31 54 27 66 26 76C25 86 28 92 34 92C43 92 49 76 52 56C50 72 47 92 59 92C69 92 76 76 76 66C76 59 74 55 72 54C71 61 77 65 88 63C101 57 113 39 116 25C119 12 114 8 109 12C103 17 101 34 100 52L97 92C99 75 106 54 118 54C128 54 125 68 123 79C121 89 125 93 131 91C138 89 141 80 145 72C151 60 162 52 174 56C168 51 154 52 148 65C142 78 143 92 154 92C165 92 172 73 175 54L170 80C168 90 173 94 179 91C188 86 196 62 209 22L199 74C196 86 200 92 207 92C214 92 219 85 223 78"/>
+        <path pathLength="1" d="M193 47C202 45 212 45 221 44"/>
+        <path pathLength="1" d="M250 80C254 68 262 44 267 22L256 74C253 86 257 92 263 92C272 92 280 80 284 70C292 58 302 40 305 25C308 12 303 8 298 12C292 17 290 34 288 52L282 92C284 75 291 54 303 54C313 54 310 68 308 79C306 89 310 93 316 91C322 89 325 84 328 79C337 75 352 69 352 60C352 53 343 52 337 57C329 64 326 80 332 88C339 96 354 92 362 79"/>
+        <path pathLength="1" d="M250 47C259 45 269 45 278 44"/>
+        <path pathLength="1" d="M387 80C399 68 413 44 416 27C419 12 413 8 408 12C402 18 400 40 397 62C394 80 394 92 402 92C408 92 413 86 417 79C428 66 441 44 444 27C447 12 441 8 436 12C430 18 428 40 425 62C422 80 422 92 430 92C436 92 439 86 442 80C446 68 451 54 458 54C464 54 463 62 462 69L458 92C461 75 468 54 478 54C487 54 486 63 484 72L481 92C484 75 491 54 501 54C510 54 509 63 507 71L505 82C503 92 508 94 514 91C520 88 524 83 527 78"/>
+      </g>
+    </svg>
+  </div>
   <button class="chip" id="simChip" data-go="pc" hidden>Simulated PC</button>
 </header>
+<script>
+"use strict";
+(() => {
+  // The blossom rides the tip of each word while it is drawn, then glides back behind the title.
+  const brand = document.getElementById('brand'), bloom = brand.querySelector('.bloom'), mark = brand.querySelector('.wordmark');
+  const paths = [...mark.querySelectorAll('path')];
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  const PLAN = [[.3, 1.35], [1.6, .2], [1.75, .95], [2.65, .2], [2.8, 1.15]];  // start and length of each stroke, in seconds
+  const WORDS = [0, 2, 4], WRITTEN = 3.95, LAND = 1.25, SMALL = .34;
+  const inOut = t => t < .5 ? 2 * t * t : 1 - (2 - 2 * t) ** 2 / 2;
+  const outBack = t => 1 + 2 * (t - 1) ** 3 + (t - 1) ** 2;
+  const mix = (a, b, k) => a + (b - a) * k;
+  let frame = 0;
+
+  function play() {
+    cancelAnimationFrame(frame);
+    if (still.matches || document.hidden) return rest();
+    const home = { x: bloom.offsetLeft + bloom.offsetWidth / 2, y: bloom.offsetTop + bloom.offsetHeight / 2 };
+    const outer = brand.getBoundingClientRect(), inner = mark.getBoundingClientRect();
+    const tip = (path, k) => {
+      const p = path.getPointAtLength(k * path.getTotalLength()), m = path.getCTM();
+      return { x: m.a * p.x + m.c * p.y + m.e + inner.left - outer.left, y: m.b * p.x + m.d * p.y + m.f + inner.top - outer.top };
+    };
+    const at = tip(paths[0], 0);
+    let began, last, from;
+    draw(0);
+    const step = now => {
+      began ??= now;
+      const t = (now - began) / 1000, dt = Math.min(.05, (now - (last ?? now)) / 1000);
+      last = now;
+      draw(t);
+      if (t < WRITTEN) {
+        const i = WORDS.findLast(n => t >= PLAN[n][0]) ?? 0;
+        const goal = tip(paths[i], inOut(Math.max(0, Math.min(1, (t - PLAN[i][0]) / PLAN[i][1]))));
+        const follow = 1 - Math.exp(-dt * 16);
+        at.x = mix(at.x, goal.x, follow);
+        at.y = mix(at.y, goal.y, follow);
+        place(at, home, SMALL, t * 150, Math.min(1, t / .25), 1);
+      } else {
+        from ??= { x: at.x, y: at.y };
+        const k = Math.min(1, (t - WRITTEN) / LAND), e = inOut(k);
+        const way = { x: mix(from.x, home.x, e), y: mix(from.y, home.y, e) - 34 * Math.sin(Math.PI * e) };
+        place(way, home, mix(SMALL, 1, outBack(k)), mix(WRITTEN * 150, 706, e), mix(1, .26, e), k < .45 ? 1 : 0);
+        if (k === 1) return rest();
+      }
+      frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+  }
+  function draw(t) {
+    paths.forEach((path, i) => {
+      const k = inOut(Math.max(0, Math.min(1, (t - PLAN[i][0]) / PLAN[i][1])));
+      path.style.strokeDashoffset = 1 - k;
+      path.style.opacity = k ? 1 : 0;
+    });
+  }
+  function place(at, home, scale, angle, opacity, front) {
+    bloom.style.transform = `translate(${at.x - home.x}px, ${at.y - home.y}px) rotate(${angle}deg) scale(${scale})`;
+    bloom.style.opacity = opacity;
+    bloom.style.zIndex = front;
+  }
+  function rest() {
+    bloom.removeAttribute('style');
+    paths.forEach(path => path.removeAttribute('style'));
+  }
+  brand.addEventListener('click', play);
+  play();
+})();
+</script>
 <div class="navbar">
   <nav class="seg main" id="tabs" role="tablist" aria-label="Sections">
     <button role="tab" data-v="models">Models</button>
@@ -253,6 +379,7 @@ button.row.on { background: rgba(255,127,168,.11); }
           <button class="btn primary" id="setupBtn">Set it up</button>
         </div>
       </div>
+      <p class="small" id="basis" hidden></p>
     </div>
     <div class="drawer" id="details" inert><div>
       <div class="legend" id="mLegend"></div>
@@ -332,6 +459,19 @@ button.row.on { background: rgba(255,127,168,.11); }
   </section>
 
   <section class="panel" id="pc" role="tabpanel" hidden>
+    <div id="mine" hidden>
+      <h2>Your PC</h2>
+      <p class="small">Read from your browser. A web page cannot see memory sizes, so check these.</p>
+      <div class="form">
+        <label class="field wide">Graphics card<input type="text" id="myGpu" list="gpus" autocomplete="off" spellcheck="false" placeholder="No graphics card"></label>
+        <label class="field">Video memory (GiB)<input type="number" id="myVram" min="0" max="512" step="1"></label>
+        <label class="field">RAM (GiB)<input type="number" id="myRam" min="2" max="1024" step="1"></label>
+        <label class="field">Processor threads<input type="number" id="myCores" min="1" max="256" step="1"></label>
+      </div>
+      <div id="myNotes"></div>
+      <div class="actions"><button class="btn" id="myReset">Detect again</button></div>
+      <datalist id="gpus"></datalist>
+    </div>
     <h2>Hardware</h2>
     <div class="list" id="hwList"></div>
     <div id="hwWarn"></div>
@@ -428,6 +568,7 @@ const ctxK = n => !n ? '0' : n >= 1024 ? Math.round(n / 1024) + 'k' : String(n);
 const note = (text, kind = '') => `<div class="note ${kind}">${esc(text)}</div>`;
 
 async function api(path, params) {
+  if (O.static) return window.wtlBrowser.api(path, params);  // Public website: Python runs in this page.
   let res;
   try { res = await fetch(path + (params ? '?' + params : '')); }
   catch { throw new Error('The dashboard server stopped. Run wtl web again.'); }
@@ -616,11 +757,19 @@ function show(fit) {
   const used = parts.reduce((sum, p) => sum + p[1], 0);
   const budget = Math.max(gpu ? fit.vram_budget_gib : fit.ram_budget_gib, used, 0.1);
   const meter = $('#mMeter');
-  while (meter.childElementCount < 5) meter.appendChild(document.createElement('i'));
-  [...meter.children].forEach((bar, n) => {
+  if (!meter.firstElementChild) meter.innerHTML = '<span><i></i><i></i><i></i><i></i><i></i></span>';
+  [...meter.firstElementChild.children].forEach((bar, n) => {
     bar.style.width = parts[n] ? (parts[n][1] / budget * 100) + '%' : '0';
     if (parts[n]) bar.style.background = parts[n][2];
   });
+  // The filled part slides in again each time the figures change.
+  const shape = parts.map(p => p[1].toFixed(2)).join() + budget.toFixed(2);
+  if (meter.dataset.shape !== shape) {
+    meter.dataset.shape = shape;
+    meter.classList.remove('slide');
+    void meter.offsetWidth;  // Restarts the animation.
+    meter.classList.add('slide');
+  }
   $('#mMeterText').textContent = `${used.toFixed(1)} of ${budget.toFixed(1)} GiB of ${gpu ? 'video memory' : 'RAM'} used`;
   $('#mLegend').innerHTML = parts.map(([k, v, c]) => `<span><i style="background:${c}"></i>${k} ${v.toFixed(2)} GiB</span>`).join('');
 
@@ -836,6 +985,12 @@ function renderHardware(hw, cfg) {
     ['Disk', hw.disk.path, `${hw.disk.free_gib.toFixed(0)} GiB`, 'free'],
     ['Local AI apps found', found.join(', ') || 'None', '', ''],
   ];
+  if (O.static) {
+    rows.length = 0;
+    rows.push([gpu ? gpu.name : 'No graphics card', gpuSub, gpu ? `${gpu.vram_total_gib.toFixed(1)} GiB` : '', ''],
+      ['Memory', `about ${ram.bandwidth_gbps.toFixed(0)} GB/s`, `${ram.total_gib.toFixed(0)} GiB`, ''],
+      ['Processor', `${hw.cpu.logical_cores} threads`, '', '']);
+  }
   $('#hwList').innerHTML = rows.map(([title, sub, val, valSub]) => `
     <div class="row"><span class="grow"><span class="title">${esc(title)}</span><span class="sub">${esc(sub)}</span></span>
       <span class="val">${esc(val)}<span class="sub">${esc(valSub)}</span></span></div>`).join('');
@@ -844,7 +999,9 @@ function renderHardware(hw, cfg) {
   if (ram.ddr_generation === 'DDR4' && ram.speed_mt_s && ram.speed_mt_s <= 2400) warns.push(`Your RAM runs at ${ram.speed_mt_s} MT/s. Turning on XMP or DOCP in the BIOS speeds up models that use RAM.`);
   if (hw.disk.free_gib > 0 && hw.disk.free_gib < 25) warns.push(`Only ${hw.disk.free_gib.toFixed(0)} GiB are free on ${hw.disk.path}. Model files are large.`);
   $('#hwWarn').innerHTML = warns.map(w => note(w, 'warn')).join('');
-  $('#calText').textContent = `Speed calibration ×${(cfg?.calibration_factor ?? 1).toFixed(2)}. Measure yours with: wtl bench --calibrate`;
+  $('#calText').innerHTML = O.static
+    ? 'Speeds are estimates. To detect your hardware exactly and measure them, <a class="link" href="https://github.com/tonydetonyprime/localaifit">run wtl on your PC</a>.'
+    : `Speed calibration ×${esc((cfg?.calibration_factor ?? 1).toFixed(2))}. Measure yours with: wtl bench --calibrate`;
 }
 
 let pcKey = '';
@@ -883,6 +1040,48 @@ function scan() {
     list.insertAdjacentHTML('beforeend', `<div class="row"><span class="grow"><span class="sub">${esc(d.detail)}</span></span><span class="val sub">${d.ms} ms</span></div>`);
   };
   source.onerror = finish;
+}
+
+/* ---- Public website: the visitor's own hardware ---- */
+function startInBrowser() {
+  const web = window.wtlBrowser;
+  $('#mine').hidden = false;
+  $('#scanBtn').closest('.actions').hidden = true;
+  $('#totalVram').closest('.row').hidden = true;
+  web.onStep(text => { if (!S.data) $('#mMeta').textContent = text; });
+
+  const fill = () => {
+    const p = web.profile();
+    $('#myGpu').value = p.gpu;
+    $('#myVram').value = p.vram || '';
+    $('#myRam').value = p.ram;
+    $('#myCores').value = p.cores;
+    $('#myNotes').innerHTML = web.saved() ? '' : p.notes.map(n => note(n)).join('');
+    const card = p.gpu ? `${p.gpu}${p.vram ? ` with ${p.vram} GiB` : ''}` : 'no graphics card';
+    $('#basis').hidden = false;
+    $('#basis').innerHTML = `For ${esc(card)} and ${esc(p.ram)} GiB of RAM. <button class="link" data-go="pc">Change</button>`;
+  };
+  const refresh = () => { fill(); S.sel = null; pcKey = ''; load(); };
+
+  web.ready.then(info => {
+    O.models = info.models;
+    O.gpus = info.gpus;
+    $('#catalog').innerHTML = O.models.map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('');
+    $('#gpus').innerHTML = O.gpus.map(g => `<option value="${esc(g.name)}"></option>`).join('');
+    fill();
+  }, () => {});  // load() shows the reason.
+
+  const apply = () => web.use({
+    gpu: $('#myGpu').value.trim(), vram: Number($('#myVram').value) || 0,
+    ram: Number($('#myRam').value) || 16, cores: Number($('#myCores').value) || 8,
+  }).then(refresh);
+  $('#myGpu').addEventListener('change', e => {
+    const known = (O.gpus || []).find(g => g.name.toLowerCase() === e.target.value.trim().toLowerCase());
+    if (known) $('#myVram').value = known.vram;
+    apply();
+  });
+  ['#myVram', '#myRam', '#myCores'].forEach(id => $(id).addEventListener('change', apply));
+  $('#myReset').addEventListener('click', () => web.use(null).then(refresh));
 }
 
 /* ---- Start ---- */
@@ -978,6 +1177,7 @@ function init() {
   addEventListener('hashchange', () => go(location.hash.slice(1)));
 
   go(location.hash.slice(1));
+  if (O.static) startInBrowser();
   load();
 }
 init();
