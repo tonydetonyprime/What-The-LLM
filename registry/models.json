@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "updated_at": 1798320458.0,
-  "updated_at_iso": "2026-12-26T21:27:38Z",
+  "updated_at": 1798353999.0,
+  "updated_at_iso": "2026-12-27T06:46:38Z",
   "sources": {
     "ollama": 286,
     "openrouter": 119,
@@ -36,6 +36,212 @@
   ],
   "count": 35,
   "models": [
+    {
+      "id": "hf-openzeka-openzeka-bilge-9b-v1.0",
+      "name": "OPENZEKA_OpenZeka Bilge 9B V1.0",
+      "family": "qwen3",
+      "params_b": 9.032,
+      "n_layers": 36,
+      "n_kv_heads": 8,
+      "head_dim": 128,
+      "n_embd": 4096,
+      "max_ctx": 40960,
+      "use_cases": [
+        "general"
+      ],
+      "active_params_b": null,
+      "is_moe": false,
+      "n_experts": null,
+      "n_active_experts": null,
+      "attention_type": "gqa",
+      "kv_lora_rank": null,
+      "qk_rope_head_dim": null,
+      "sliding_window": null,
+      "n_global_layers": null,
+      "n_kv_layers": null,
+      "vocab_size": 144000,
+      "ollama_tag": "openzeka-openzeka-bilge-9b-v1.0",
+      "hf_gguf_repo": "bartowski/OPENZEKA_OpenZeka-Bilge-9B-V1.0-GGUF",
+      "lmstudio_search": "openzeka-openzeka-bilge-9b-v1.0",
+      "quality_rank": 94.7,
+      "score_source": "estimated",
+      "mmproj_gib": 0.0,
+      "recommended_ctx": 8192,
+      "release_date": "2026-12",
+      "source": "hf_live",
+      "downloads": 1745,
+      "notes": "Exact sizes and header read from Hugging Face (21 GGUF files, arch=qwen3)",
+      "exact_file_size_gib": null,
+      "exact_quant": null,
+      "kv_elems_full": 73728.0,
+      "kv_elems_swa": 0.0,
+      "recurrent_state_bytes": 0.0,
+      "expert_params_b": null,
+      "n_dense_lead": 0,
+      "lookup_params_b": null,
+      "compute_multiplier": 1.0,
+      "files": [
+        {
+          "quant": "IQ2_M",
+          "base_quant": "IQ2_XS",
+          "file": "OPENZEKA_OpenZeka-Bilge-9B-V1.0-IQ2_M.gguf",
+          "size_gib": 3.3899,
+          "parts": 1
+        },
+        {
+          "quant": "Q2_K",
+          "base_quant": "Q2_K",
+          "file": "OPENZEKA_OpenZeka-Bilge-9B-V1.0-Q2_K.gguf",
+          "size_gib": 3.4651,
+          "parts": 1
+        },
+        {
+          "quant": "IQ3_XXS",
+          "base_quant": "IQ3_XXS",
+          "file": "OPENZEKA_OpenZeka-Bilge-9B-V1.0-IQ3_XXS.gguf",
+          "size_gib": 3.5941,
+          "parts": 1
+        },
+        {
+          "quant": "IQ3_XS",
+          "base_quant": "IQ3_XXS",
+          "file": "OPENZEKA_OpenZeka-Bilge-9B-V1.0-IQ3_XS.gguf",
+          "size_gib": 3.8252,
+          "parts": 1
+        },
+        {
+          "quant": "Q3_K_S",
+          "base_quant": "Q3_K_M",
+          "file": "OPENZEKA_OpenZeka-Bilge-9B-V1.0-Q3_K_S.gguf",
+          "size_gib": 3.945,
+          "parts": 1
+        },
+        {
+          "quant": "IQ3_M",
+          "base_quant": "IQ3_M",
+          "file": "OPENZEKA_OpenZeka-Bilge-9B-V1.0-IQ3_M.gguf",
+          "size_gib": 4.085,
+          "parts": 1
+        },
+        {
+          "quant": "Q3_K_M",
+          "base_quant": "Q3_K_M",
+          "file": "OPENZEKA_OpenZeka-Bilge-9B-V1.0-Q3_K_M.gguf",
+          "size_gib": 4.3223,
+          "parts": 1
+        },
+        {
+          "quant": "Q3_K_L",
+          "base_quant": "Q3_K_L",
+          "file": "OPENZEKA_OpenZeka-Bilge-9B-V1.0-Q3_K_L.gguf",
+          "size_gib": 4.5635,
+          "parts": 1
+        },
+        {
+          "quant": "IQ4_XS",
+          "base_quant": "IQ4_XS",
+          "file": "OPENZEKA_OpenZeka-Bilge-9B-V1.0-IQ4_XS.gguf",
+          "size_gib": 4.7555,
+          "parts": 1
+        },
+        {
+          "quant": "Q4_0",
+          "base_quant": "Q4_0",
+          "file": "OPENZEKA_OpenZeka-Bilge-9B-V1.0-Q4_0.gguf",
+          "size_gib": 4.9655,
+          "parts": 1
+        },
+        {
+          "quant": "Q4_K_S",
+          "base_quant": "Q4_K_S",
+          "file": "OPENZEKA_OpenZeka-Bilge-9B-V1.0-Q4_K_S.gguf",
+          "size_gib": 4.9879,
+          "parts": 1
+        },
+        {
+          "quant": "IQ4_NL",
+          "base_quant": "IQ4_XS",
+          "file": "OPENZEKA_OpenZeka-Bilge-9B-V1.0-IQ4_NL.gguf",
+          "size_gib": 4.988,
+          "parts": 1
+        },
+        {
+          "quant": "Q4_K_M",
+          "base_quant": "Q4_K_M",
+          "file": "OPENZEKA_OpenZeka-Bilge-9B-V1.0-Q4_K_M.gguf",
+          "size_gib": 5.3116,
+          "parts": 1
+        },
+        {
+          "quant": "Q4_1",
+          "base_quant": "Q4_0",
+          "file": "OPENZEKA_OpenZeka-Bilge-9B-V1.0-Q4_1.gguf",
+          "size_gib": 5.4256,
+          "parts": 1
+        },
+        {
+          "quant": "Q4_K_L",
+          "base_quant": "Q4_K_M",
+          "file": "OPENZEKA_OpenZeka-Bilge-9B-V1.0-Q4_K_L.gguf",
+          "size_gib": 5.7193,
+          "parts": 1
+        },
+        {
+          "quant": "Q5_K_S",
+          "base_quant": "Q5_K_S",
+          "file": "OPENZEKA_OpenZeka-Bilge-9B-V1.0-Q5_K_S.gguf",
+          "size_gib": 5.8994,
+          "parts": 1
+        },
+        {
+          "quant": "Q5_K_M",
+          "base_quant": "Q5_K_M",
+          "file": "OPENZEKA_OpenZeka-Bilge-9B-V1.0-Q5_K_M.gguf",
+          "size_gib": 6.1328,
+          "parts": 1
+        },
+        {
+          "quant": "Q6_K",
+          "base_quant": "Q6_K",
+          "file": "OPENZEKA_OpenZeka-Bilge-9B-V1.0-Q6_K.gguf",
+          "size_gib": 7.1616,
+          "parts": 1
+        },
+        {
+          "quant": "Q6_K_L",
+          "base_quant": "Q6_K",
+          "file": "OPENZEKA_OpenZeka-Bilge-9B-V1.0-Q6_K_L.gguf",
+          "size_gib": 7.4277,
+          "parts": 1
+        },
+        {
+          "quant": "Q8_0",
+          "base_quant": "Q8_0",
+          "file": "OPENZEKA_OpenZeka-Bilge-9B-V1.0-Q8_0.gguf",
+          "size_gib": 8.9432,
+          "parts": 1
+        },
+        {
+          "quant": "BF16",
+          "base_quant": "BF16",
+          "file": "OPENZEKA_OpenZeka-Bilge-9B-V1.0-bf16.gguf",
+          "size_gib": 16.8287,
+          "parts": 1
+        }
+      ],
+      "mmproj_file": null,
+      "local_path": null,
+      "author_sampling": {
+        "temperature": 0.2,
+        "top_p": 0.9,
+        "repeat_penalty": 1.0
+      },
+      "supports_tools": true,
+      "supports_thinking": true,
+      "thinking_switch": true,
+      "has_mtp": false,
+      "license": "other"
+    },
     {
       "id": "hf-hy4.1-flash",
       "name": "Hy4.1 flash",
@@ -258,6 +464,217 @@
       "license": "other"
     },
     {
+      "id": "hf-finerich-4b",
+      "name": "finerich_4B",
+      "family": "qwen3vl",
+      "params_b": 4.022,
+      "n_layers": 36,
+      "n_kv_heads": 8,
+      "head_dim": 128,
+      "n_embd": 2560,
+      "max_ctx": 262144,
+      "use_cases": [
+        "vision",
+        "general",
+        "fast"
+      ],
+      "active_params_b": null,
+      "is_moe": false,
+      "n_experts": null,
+      "n_active_experts": null,
+      "attention_type": "gqa",
+      "kv_lora_rank": null,
+      "qk_rope_head_dim": null,
+      "sliding_window": null,
+      "n_global_layers": null,
+      "n_kv_layers": null,
+      "vocab_size": 151936,
+      "ollama_tag": "finerich-4b",
+      "hf_gguf_repo": "bartowski/finerich_4B-GGUF",
+      "lmstudio_search": "finerich-4b",
+      "quality_rank": 79.1,
+      "score_source": "estimated",
+      "mmproj_gib": 0.779,
+      "recommended_ctx": 8192,
+      "release_date": "2026-12",
+      "source": "hf_live",
+      "downloads": 3758,
+      "notes": "Exact sizes and header read from Hugging Face (22 GGUF files, arch=qwen3vl)",
+      "exact_file_size_gib": null,
+      "exact_quant": null,
+      "kv_elems_full": 73728.0,
+      "kv_elems_swa": 0.0,
+      "recurrent_state_bytes": 0.0,
+      "expert_params_b": null,
+      "n_dense_lead": 0,
+      "lookup_params_b": null,
+      "compute_multiplier": 1.0,
+      "files": [
+        {
+          "quant": "IQ2_M",
+          "base_quant": "IQ2_XS",
+          "file": "finerich_4B-IQ2_M.gguf",
+          "size_gib": 1.3908,
+          "parts": 1
+        },
+        {
+          "quant": "Q2_K",
+          "base_quant": "Q2_K",
+          "file": "finerich_4B-Q2_K.gguf",
+          "size_gib": 1.4785,
+          "parts": 1
+        },
+        {
+          "quant": "IQ3_XXS",
+          "base_quant": "IQ3_XXS",
+          "file": "finerich_4B-IQ3_XXS.gguf",
+          "size_gib": 1.6292,
+          "parts": 1
+        },
+        {
+          "quant": "Q3_K_S",
+          "base_quant": "Q3_K_M",
+          "file": "finerich_4B-Q3_K_S.gguf",
+          "size_gib": 1.707,
+          "parts": 1
+        },
+        {
+          "quant": "IQ3_XS",
+          "base_quant": "IQ3_XXS",
+          "file": "finerich_4B-IQ3_XS.gguf",
+          "size_gib": 1.7177,
+          "parts": 1
+        },
+        {
+          "quant": "Q3_K_M",
+          "base_quant": "Q3_K_M",
+          "file": "finerich_4B-Q3_K_M.gguf",
+          "size_gib": 1.8408,
+          "parts": 1
+        },
+        {
+          "quant": "Q3_K_L",
+          "base_quant": "Q3_K_L",
+          "file": "finerich_4B-Q3_K_L.gguf",
+          "size_gib": 1.9369,
+          "parts": 1
+        },
+        {
+          "quant": "IQ3_M",
+          "base_quant": "IQ3_M",
+          "file": "finerich_4B-IQ3_M.gguf",
+          "size_gib": 2.0111,
+          "parts": 1
+        },
+        {
+          "quant": "IQ4_XS",
+          "base_quant": "IQ4_XS",
+          "file": "finerich_4B-IQ4_XS.gguf",
+          "size_gib": 2.1732,
+          "parts": 1
+        },
+        {
+          "quant": "Q4_0",
+          "base_quant": "Q4_0",
+          "file": "finerich_4B-Q4_0.gguf",
+          "size_gib": 2.2579,
+          "parts": 1
+        },
+        {
+          "quant": "Q4_K_S",
+          "base_quant": "Q4_K_S",
+          "file": "finerich_4B-Q4_K_S.gguf",
+          "size_gib": 2.2771,
+          "parts": 1
+        },
+        {
+          "quant": "IQ4_NL",
+          "base_quant": "IQ4_XS",
+          "file": "finerich_4B-IQ4_NL.gguf",
+          "size_gib": 2.4123,
+          "parts": 1
+        },
+        {
+          "quant": "Q4_K_M",
+          "base_quant": "Q4_K_M",
+          "file": "finerich_4B-Q4_K_M.gguf",
+          "size_gib": 2.4163,
+          "parts": 1
+        },
+        {
+          "quant": "Q4_1",
+          "base_quant": "Q4_0",
+          "file": "finerich_4B-Q4_1.gguf",
+          "size_gib": 2.4526,
+          "parts": 1
+        },
+        {
+          "quant": "Q4_K_L",
+          "base_quant": "Q4_K_M",
+          "file": "finerich_4B-Q4_K_L.gguf",
+          "size_gib": 2.609,
+          "parts": 1
+        },
+        {
+          "quant": "Q5_K_S",
+          "base_quant": "Q5_K_S",
+          "file": "finerich_4B-Q5_K_S.gguf",
+          "size_gib": 2.7081,
+          "parts": 1
+        },
+        {
+          "quant": "Q5_K_M",
+          "base_quant": "Q5_K_M",
+          "file": "finerich_4B-Q5_K_M.gguf",
+          "size_gib": 2.8969,
+          "parts": 1
+        },
+        {
+          "quant": "Q6_K_S",
+          "base_quant": "Q4_K_M",
+          "file": "finerich_4B-Q6_K_S.gguf",
+          "size_gib": 3.1437,
+          "parts": 1
+        },
+        {
+          "quant": "Q6_K",
+          "base_quant": "Q6_K",
+          "file": "finerich_4B-Q6_K.gguf",
+          "size_gib": 3.2826,
+          "parts": 1
+        },
+        {
+          "quant": "Q6_K_L",
+          "base_quant": "Q6_K",
+          "file": "finerich_4B-Q6_K_L.gguf",
+          "size_gib": 3.436,
+          "parts": 1
+        },
+        {
+          "quant": "Q8_0",
+          "base_quant": "Q8_0",
+          "file": "finerich_4B-Q8_0.gguf",
+          "size_gib": 3.9864,
+          "parts": 1
+        },
+        {
+          "quant": "BF16",
+          "base_quant": "BF16",
+          "file": "finerich_4B-bf16.gguf",
+          "size_gib": 7.4983,
+          "parts": 1
+        }
+      ],
+      "mmproj_file": "mmproj-finerich_4B-f16.gguf",
+      "local_path": null,
+      "author_sampling": null,
+      "supports_tools": true,
+      "supports_thinking": false,
+      "thinking_switch": false,
+      "has_mtp": false,
+      "license": null
+    },
+    {
       "id": "hf-finerich-8b",
       "name": "finerich_8B",
       "family": "qwen3vl",
@@ -464,241 +881,6 @@
       "supports_tools": true,
       "supports_thinking": false,
       "thinking_switch": false,
-      "has_mtp": false,
-      "license": null
-    },
-    {
-      "id": "hf-finerich-27b",
-      "name": "finerich_27B",
-      "family": "qwen35",
-      "params_b": 26.896,
-      "n_layers": 64,
-      "n_kv_heads": 4,
-      "head_dim": 256,
-      "n_embd": 5120,
-      "max_ctx": 262144,
-      "use_cases": [
-        "vision",
-        "general"
-      ],
-      "active_params_b": null,
-      "is_moe": false,
-      "n_experts": null,
-      "n_active_experts": null,
-      "attention_type": "gqa",
-      "kv_lora_rank": null,
-      "qk_rope_head_dim": null,
-      "sliding_window": null,
-      "n_global_layers": null,
-      "n_kv_layers": 16,
-      "vocab_size": 248320,
-      "ollama_tag": "finerich-27b",
-      "hf_gguf_repo": "bartowski/finerich_27B-GGUF",
-      "lmstudio_search": "finerich-27b",
-      "quality_rank": 99.0,
-      "score_source": "estimated",
-      "mmproj_gib": 0.864,
-      "recommended_ctx": 16384,
-      "release_date": "2026-12",
-      "source": "hf_live",
-      "downloads": 6981,
-      "notes": "Exact sizes and header read from Hugging Face (25 GGUF files, arch=qwen35)",
-      "exact_file_size_gib": null,
-      "exact_quant": null,
-      "kv_elems_full": 32768.0,
-      "kv_elems_swa": 0.0,
-      "recurrent_state_bytes": 156893184.0,
-      "expert_params_b": null,
-      "n_dense_lead": 0,
-      "lookup_params_b": null,
-      "compute_multiplier": 1.0,
-      "files": [
-        {
-          "quant": "IQ2_XXS",
-          "base_quant": "IQ2_XS",
-          "file": "finerich_27B-IQ2_XXS.gguf",
-          "size_gib": 7.9609,
-          "parts": 1
-        },
-        {
-          "quant": "IQ2_XS",
-          "base_quant": "IQ2_XS",
-          "file": "finerich_27B-IQ2_XS.gguf",
-          "size_gib": 8.1727,
-          "parts": 1
-        },
-        {
-          "quant": "IQ2_S",
-          "base_quant": "IQ2_XS",
-          "file": "finerich_27B-IQ2_S.gguf",
-          "size_gib": 8.7288,
-          "parts": 1
-        },
-        {
-          "quant": "IQ2_M",
-          "base_quant": "IQ2_XS",
-          "file": "finerich_27B-IQ2_M.gguf",
-          "size_gib": 9.5004,
-          "parts": 1
-        },
-        {
-          "quant": "Q2_K",
-          "base_quant": "Q2_K",
-          "file": "finerich_27B-Q2_K.gguf",
-          "size_gib": 9.7772,
-          "parts": 1
-        },
-        {
-          "quant": "IQ3_XXS",
-          "base_quant": "IQ3_XXS",
-          "file": "finerich_27B-IQ3_XXS.gguf",
-          "size_gib": 11.1906,
-          "parts": 1
-        },
-        {
-          "quant": "Q3_K_S",
-          "base_quant": "Q3_K_M",
-          "file": "finerich_27B-Q3_K_S.gguf",
-          "size_gib": 11.5687,
-          "parts": 1
-        },
-        {
-          "quant": "IQ3_XS",
-          "base_quant": "IQ3_XXS",
-          "file": "finerich_27B-IQ3_XS.gguf",
-          "size_gib": 11.6246,
-          "parts": 1
-        },
-        {
-          "quant": "Q3_K_M",
-          "base_quant": "Q3_K_M",
-          "file": "finerich_27B-Q3_K_M.gguf",
-          "size_gib": 12.1884,
-          "parts": 1
-        },
-        {
-          "quant": "Q3_K_L",
-          "base_quant": "Q3_K_L",
-          "file": "finerich_27B-Q3_K_L.gguf",
-          "size_gib": 12.8382,
-          "parts": 1
-        },
-        {
-          "quant": "IQ3_M",
-          "base_quant": "IQ3_M",
-          "file": "finerich_27B-IQ3_M.gguf",
-          "size_gib": 13.4425,
-          "parts": 1
-        },
-        {
-          "quant": "IQ4_XS",
-          "base_quant": "IQ4_XS",
-          "file": "finerich_27B-IQ4_XS.gguf",
-          "size_gib": 14.136,
-          "parts": 1
-        },
-        {
-          "quant": "Q4_0",
-          "base_quant": "Q4_0",
-          "file": "finerich_27B-Q4_0.gguf",
-          "size_gib": 14.9279,
-          "parts": 1
-        },
-        {
-          "quant": "Q4_K_S",
-          "base_quant": "Q4_K_S",
-          "file": "finerich_27B-Q4_K_S.gguf",
-          "size_gib": 14.945,
-          "parts": 1
-        },
-        {
-          "quant": "IQ4_NL",
-          "base_quant": "IQ4_XS",
-          "file": "finerich_27B-IQ4_NL.gguf",
-          "size_gib": 15.9609,
-          "parts": 1
-        },
-        {
-          "quant": "Q4_K_M",
-          "base_quant": "Q4_K_M",
-          "file": "finerich_27B-Q4_K_M.gguf",
-          "size_gib": 15.9609,
-          "parts": 1
-        },
-        {
-          "quant": "Q4_1",
-          "base_quant": "Q4_0",
-          "file": "finerich_27B-Q4_1.gguf",
-          "size_gib": 16.3045,
-          "parts": 1
-        },
-        {
-          "quant": "Q4_K_L",
-          "base_quant": "Q4_K_M",
-          "file": "finerich_27B-Q4_K_L.gguf",
-          "size_gib": 17.2876,
-          "parts": 1
-        },
-        {
-          "quant": "Q5_K_S",
-          "base_quant": "Q5_K_S",
-          "file": "finerich_27B-Q5_K_S.gguf",
-          "size_gib": 17.9321,
-          "parts": 1
-        },
-        {
-          "quant": "Q5_K_M",
-          "base_quant": "Q5_K_M",
-          "file": "finerich_27B-Q5_K_M.gguf",
-          "size_gib": 19.1959,
-          "parts": 1
-        },
-        {
-          "quant": "Q6_K_S",
-          "base_quant": "Q4_K_M",
-          "file": "finerich_27B-Q6_K_S.gguf",
-          "size_gib": 20.9935,
-          "parts": 1
-        },
-        {
-          "quant": "Q6_K",
-          "base_quant": "Q6_K",
-          "file": "finerich_27B-Q6_K.gguf",
-          "size_gib": 21.9277,
-          "parts": 1
-        },
-        {
-          "quant": "Q6_K_L",
-          "base_quant": "Q6_K",
-          "file": "finerich_27B-Q6_K_L.gguf",
-          "size_gib": 22.9577,
-          "parts": 1
-        },
-        {
-          "quant": "Q8_0",
-          "base_quant": "Q8_0",
-          "file": "finerich_27B-Q8_0.gguf",
-          "size_gib": 26.6319,
-          "parts": 1
-        },
-        {
-          "quant": "BF16",
-          "base_quant": "BF16",
-          "file": "finerich_27B-bf16/finerich_27B-bf16-00001-of-00002.gguf",
-          "size_gib": 50.1129,
-          "parts": 2
-        }
-      ],
-      "mmproj_file": "mmproj-finerich_27B-f16.gguf",
-      "local_path": null,
-      "author_sampling": {
-        "temperature": 1.0,
-        "top_k": 20,
-        "top_p": 0.95
-      },
-      "supports_tools": true,
-      "supports_thinking": true,
-      "thinking_switch": true,
       "has_mtp": false,
       "license": null
     },
@@ -936,167 +1118,6 @@
       "thinking_switch": true,
       "has_mtp": true,
       "license": "other"
-    },
-    {
-      "id": "hf-generalreasoning-relic-y2k-20b",
-      "name": "GeneralReasoning_Relic Y2K 20B Chat",
-      "family": "aion",
-      "params_b": 20.356,
-      "n_layers": 50,
-      "n_kv_heads": 8,
-      "head_dim": 128,
-      "n_embd": 4480,
-      "max_ctx": 131072,
-      "use_cases": [
-        "reasoning",
-        "general"
-      ],
-      "active_params_b": null,
-      "is_moe": false,
-      "n_experts": null,
-      "n_active_experts": null,
-      "attention_type": "gqa",
-      "kv_lora_rank": null,
-      "qk_rope_head_dim": null,
-      "sliding_window": 1024,
-      "n_global_layers": 10,
-      "n_kv_layers": null,
-      "vocab_size": 131072,
-      "ollama_tag": "generalreasoning-relic-y2k-20b",
-      "hf_gguf_repo": "bartowski/GeneralReasoning_Relic-Y2K-20B-Chat-GGUF",
-      "lmstudio_search": "generalreasoning-relic-y2k-20b",
-      "quality_rank": 99.0,
-      "score_source": "estimated",
-      "mmproj_gib": 0.0,
-      "recommended_ctx": 16384,
-      "release_date": "2026-12",
-      "source": "hf_live",
-      "downloads": 10105,
-      "notes": "Exact sizes and header read from Hugging Face (15 GGUF files, arch=aion)",
-      "exact_file_size_gib": null,
-      "exact_quant": null,
-      "kv_elems_full": 20480.0,
-      "kv_elems_swa": 81920.0,
-      "recurrent_state_bytes": 0.0,
-      "expert_params_b": null,
-      "n_dense_lead": 0,
-      "lookup_params_b": null,
-      "compute_multiplier": 1.0,
-      "files": [
-        {
-          "quant": "IQ2_XS",
-          "base_quant": "IQ2_XS",
-          "file": "GeneralReasoning_Relic-Y2K-20B-Chat-IQ2_XS.gguf",
-          "size_gib": 10.9938,
-          "parts": 1
-        },
-        {
-          "quant": "Q2_K",
-          "base_quant": "Q2_K",
-          "file": "GeneralReasoning_Relic-Y2K-20B-Chat-Q2_K.gguf",
-          "size_gib": 11.1707,
-          "parts": 1
-        },
-        {
-          "quant": "IQ2_S",
-          "base_quant": "IQ2_XS",
-          "file": "GeneralReasoning_Relic-Y2K-20B-Chat-IQ2_S.gguf",
-          "size_gib": 11.2341,
-          "parts": 1
-        },
-        {
-          "quant": "Q4_0",
-          "base_quant": "Q4_0",
-          "file": "GeneralReasoning_Relic-Y2K-20B-Chat-Q4_0.gguf",
-          "size_gib": 11.406,
-          "parts": 1
-        },
-        {
-          "quant": "IQ3_M",
-          "base_quant": "IQ3_M",
-          "file": "GeneralReasoning_Relic-Y2K-20B-Chat-IQ3_M.gguf",
-          "size_gib": 11.4811,
-          "parts": 1
-        },
-        {
-          "quant": "Q3_K_M",
-          "base_quant": "Q3_K_M",
-          "file": "GeneralReasoning_Relic-Y2K-20B-Chat-Q3_K_M.gguf",
-          "size_gib": 12.006,
-          "parts": 1
-        },
-        {
-          "quant": "Q3_K_L",
-          "base_quant": "Q3_K_L",
-          "file": "GeneralReasoning_Relic-Y2K-20B-Chat-Q3_K_L.gguf",
-          "size_gib": 12.2872,
-          "parts": 1
-        },
-        {
-          "quant": "Q4_1",
-          "base_quant": "Q4_0",
-          "file": "GeneralReasoning_Relic-Y2K-20B-Chat-Q4_1.gguf",
-          "size_gib": 12.4682,
-          "parts": 1
-        },
-        {
-          "quant": "Q4_K_S",
-          "base_quant": "Q4_K_S",
-          "file": "GeneralReasoning_Relic-Y2K-20B-Chat-Q4_K_S.gguf",
-          "size_gib": 13.3936,
-          "parts": 1
-        },
-        {
-          "quant": "Q4_K_M",
-          "base_quant": "Q4_K_M",
-          "file": "GeneralReasoning_Relic-Y2K-20B-Chat-Q4_K_M.gguf",
-          "size_gib": 14.4951,
-          "parts": 1
-        },
-        {
-          "quant": "Q4_K_L",
-          "base_quant": "Q4_K_M",
-          "file": "GeneralReasoning_Relic-Y2K-20B-Chat-Q4_K_L.gguf",
-          "size_gib": 14.7002,
-          "parts": 1
-        },
-        {
-          "quant": "Q5_K_M",
-          "base_quant": "Q5_K_M",
-          "file": "GeneralReasoning_Relic-Y2K-20B-Chat-Q5_K_M.gguf",
-          "size_gib": 15.6133,
-          "parts": 1
-        },
-        {
-          "quant": "Q6_K",
-          "base_quant": "Q6_K",
-          "file": "GeneralReasoning_Relic-Y2K-20B-Chat-Q6_K.gguf",
-          "size_gib": 20.1492,
-          "parts": 1
-        },
-        {
-          "quant": "Q8_0",
-          "base_quant": "Q8_0",
-          "file": "GeneralReasoning_Relic-Y2K-20B-Chat-Q8_0.gguf",
-          "size_gib": 20.1492,
-          "parts": 1
-        },
-        {
-          "quant": "BF16",
-          "base_quant": "BF16",
-          "file": "GeneralReasoning_Relic-Y2K-20B-Chat-bf16.gguf",
-          "size_gib": 37.9223,
-          "parts": 1
-        }
-      ],
-      "mmproj_file": null,
-      "local_path": null,
-      "author_sampling": null,
-      "supports_tools": true,
-      "supports_thinking": true,
-      "thinking_switch": false,
-      "has_mtp": false,
-      "license": "apache-2.0"
     },
     {
       "id": "hf-internscience-sage-a1.5-27b",
