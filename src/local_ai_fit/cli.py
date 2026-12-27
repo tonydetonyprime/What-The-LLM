@@ -28,6 +28,7 @@ from .banner import print_banner
 from .community_data import add_report_advice, load_followed, load_reports, load_traps, save_followed
 from .reports import class_of, model_key, news, regressions, summarize
 from .benchmark import run_llama_bench, run_ollama_bench
+from . import cli_more
 from .catalog import get_all_models
 from .launcher import build_launch_plan, execute_launch_plan
 from .media import analyze_media_models
@@ -2133,6 +2134,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_doc.add_argument("--engine", choices=["auto", *ENGINES], default="auto", help="Program that runs the model")
     p_doc.add_argument("--json", action="store_true", help="Output as JSON")
     p_doc.set_defaults(func=_cmd_doctor)
+
+    cli_more.register(sub)
 
     return parser
 

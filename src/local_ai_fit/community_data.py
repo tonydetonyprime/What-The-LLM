@@ -14,10 +14,12 @@ from typing import Any
 from .config import get_config_dir, load_config
 from .reports import advice, agent_matrix
 from .doctor import TITLES
+from .language import clean_report
 from .setups import clean_setup
 
 SETUPS_URL = "https://raw.githubusercontent.com/tonydetonyprime/What-The-LLM/main/registry/setups.json"
 TRAPS_URL = "https://raw.githubusercontent.com/tonydetonyprime/What-The-LLM/main/registry/traps.json"
+WORDS_URL = "https://raw.githubusercontent.com/tonydetonyprime/What-The-LLM/main/registry/words.json"
 _TTL_SECONDS = 6 * 3600
 _MAX_BYTES = 5_000_000
 
@@ -72,6 +74,19 @@ def load_traps(offline: bool = False, timeout: float = 4.0) -> list[dict[str, An
             counts = {k: int(v) for k, v in raw["losses"].items() if k in TITLES}
             out.append({"board": str(raw["board"])[:80], "os": str(raw["os"])[:10], "people": int(raw["people"]), "losses": counts})
         except (KeyError, TypeError, ValueError, AttributeError):
+            continue
+    return out
+
+
+def load_words(offline: bool = False, timeout: float = 4.0) -> list[dict[str, Any]]:
+    """Tokens per word that others counted, by model."""
+    payload = _shared(WORDS_URL, "words.json", offline, timeout)
+    entries = payload.get("models") if isinstance(payload, dict) else None
+    out = []
+    for raw in entries if isinstance(entries, list) else []:
+        try:
+            out.append({**clean_report(raw), "people": int(raw["people"])})
+        except (KeyError, TypeError, ValueError):
             continue
     return out
 

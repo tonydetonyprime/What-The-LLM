@@ -1,0 +1,17 @@
+name: Share tokens per word
+description: How many tokens a model spends per word in your language.
+title: "[Words] "
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        This form is filled in by `wtl words`. Only the model's name and the counts are kept.
+        Close the issue to remove yours.
+  - type: textarea
+    id: report
+    attributes:
+      label: Words report
+      description: Filled in by What The LLM.
+      render: json
+    validations:
+      required: true
