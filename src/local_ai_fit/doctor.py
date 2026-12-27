@@ -10,10 +10,12 @@ is announced: measure before and after (``wtl doctor --measure``).
 from __future__ import annotations
 
 import ctypes
+import glob
 import json
 import os
 import platform
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -153,6 +155,136 @@ def _ram_findings(sticks: list[dict[str, Any]] | None, soldered: bool) -> list[F
     return out
 
 
+# --------------------------------------------------------------------------- drives
+
+
+def duration(gib: float, mbs: float) -> str:
+    """How long reading ``gib`` takes at ``mbs`` million bytes a second."""
+    seconds = gib * 1024**3 / (mbs * 1e6)
+    if seconds < 1:
+        return "under a second"
+    if seconds < 90:
+        return f"about {seconds:.0f} s"
+    return f"about {int(seconds // 60)} min {int(seconds % 60):02d} s"
+
+
+def _disk_findings(disks: list[dict[str, Any]], system: dict[str, Any] | None) -> list[Finding]:
+    fast = [d for d in [*disks, *([system] if system else [])] if d.get("kind") == "ssd"]
+    best = max(fast, key=lambda d: (d.get("read_mbs") or 0, d.get("free_gib") or 0), default=None)
+    out = []
+    for disk in disks:
+        kind, where, speed = disk["kind"], f"{disk['drive']} ({disk['what']})", disk.get("read_mbs")
+        models = disk.get("models") or []
+        big = max(models, key=lambda m: m["gib"], default=None)
+        measured = f" It reads at {speed:,.0f} MB/s (measured just now)" if speed else ""
+        if kind in ("hdd", "network"):
+            found = f"Models sit on {'a hard disk' if kind == 'hdd' else 'a network drive'}: {where}."
+            if measured:
+                found += measured + (f": the largest, {big['name']} ({big['gib']:.1f} GiB), takes {duration(big['gib'], speed)} to read." if big else ".")
+                if big and best and best.get("read_mbs"):
+                    found += f" The SSD {best['drive']} reads at {best['read_mbs']:,.0f} MB/s: {duration(big['gib'], best['read_mbs'])}."
+            fix = "Move the models to an SSD inside this PC and point the app to the new folder."
+            total = sum(m["gib"] for m in models)
+            if best and best.get("free_gib") is not None and total:
+                room = best["free_gib"] - 5  # Leave some free space on the drive.
+                if total <= room:
+                    fix = (f"All of them ({total:.0f} GiB) fit on {best['drive']}, which has {best['free_gib']:.0f} GiB free: "
+                           "move the models folder there and point the app to it.")
+                else:
+                    fix = f"They take {total:.0f} GiB and {best['drive']} has {best['free_gib']:.0f} GiB free, so not all of them fit. "
+                    fix += (f"Move only the ones you use most (about {room:.0f} GiB fit while keeping 5 GiB free) and leave a link in their old place."
+                            if room >= 1 else "Free some space on it first, or add a second SSD.")
+            out.append(Finding("model-disk", "loss", found,
+                               "Loading a model. A model bigger than the free memory is also read from there while answering.", fix))
+        elif kind == "usb":
+            out.append(Finding("model-disk", "info", f"Models sit on a USB drive: {where}.{measured + '.' if measured else ''}",
+                               "Loading a model is limited by the USB link."))
+        elif kind == "ssd":
+            out.append(Finding("model-disk", "ok", f"Models sit on an SSD: {where}.{measured + '.' if measured else ''}"))
+        else:
+            out.append(Finding("model-disk", "unknown", f"The kind of drive cannot be read: {where}."))
+    return out
+
+
+_LARGE_ENOUGH = 200 * 1024**2  # A smaller file is read too quickly to time.
+
+
+def model_size(path: str) -> int:
+    """Bytes of a model file, with its other parts when it is split."""
+    file = Path(path)
+    split = re.match(r"(.*)-\d{5}-of-(\d{5})\.gguf$", file.name, re.IGNORECASE)
+    if split:
+        return sum(p.stat().st_size for p in file.parent.glob(f"{glob.escape(split.group(1))}-*-of-{split.group(2)}.gguf"))
+    return file.stat().st_size
+
+
+def largest_file(folder: str, limit: int = 20000) -> str | None:
+    """The biggest file below ``folder``, looking at no more than ``limit`` files."""
+    best, size, seen = None, _LARGE_ENOUGH - 1, 0
+    for root, _, names in os.walk(folder):
+        for name in names:
+            path = os.path.join(root, name)
+            try:
+                if os.path.getsize(path) > size:
+                    best, size = path, os.path.getsize(path)
+            except OSError:
+                pass
+            seen += 1
+            if seen >= limit:
+                return best
+    return best
+
+
+def read_speed(path: str, seconds: float = 3.0, chunk_mib: int = 8) -> float | None:
+    """MB/s of reading a file from its drive, without the system's file cache. Only reads."""
+    size = chunk_mib * 1024**2
+    total, start = 0, 0.0
+    try:
+        if sys.platform == "win32":
+            kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+            kernel.CreateFileW.restype = ctypes.c_void_p
+            kernel.CreateFileW.argtypes = [ctypes.c_wchar_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p,
+                                           ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p]
+            kernel.VirtualAlloc.restype = ctypes.c_void_p
+            kernel.VirtualAlloc.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_uint32, ctypes.c_uint32]
+            kernel.ReadFile.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint32, ctypes.POINTER(ctypes.c_uint32), ctypes.c_void_p]
+            kernel.CloseHandle.argtypes = [ctypes.c_void_p]
+            kernel.VirtualFree.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_uint32]
+            # Read access, shared with others, existing file, no buffering, read in order.
+            handle = kernel.CreateFileW(path, 0x80000000, 1, None, 3, 0x20000000 | 0x08000000, None)
+            if handle in (None, ctypes.c_void_p(-1).value):
+                return None
+            buffer = kernel.VirtualAlloc(None, size, 0x3000, 0x04)  # Page aligned, as unbuffered reads need.
+            try:
+                read = ctypes.c_uint32()
+                start = time.perf_counter()
+                while time.perf_counter() - start < seconds and kernel.ReadFile(handle, buffer, size, ctypes.byref(read), None) and read.value:
+                    total += read.value
+                    if read.value < size:
+                        break
+            finally:
+                elapsed = time.perf_counter() - start
+                kernel.VirtualFree(buffer, 0, 0x8000)
+                kernel.CloseHandle(handle)
+        else:
+            with open(path, "rb", buffering=0) as handle:
+                if sys.platform == "darwin":
+                    import fcntl
+
+                    fcntl.fcntl(handle.fileno(), 48, 1)  # F_NOCACHE
+                else:
+                    os.posix_fadvise(handle.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
+                start = time.perf_counter()
+                while time.perf_counter() - start < seconds and (chunk := handle.read(size)):
+                    total += len(chunk)
+                elapsed = time.perf_counter() - start
+    except (OSError, AttributeError, ValueError):
+        return None
+    if total < 64 * 1024**2 or elapsed <= 0:
+        return None
+    return round(total / elapsed / 1e6)
+
+
 # --------------------------------------------------------------------------- everything else
 
 
@@ -254,20 +386,7 @@ def judge(facts: dict[str, Any]) -> list[Finding]:
             "A bigger model can be allowed until the next restart with `sudo sysctl iogpu.wired_limit_mb=<MB>`; leave memory for the system.",
         ))
 
-    for disk in facts.get("model_disks") or []:
-        kind, where = disk["kind"], f"{disk['drive']} ({disk['what']})"
-        if kind in ("hdd", "network"):
-            out.append(Finding(
-                "model-disk", "loss", f"Models sit on {'a hard disk' if kind == 'hdd' else 'a network drive'}: {where}.",
-                "Loading a model. A model bigger than the free memory is also read from there while answering.",
-                "Move the models to an SSD inside this PC and point the app to the new folder.",
-            ))
-        elif kind == "usb":
-            out.append(Finding("model-disk", "info", f"Models sit on a USB drive: {where}.", "Loading a model is limited by the USB link."))
-        elif kind == "ssd":
-            out.append(Finding("model-disk", "ok", f"Models sit on an SSD: {where}."))
-        else:
-            out.append(Finding("model-disk", "unknown", f"The kind of drive cannot be read: {where}."))
+    out += _disk_findings(facts.get("model_disks") or [], facts.get("system_disk"))
 
     order = {"loss": 0, "unknown": 1, "info": 2, "ok": 3}
     return sorted(out, key=lambda f: order[f.state])
@@ -411,21 +530,59 @@ def drive_kind(path: str) -> tuple[str, str]:
         return path, "unknown"
 
 
-def model_folders(model_files: list[tuple[str, str]]) -> list[dict[str, str]]:
+def model_folders(model_files: list[tuple[str, str]]) -> list[dict[str, Any]]:
     """One entry per drive that holds models, from ``(path, which program)`` pairs."""
-    disks: dict[str, tuple[str, dict[str, int]]] = {}  # drive -> (kind, {program: model files})
+    disks: dict[str, dict[str, Any]] = {}
     seen: dict[str, tuple[str, str]] = {}
     for path, program in dict.fromkeys(model_files):
         anchor = Path(path).anchor if sys.platform == "win32" else str(Path(path).parent)
         if anchor not in seen:
             seen[anchor] = drive_kind(path)
         drive, kind = seen[anchor]
-        programs = disks.setdefault(drive, (kind, {}))[1]
-        programs[program] = programs.get(program, 0) + Path(path).is_file()
-    return [{
-        "drive": drive, "kind": kind,
-        "what": ", ".join(f"{count} {program} model file{'s' if count > 1 else ''}" if count else program for program, count in programs.items()),
-    } for drive, (kind, programs) in disks.items()]
+        disk = disks.setdefault(drive, {"drive": drive, "kind": kind, "programs": {}, "models": [], "sample": None, "folders": []})
+        disk["programs"].setdefault(program, 0)
+        try:
+            if Path(path).is_file():
+                disk["programs"][program] += 1
+                size = model_size(path)
+                disk["models"].append({"name": Path(path).stem.split("-00001-of-")[0], "gib": round(size / 1024**3, 2)})
+                if size >= _LARGE_ENOUGH and (disk["sample"] is None or size > os.path.getsize(disk["sample"])):
+                    disk["sample"] = path
+            else:
+                disk["folders"].append(path)
+        except OSError:
+            pass
+    out = []
+    for disk in disks.values():
+        sample = disk.pop("sample")
+        for folder in disk.pop("folders"):
+            sample = sample or largest_file(folder)
+        disk["what"] = ", ".join(f"{count} {program} model file{'s' if count > 1 else ''}" if count else program
+                                 for program, count in disk.pop("programs").items())
+        out.append({**disk, "sample": sample})
+    return out
+
+
+def _free_gib(drive: str) -> float | None:
+    try:
+        return round(shutil.disk_usage(drive + "\\" if drive.endswith(":") else drive).free / 1024**3, 1)
+    except OSError:
+        return None
+
+
+def measured_drives(files: list[tuple[str, str]]) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
+    """The drives holding models with their free space and read speed, and the system drive."""
+    disks = model_folders(files)
+    for disk in disks:
+        sample = disk.pop("sample")
+        disk["read_mbs"] = read_speed(sample) if sample else None
+        disk["free_gib"] = _free_gib(disk["drive"])
+    home = str(Path.home())
+    drive, kind = drive_kind(home)
+    system = None
+    if drive not in {d["drive"] for d in disks}:
+        system = {"drive": drive, "kind": kind, "free_gib": _free_gib(drive), "read_mbs": None}
+    return disks, system
 
 
 def model_files() -> list[tuple[str, str]]:
@@ -488,6 +645,7 @@ def board_name() -> str:
 def collect(hw: Any, files: list[tuple[str, str]], llama_sees_gpu: bool | None = None, lms_runtime: str = "") -> dict[str, Any]:
     """Read what :func:`judge` needs. Only reads; never changes a setting."""
     system = platform.system()
+    disks, system_disk = measured_drives(files)
     apple = any(g.vendor == "apple" for g in hw.gpus)
     wired = _run(["sysctl", "-n", "iogpu.wired_limit_mb"]).strip() if apple else ""
     return {
@@ -504,7 +662,8 @@ def collect(hw: Any, files: list[tuple[str, str]], llama_sees_gpu: bool | None =
         "on_battery": _on_battery(),
         "power_saver": _power_saver(),
         "wired_limit_mb": int(wired) if wired.isdigit() else None,
-        "model_disks": model_folders(files),
+        "model_disks": disks,
+        "system_disk": system_disk,
         "board": board_name(),
     }
 

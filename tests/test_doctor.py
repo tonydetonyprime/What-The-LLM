@@ -82,6 +82,19 @@ def test_what_cannot_be_read_is_said_to_be_so():
     assert found == {"gpu-power": "unknown", "model-disk": "unknown"}
 
 
+def test_drive_findings_compute_reading_times_and_say_when_models_do_not_fit():
+    assert doctor.duration(16.2, 111) == "about 2 min 36 s"
+    disks = [{"drive": "E:", "kind": "hdd", "what": "LM Studio", "read_mbs": 100, "free_gib": 400,
+              "models": [{"name": "big", "gib": 16.0}, {"name": "small", "gib": 4.0}]}]
+    system = {"drive": "C:", "kind": "ssd", "free_gib": 18.0, "read_mbs": None}
+    (finding,) = doctor.judge({"soldered": True, "model_disks": disks, "system_disk": system})
+    assert "big (16.0 GiB), takes about 2 min 52 s" in finding.found and "SSD C:" not in finding.found
+    assert "20 GiB and C: has 18 GiB free" in finding.fix and "about 13 GiB fit" in finding.fix
+    system.update(free_gib=200.0, read_mbs=2000)
+    (finding,) = doctor.judge({"soldered": True, "model_disks": disks, "system_disk": system})
+    assert "The SSD C: reads at 2,000 MB/s: about 9 s." in finding.found and "All of them (20 GiB) fit on C:" in finding.fix
+
+
 def test_resizable_bar_is_only_mentioned_for_cards_that_have_it():
     facts = {"soldered": True, "bar1_mib": 256, "gpus": [{"vendor": "nvidia", "vram_gib": 24, "compute": "8.6"}]}
     assert states(facts) == {"resizable-bar": "info"}
