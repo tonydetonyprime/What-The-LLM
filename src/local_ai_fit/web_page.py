@@ -601,13 +601,16 @@ a.btn:not(.primary) { color: var(--text); }
         <div id="wText" hidden>
           <div id="wTry">
             <h2>2. Your requests</h2>
-            <p class="small">Paste things you really ask an AI. Leave it empty to use our examples.</p>
+            <p class="small">Paste things you really ask an AI. Nothing in mind? Leave it empty: our examples are used.</p>
             <div id="wRequests"></div>
             <div class="actions" id="wImageRow" hidden><label class="field">Your picture<input type="file" id="wImage" accept="image/png,image/jpeg,image/webp"></label></div>
             <div class="actions"><button class="btn" id="wAdd">Add a request</button></div>
           </div>
-          <div class="actions"><label class="field">Our examples are in<select id="wLang" style="width:180px"></select></label></div>
-          <details class="more" id="wOursBox"><summary class="btn small">See our examples</summary><div id="wOurs"></div></details>
+          <details class="more" id="wOursBox"><summary class="btn small">See our examples</summary>
+            <p class="small">Used only when you write nothing yourself. Choose the language you work in: a model can be good in English and poor in another.</p>
+            <label class="field">Language<select id="wLang" style="width:180px"></select></label>
+            <div id="wOurs"></div>
+          </details>
           <div id="wLocal">
             <h2>3. Models to compare</h2>
             <p class="small">Each one answers in turn. Then you choose the best answer without knowing which model wrote it.</p>
