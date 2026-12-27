@@ -34,7 +34,7 @@ def render_page(options: dict[str, Any]) -> str:
     # "<" is escaped so that no model name can close the script element.
     data = json.dumps(options, ensure_ascii=False).replace("<", "\\u003c")
     return (
-        _PAGE.replace("__LOGO__", logo.replace('width="256" height="256"', 'width="128" height="128"'))
+        _PAGE.replace("__LOGO__", logo.replace('width="256" height="256"', 'class="flower" width="128" height="128"'))
         .replace("__FAVICON__", favicon)
         .replace("__OPTIONS__", data)
     )
@@ -66,7 +66,7 @@ _PAGE = r"""<!DOCTYPE html>
   --ease: cubic-bezier(.32, .72, 0, 1);
   --page: linear-gradient(180deg, #4a1d33 0, #321b28 240px, #231c20 560px, #1c1c1e 900px); --thumb: #63636a; --glass: rgba(57,57,60,.82); --shadow: rgba(0,0,0,.34); --hover: rgba(255,255,255,.045);
   --warn-text: #ffd08a; --bad-text: #ffb3ae; --code: #121214; --petal-color: #ffa3c1;
-  --word-1: #ffd3e1; --word-2: #ffa3c1; --word-3: #ff7fa8;
+  --word-1: #ffd3e1; --word-2: #ffa3c1; --word-3: #ff7fa8; --bloom-back: #54253b;
   --meter-1: #ff7fa8; --meter-2: #ffaec9; --meter-3: #ffd9e6; --meter-4: #b4617d; --meter-5: #7d4a5c;
 }
 /* Light: white blushing into blossom pink, with the deep plum of the flower's heart for text */
@@ -80,7 +80,7 @@ _PAGE = r"""<!DOCTYPE html>
   --page: linear-gradient(180deg, #ffd5e5 0, #ffe8f0 220px, #fff6f9 520px, #ffffff 900px);
   --thumb: #ffffff; --glass: rgba(255,255,255,.76); --shadow: rgba(150,35,80,.14); --hover: rgba(180,35,90,.05);
   --warn-text: #875000; --bad-text: #9c1f18; --code: #fff8fa; --petal-color: #ff9dbd;
-  --word-1: #ff6f9e; --word-2: #e8507f; --word-3: #b4235a;
+  --word-1: #ff6f9e; --word-2: #e8507f; --word-3: #b4235a; --bloom-back: #ffd3e3;
   --meter-1: #f0568a; --meter-2: #ff94b8; --meter-3: #f9b9d0; --meter-4: #a94f6d; --meter-5: #6e3347;
 }
 * { box-sizing: border-box; }
@@ -145,8 +145,12 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
 
 /* The blossom writes the title, then settles behind it and keeps swaying */
 .brand { cursor: pointer; }
-.bloom { position: absolute; left: 14px; top: -6px; opacity: .26; transform: rotate(-14deg); pointer-events: none; }
-.bloom svg { display: block; animation: sway 7s ease-in-out infinite alternate; }
+/* The flower is faint, so a solid copy of its shape, in the colour behind it, keeps the falling petals underneath. */
+.bloom { position: absolute; left: 14px; top: -6px; width: 128px; height: 128px; transform: rotate(-14deg); pointer-events: none; }
+.bloom svg { position: absolute; inset: 0; display: block; animation: sway 7s ease-in-out infinite alternate; }
+.bloom svg.back { fill: var(--bloom-back); stroke: var(--bloom-back); stroke-width: 9; stroke-linejoin: round; opacity: var(--back, 1); }
+.bloom svg.flower { opacity: var(--fade, .26); }
+.showering .brand { z-index: 51; }  /* The petal shower passes under the flower and its title too */
 @keyframes sway { from { transform: rotate(-9deg) scale(.97); } to { transform: rotate(11deg) scale(1.04); } }
 
 /* The wordmark is written by the script under the header */
@@ -387,7 +391,7 @@ a.btn:not(.primary) { color: var(--text); }
     <i style="--x:96%;--y:102px;--s:11px;--r:-40deg;--o:0.35;--b:2.5px;--t:18s;--w:-14s"></i>
   </div>
   <div class="brand" id="brand">
-    <span class="bloom" aria-hidden="true">__LOGO__</span>
+    <span class="bloom" aria-hidden="true"><svg class="back" viewBox="0 0 256 256"><path d="M128 128C108 112 82 92 86 64C90 40 108 26 121 30L128 42L135 30C148 26 166 40 170 64C174 92 148 112 128 128Z" transform="rotate(0 128 128)"/><path d="M128 128C108 112 82 92 86 64C90 40 108 26 121 30L128 42L135 30C148 26 166 40 170 64C174 92 148 112 128 128Z" transform="rotate(72 128 128)"/><path d="M128 128C108 112 82 92 86 64C90 40 108 26 121 30L128 42L135 30C148 26 166 40 170 64C174 92 148 112 128 128Z" transform="rotate(144 128 128)"/><path d="M128 128C108 112 82 92 86 64C90 40 108 26 121 30L128 42L135 30C148 26 166 40 170 64C174 92 148 112 128 128Z" transform="rotate(216 128 128)"/><path d="M128 128C108 112 82 92 86 64C90 40 108 26 121 30L128 42L135 30C148 26 166 40 170 64C174 92 148 112 128 128Z" transform="rotate(288 128 128)"/></svg>__LOGO__</span>
     <svg class="wordmark" viewBox="0 0 545 104" role="img" aria-label="What The LLM">
       <defs><linearGradient id="wordmarkFill" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="545" y2="0">
         <stop offset="0" style="stop-color: var(--word-1)"/><stop offset=".5" style="stop-color: var(--word-2)"/><stop offset="1" style="stop-color: var(--word-3)"/>
@@ -469,7 +473,8 @@ a.btn:not(.primary) { color: var(--text); }
   }
   function place(at, home, scale, angle, opacity, front) {
     bloom.style.transform = `translate(${at.x - home.x}px, ${at.y - home.y}px) rotate(${angle}deg) scale(${scale})`;
-    bloom.style.opacity = opacity;
+    bloom.style.setProperty('--fade', opacity);
+    bloom.style.setProperty('--back', 0);  // In flight the flower is see-through; the solid copy returns once it has landed.
     bloom.style.zIndex = front;
   }
   function rest() {
@@ -2294,9 +2299,11 @@ function petalShower(theme) {
     box.append(petal);
   }
   document.body.append(box);
-  setTimeout(() => box.remove(), 3300);
+  document.documentElement.classList.add('showering');
+  clearTimeout(showerEnd);
+  showerEnd = setTimeout(() => { box.remove(); document.documentElement.classList.remove('showering'); }, 3300);
 }
-let petalTurn = 0;
+let petalTurn = 0, showerEnd = 0;
 $('#themeBtn').addEventListener('click', () => {
   petalTurn += 72;
   $('#themeBtn svg').style.rotate = petalTurn + 'deg';
