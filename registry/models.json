@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "updated_at": 1798442117.0,
-  "updated_at_iso": "2026-12-28T07:15:16Z",
+  "updated_at": 1798528278.0,
+  "updated_at_iso": "2026-12-29T07:11:18Z",
   "sources": {
     "ollama": 286,
     "openrouter": 119,
@@ -37,14 +37,14 @@
   "count": 35,
   "models": [
     {
-      "id": "hf-mentx-medai-mentx-medground-9b",
-      "name": "MentX MedAI_MentX MedGround 9B",
+      "id": "hf-waltonfuture-qwen3.8-27b-riemann-8k",
+      "name": "WaltonFuture_Qwen3.8 27B Riemann 8K",
       "family": "qwen35",
-      "params_b": 9.197,
-      "n_layers": 32,
+      "params_b": 26.896,
+      "n_layers": 64,
       "n_kv_heads": 4,
       "head_dim": 256,
-      "n_embd": 4096,
+      "n_embd": 5120,
       "max_ctx": 262144,
       "use_cases": [
         "vision",
@@ -59,24 +59,555 @@
       "qk_rope_head_dim": null,
       "sliding_window": null,
       "n_global_layers": null,
-      "n_kv_layers": 8,
+      "n_kv_layers": 16,
       "vocab_size": 248320,
-      "ollama_tag": "mentx-medai-mentx-medground-9b",
-      "hf_gguf_repo": "bartowski/MentX-MedAI_MentX-MedGround-9B-GGUF",
-      "lmstudio_search": "mentx-medai-mentx-medground-9b",
-      "quality_rank": 78.2,
-      "score_source": "estimated",
-      "mmproj_gib": 0.855,
+      "ollama_tag": "waltonfuture-qwen3.8-27b-riemann-8k",
+      "hf_gguf_repo": "bartowski/WaltonFuture_Qwen3.8-27B-Riemann-8K-GGUF",
+      "lmstudio_search": "waltonfuture-qwen3.8-27b-riemann-8k",
+      "quality_rank": 96.5,
+      "score_source": "curated",
+      "mmproj_gib": 0.864,
+      "recommended_ctx": 16384,
+      "release_date": "2026-12",
+      "source": "hf_live",
+      "downloads": 0,
+      "notes": "Exact sizes and header read from Hugging Face (25 GGUF files, arch=qwen35)",
+      "exact_file_size_gib": null,
+      "exact_quant": null,
+      "kv_elems_full": 32768.0,
+      "kv_elems_swa": 0.0,
+      "recurrent_state_bytes": 156893184.0,
+      "expert_params_b": null,
+      "n_dense_lead": 0,
+      "lookup_params_b": null,
+      "compute_multiplier": 1.0,
+      "files": [
+        {
+          "quant": "IQ2_XXS",
+          "base_quant": "IQ2_XS",
+          "file": "WaltonFuture_Qwen3.8-27B-Riemann-8K-IQ2_XXS.gguf",
+          "size_gib": 7.9609,
+          "parts": 1
+        },
+        {
+          "quant": "IQ2_XS",
+          "base_quant": "IQ2_XS",
+          "file": "WaltonFuture_Qwen3.8-27B-Riemann-8K-IQ2_XS.gguf",
+          "size_gib": 8.1727,
+          "parts": 1
+        },
+        {
+          "quant": "IQ2_S",
+          "base_quant": "IQ2_XS",
+          "file": "WaltonFuture_Qwen3.8-27B-Riemann-8K-IQ2_S.gguf",
+          "size_gib": 8.7288,
+          "parts": 1
+        },
+        {
+          "quant": "IQ2_M",
+          "base_quant": "IQ2_XS",
+          "file": "WaltonFuture_Qwen3.8-27B-Riemann-8K-IQ2_M.gguf",
+          "size_gib": 9.5004,
+          "parts": 1
+        },
+        {
+          "quant": "Q2_K",
+          "base_quant": "Q2_K",
+          "file": "WaltonFuture_Qwen3.8-27B-Riemann-8K-Q2_K.gguf",
+          "size_gib": 9.7772,
+          "parts": 1
+        },
+        {
+          "quant": "IQ3_XXS",
+          "base_quant": "IQ3_XXS",
+          "file": "WaltonFuture_Qwen3.8-27B-Riemann-8K-IQ3_XXS.gguf",
+          "size_gib": 11.1906,
+          "parts": 1
+        },
+        {
+          "quant": "Q3_K_S",
+          "base_quant": "Q3_K_M",
+          "file": "WaltonFuture_Qwen3.8-27B-Riemann-8K-Q3_K_S.gguf",
+          "size_gib": 11.5687,
+          "parts": 1
+        },
+        {
+          "quant": "IQ3_XS",
+          "base_quant": "IQ3_XXS",
+          "file": "WaltonFuture_Qwen3.8-27B-Riemann-8K-IQ3_XS.gguf",
+          "size_gib": 11.6246,
+          "parts": 1
+        },
+        {
+          "quant": "Q3_K_M",
+          "base_quant": "Q3_K_M",
+          "file": "WaltonFuture_Qwen3.8-27B-Riemann-8K-Q3_K_M.gguf",
+          "size_gib": 12.1884,
+          "parts": 1
+        },
+        {
+          "quant": "Q3_K_L",
+          "base_quant": "Q3_K_L",
+          "file": "WaltonFuture_Qwen3.8-27B-Riemann-8K-Q3_K_L.gguf",
+          "size_gib": 12.8382,
+          "parts": 1
+        },
+        {
+          "quant": "IQ3_M",
+          "base_quant": "IQ3_M",
+          "file": "WaltonFuture_Qwen3.8-27B-Riemann-8K-IQ3_M.gguf",
+          "size_gib": 13.4425,
+          "parts": 1
+        },
+        {
+          "quant": "IQ4_XS",
+          "base_quant": "IQ4_XS",
+          "file": "WaltonFuture_Qwen3.8-27B-Riemann-8K-IQ4_XS.gguf",
+          "size_gib": 14.136,
+          "parts": 1
+        },
+        {
+          "quant": "Q4_0",
+          "base_quant": "Q4_0",
+          "file": "WaltonFuture_Qwen3.8-27B-Riemann-8K-Q4_0.gguf",
+          "size_gib": 14.9279,
+          "parts": 1
+        },
+        {
+          "quant": "Q4_K_S",
+          "base_quant": "Q4_K_S",
+          "file": "WaltonFuture_Qwen3.8-27B-Riemann-8K-Q4_K_S.gguf",
+          "size_gib": 14.945,
+          "parts": 1
+        },
+        {
+          "quant": "IQ4_NL",
+          "base_quant": "IQ4_XS",
+          "file": "WaltonFuture_Qwen3.8-27B-Riemann-8K-IQ4_NL.gguf",
+          "size_gib": 15.9609,
+          "parts": 1
+        },
+        {
+          "quant": "Q4_K_M",
+          "base_quant": "Q4_K_M",
+          "file": "WaltonFuture_Qwen3.8-27B-Riemann-8K-Q4_K_M.gguf",
+          "size_gib": 15.9609,
+          "parts": 1
+        },
+        {
+          "quant": "Q4_1",
+          "base_quant": "Q4_0",
+          "file": "WaltonFuture_Qwen3.8-27B-Riemann-8K-Q4_1.gguf",
+          "size_gib": 16.3045,
+          "parts": 1
+        },
+        {
+          "quant": "Q4_K_L",
+          "base_quant": "Q4_K_M",
+          "file": "WaltonFuture_Qwen3.8-27B-Riemann-8K-Q4_K_L.gguf",
+          "size_gib": 17.2876,
+          "parts": 1
+        },
+        {
+          "quant": "Q5_K_S",
+          "base_quant": "Q5_K_S",
+          "file": "WaltonFuture_Qwen3.8-27B-Riemann-8K-Q5_K_S.gguf",
+          "size_gib": 17.9321,
+          "parts": 1
+        },
+        {
+          "quant": "Q5_K_M",
+          "base_quant": "Q5_K_M",
+          "file": "WaltonFuture_Qwen3.8-27B-Riemann-8K-Q5_K_M.gguf",
+          "size_gib": 19.1959,
+          "parts": 1
+        },
+        {
+          "quant": "Q6_K_S",
+          "base_quant": "Q4_K_M",
+          "file": "WaltonFuture_Qwen3.8-27B-Riemann-8K-Q6_K_S.gguf",
+          "size_gib": 20.9935,
+          "parts": 1
+        },
+        {
+          "quant": "Q6_K",
+          "base_quant": "Q6_K",
+          "file": "WaltonFuture_Qwen3.8-27B-Riemann-8K-Q6_K.gguf",
+          "size_gib": 21.9277,
+          "parts": 1
+        },
+        {
+          "quant": "Q6_K_L",
+          "base_quant": "Q6_K",
+          "file": "WaltonFuture_Qwen3.8-27B-Riemann-8K-Q6_K_L.gguf",
+          "size_gib": 22.9577,
+          "parts": 1
+        },
+        {
+          "quant": "Q8_0",
+          "base_quant": "Q8_0",
+          "file": "WaltonFuture_Qwen3.8-27B-Riemann-8K-Q8_0.gguf",
+          "size_gib": 26.6319,
+          "parts": 1
+        },
+        {
+          "quant": "BF16",
+          "base_quant": "BF16",
+          "file": "WaltonFuture_Qwen3.8-27B-Riemann-8K-bf16/WaltonFuture_Qwen3.8-27B-Riemann-8K-bf16-00001-of-00002.gguf",
+          "size_gib": 50.1129,
+          "parts": 2
+        }
+      ],
+      "mmproj_file": "mmproj-WaltonFuture_Qwen3.8-27B-Riemann-8K-f16.gguf",
+      "local_path": null,
+      "author_sampling": null,
+      "supports_tools": true,
+      "supports_thinking": true,
+      "thinking_switch": true,
+      "has_mtp": false,
+      "license": null
+    },
+    {
+      "id": "hf-nvidia-nemotron-labs-dory2.0-4b-nvfp4",
+      "name": "NVIDIA Nemotron Labs Dory2.0 4B NVFP4",
+      "family": "dory2",
+      "params_b": 4.116,
+      "n_layers": 52,
+      "n_kv_heads": 8,
+      "head_dim": 128,
+      "n_embd": 3072,
+      "max_ctx": 262144,
+      "use_cases": [
+        "general",
+        "fast"
+      ],
+      "active_params_b": null,
+      "is_moe": false,
+      "n_experts": null,
+      "n_active_experts": null,
+      "attention_type": "gqa",
+      "kv_lora_rank": null,
+      "qk_rope_head_dim": null,
+      "sliding_window": null,
+      "n_global_layers": null,
+      "n_kv_layers": 6,
+      "vocab_size": 131072,
+      "ollama_tag": "nvidia-nemotron-labs-dory2.0-4b-nvfp4",
+      "hf_gguf_repo": "nvidia/NVIDIA-Nemotron-Labs-Dory2.0-4B-NVFP4-GGUF",
+      "lmstudio_search": "nvidia-nemotron-labs-dory2.0-4b-nvfp4",
+      "quality_rank": 80.0,
+      "score_source": "curated",
+      "mmproj_gib": 0.0,
       "recommended_ctx": 8192,
       "release_date": "2026-12",
       "source": "hf_live",
-      "downloads": 1461,
-      "notes": "Exact sizes and header read from Hugging Face (22 GGUF files, arch=qwen35)",
+      "downloads": 0,
+      "notes": "Exact sizes and header read from Hugging Face (1 GGUF files, arch=dory2)",
       "exact_file_size_gib": null,
       "exact_quant": null,
-      "kv_elems_full": 16384.0,
+      "kv_elems_full": 30720.0,
       "kv_elems_swa": 0.0,
-      "recurrent_state_bytes": 52690944.0,
+      "recurrent_state_bytes": 46792704.0,
+      "expert_params_b": null,
+      "n_dense_lead": 0,
+      "lookup_params_b": null,
+      "compute_multiplier": 2.385,
+      "files": [
+        {
+          "quant": "NVFP4",
+          "base_quant": "Q4_K_M",
+          "file": "NVIDIA-Nemotron-Labs-Dory2.0-4B-NVFP4.gguf",
+          "size_gib": 4.3214,
+          "parts": 1
+        }
+      ],
+      "mmproj_file": null,
+      "local_path": null,
+      "author_sampling": {
+        "temperature": 1.0,
+        "top_p": 0.95
+      },
+      "supports_tools": true,
+      "supports_thinking": true,
+      "thinking_switch": true,
+      "has_mtp": false,
+      "license": "other"
+    },
+    {
+      "id": "hf-cyclone-labs-spiced-musings-30b",
+      "name": "Cyclone Labs_Spiced Musings 30B",
+      "family": "muse-glimmer",
+      "params_b": 27.855,
+      "n_layers": 52,
+      "n_kv_heads": 2,
+      "head_dim": 128,
+      "n_embd": 6656,
+      "max_ctx": 1048576,
+      "use_cases": [
+        "vision",
+        "general"
+      ],
+      "active_params_b": null,
+      "is_moe": false,
+      "n_experts": null,
+      "n_active_experts": null,
+      "attention_type": "gqa",
+      "kv_lora_rank": null,
+      "qk_rope_head_dim": null,
+      "sliding_window": 2048,
+      "n_global_layers": 13,
+      "n_kv_layers": null,
+      "vocab_size": 202048,
+      "ollama_tag": "cyclone-labs-spiced-musings-30b",
+      "hf_gguf_repo": "bartowski/Cyclone-Labs_Spiced-Musings-30B-GGUF",
+      "lmstudio_search": "cyclone-labs-spiced-musings-30b",
+      "quality_rank": 84.0,
+      "score_source": "estimated",
+      "mmproj_gib": 3.585,
+      "recommended_ctx": 16384,
+      "release_date": "2026-12",
+      "source": "hf_live",
+      "downloads": 0,
+      "notes": "Exact sizes and header read from Hugging Face (25 GGUF files, arch=muse-glimmer)",
+      "exact_file_size_gib": null,
+      "exact_quant": null,
+      "kv_elems_full": 6656.0,
+      "kv_elems_swa": 19968.0,
+      "recurrent_state_bytes": 0.0,
+      "expert_params_b": null,
+      "n_dense_lead": 0,
+      "lookup_params_b": null,
+      "compute_multiplier": 1.0,
+      "files": [
+        {
+          "quant": "IQ2_XXS",
+          "base_quant": "IQ2_XS",
+          "file": "Cyclone-Labs_Spiced-Musings-30B-IQ2_XXS.gguf",
+          "size_gib": 8.1778,
+          "parts": 1
+        },
+        {
+          "quant": "IQ2_XS",
+          "base_quant": "IQ2_XS",
+          "file": "Cyclone-Labs_Spiced-Musings-30B-IQ2_XS.gguf",
+          "size_gib": 8.4687,
+          "parts": 1
+        },
+        {
+          "quant": "IQ2_S",
+          "base_quant": "IQ2_XS",
+          "file": "Cyclone-Labs_Spiced-Musings-30B-IQ2_S.gguf",
+          "size_gib": 9.0078,
+          "parts": 1
+        },
+        {
+          "quant": "IQ2_M",
+          "base_quant": "IQ2_XS",
+          "file": "Cyclone-Labs_Spiced-Musings-30B-IQ2_M.gguf",
+          "size_gib": 9.933,
+          "parts": 1
+        },
+        {
+          "quant": "Q2_K",
+          "base_quant": "Q2_K",
+          "file": "Cyclone-Labs_Spiced-Musings-30B-Q2_K.gguf",
+          "size_gib": 10.2121,
+          "parts": 1
+        },
+        {
+          "quant": "IQ3_XXS",
+          "base_quant": "IQ3_XXS",
+          "file": "Cyclone-Labs_Spiced-Musings-30B-IQ3_XXS.gguf",
+          "size_gib": 11.4834,
+          "parts": 1
+        },
+        {
+          "quant": "Q3_K_S",
+          "base_quant": "Q3_K_M",
+          "file": "Cyclone-Labs_Spiced-Musings-30B-Q3_K_S.gguf",
+          "size_gib": 11.9718,
+          "parts": 1
+        },
+        {
+          "quant": "IQ3_XS",
+          "base_quant": "IQ3_XXS",
+          "file": "Cyclone-Labs_Spiced-Musings-30B-IQ3_XS.gguf",
+          "size_gib": 12.0777,
+          "parts": 1
+        },
+        {
+          "quant": "Q3_K_M",
+          "base_quant": "Q3_K_M",
+          "file": "Cyclone-Labs_Spiced-Musings-30B-Q3_K_M.gguf",
+          "size_gib": 12.5885,
+          "parts": 1
+        },
+        {
+          "quant": "Q3_K_L",
+          "base_quant": "Q3_K_L",
+          "file": "Cyclone-Labs_Spiced-Musings-30B-Q3_K_L.gguf",
+          "size_gib": 13.1965,
+          "parts": 1
+        },
+        {
+          "quant": "IQ3_M",
+          "base_quant": "IQ3_M",
+          "file": "Cyclone-Labs_Spiced-Musings-30B-IQ3_M.gguf",
+          "size_gib": 14.0285,
+          "parts": 1
+        },
+        {
+          "quant": "IQ4_XS",
+          "base_quant": "IQ4_XS",
+          "file": "Cyclone-Labs_Spiced-Musings-30B-IQ4_XS.gguf",
+          "size_gib": 14.6993,
+          "parts": 1
+        },
+        {
+          "quant": "Q4_0",
+          "base_quant": "Q4_0",
+          "file": "Cyclone-Labs_Spiced-Musings-30B-Q4_0.gguf",
+          "size_gib": 15.1485,
+          "parts": 1
+        },
+        {
+          "quant": "Q4_K_S",
+          "base_quant": "Q4_K_S",
+          "file": "Cyclone-Labs_Spiced-Musings-30B-Q4_K_S.gguf",
+          "size_gib": 15.4401,
+          "parts": 1
+        },
+        {
+          "quant": "Q4_K_M",
+          "base_quant": "Q4_K_M",
+          "file": "Cyclone-Labs_Spiced-Musings-30B-Q4_K_M.gguf",
+          "size_gib": 15.9221,
+          "parts": 1
+        },
+        {
+          "quant": "IQ4_NL",
+          "base_quant": "IQ4_XS",
+          "file": "Cyclone-Labs_Spiced-Musings-30B-IQ4_NL.gguf",
+          "size_gib": 16.3364,
+          "parts": 1
+        },
+        {
+          "quant": "Q4_1",
+          "base_quant": "Q4_0",
+          "file": "Cyclone-Labs_Spiced-Musings-30B-Q4_1.gguf",
+          "size_gib": 16.6038,
+          "parts": 1
+        },
+        {
+          "quant": "Q4_K_L",
+          "base_quant": "Q4_K_M",
+          "file": "Cyclone-Labs_Spiced-Musings-30B-Q4_K_L.gguf",
+          "size_gib": 17.5637,
+          "parts": 1
+        },
+        {
+          "quant": "Q5_K_S",
+          "base_quant": "Q5_K_S",
+          "file": "Cyclone-Labs_Spiced-Musings-30B-Q5_K_S.gguf",
+          "size_gib": 18.5828,
+          "parts": 1
+        },
+        {
+          "quant": "Q5_K_M",
+          "base_quant": "Q5_K_M",
+          "file": "Cyclone-Labs_Spiced-Musings-30B-Q5_K_M.gguf",
+          "size_gib": 19.8311,
+          "parts": 1
+        },
+        {
+          "quant": "Q6_K_S",
+          "base_quant": "Q4_K_M",
+          "file": "Cyclone-Labs_Spiced-Musings-30B-Q6_K_S.gguf",
+          "size_gib": 21.7449,
+          "parts": 1
+        },
+        {
+          "quant": "Q6_K",
+          "base_quant": "Q6_K",
+          "file": "Cyclone-Labs_Spiced-Musings-30B-Q6_K.gguf",
+          "size_gib": 22.7019,
+          "parts": 1
+        },
+        {
+          "quant": "Q6_K_L",
+          "base_quant": "Q6_K",
+          "file": "Cyclone-Labs_Spiced-Musings-30B-Q6_K_L.gguf",
+          "size_gib": 23.7649,
+          "parts": 1
+        },
+        {
+          "quant": "Q8_0",
+          "base_quant": "Q8_0",
+          "file": "Cyclone-Labs_Spiced-Musings-30B-Q8_0.gguf",
+          "size_gib": 27.5792,
+          "parts": 1
+        },
+        {
+          "quant": "BF16",
+          "base_quant": "BF16",
+          "file": "Cyclone-Labs_Spiced-Musings-30B-bf16/Cyclone-Labs_Spiced-Musings-30B-bf16-00001-of-00002.gguf",
+          "size_gib": 51.8984,
+          "parts": 2
+        }
+      ],
+      "mmproj_file": "mmproj-Cyclone-Labs_Spiced-Musings-30B-f16.gguf",
+      "local_path": null,
+      "author_sampling": {
+        "temperature": 1.0,
+        "top_k": 64,
+        "top_p": 0.95
+      },
+      "supports_tools": true,
+      "supports_thinking": true,
+      "thinking_switch": false,
+      "has_mtp": false,
+      "license": "apache-2.0"
+    },
+    {
+      "id": "hf-openzeka-openzeka-bilge-9b-v1.0",
+      "name": "OPENZEKA_OpenZeka Bilge 9B V1.0",
+      "family": "qwen3",
+      "params_b": 9.032,
+      "n_layers": 36,
+      "n_kv_heads": 8,
+      "head_dim": 128,
+      "n_embd": 4096,
+      "max_ctx": 40960,
+      "use_cases": [
+        "general"
+      ],
+      "active_params_b": null,
+      "is_moe": false,
+      "n_experts": null,
+      "n_active_experts": null,
+      "attention_type": "gqa",
+      "kv_lora_rank": null,
+      "qk_rope_head_dim": null,
+      "sliding_window": null,
+      "n_global_layers": null,
+      "n_kv_layers": null,
+      "vocab_size": 144000,
+      "ollama_tag": "openzeka-openzeka-bilge-9b-v1.0",
+      "hf_gguf_repo": "bartowski/OPENZEKA_OpenZeka-Bilge-9B-V1.0-GGUF",
+      "lmstudio_search": "openzeka-openzeka-bilge-9b-v1.0",
+      "quality_rank": 77.9,
+      "score_source": "estimated",
+      "mmproj_gib": 0.0,
+      "recommended_ctx": 8192,
+      "release_date": "2026-12",
+      "source": "hf_live",
+      "downloads": 2381,
+      "notes": "Exact sizes and header read from Hugging Face (21 GGUF files, arch=qwen3)",
+      "exact_file_size_gib": null,
+      "exact_quant": null,
+      "kv_elems_full": 73728.0,
+      "kv_elems_swa": 0.0,
+      "recurrent_state_bytes": 0.0,
       "expert_params_b": null,
       "n_dense_lead": 0,
       "lookup_params_b": null,
@@ -85,168 +616,163 @@
         {
           "quant": "IQ2_M",
           "base_quant": "IQ2_XS",
-          "file": "MentX-MedAI_MentX-MedGround-9B-IQ2_M.gguf",
-          "size_gib": 3.4143,
+          "file": "OPENZEKA_OpenZeka-Bilge-9B-V1.0-IQ2_M.gguf",
+          "size_gib": 3.3899,
           "parts": 1
         },
         {
           "quant": "Q2_K",
           "base_quant": "Q2_K",
-          "file": "MentX-MedAI_MentX-MedGround-9B-Q2_K.gguf",
-          "size_gib": 3.5143,
+          "file": "OPENZEKA_OpenZeka-Bilge-9B-V1.0-Q2_K.gguf",
+          "size_gib": 3.4651,
           "parts": 1
         },
         {
           "quant": "IQ3_XXS",
           "base_quant": "IQ3_XXS",
-          "file": "MentX-MedAI_MentX-MedGround-9B-IQ3_XXS.gguf",
-          "size_gib": 3.9908,
-          "parts": 1
-        },
-        {
-          "quant": "Q3_K_S",
-          "base_quant": "Q3_K_M",
-          "file": "MentX-MedAI_MentX-MedGround-9B-Q3_K_S.gguf",
-          "size_gib": 4.0952,
+          "file": "OPENZEKA_OpenZeka-Bilge-9B-V1.0-IQ3_XXS.gguf",
+          "size_gib": 3.5941,
           "parts": 1
         },
         {
           "quant": "IQ3_XS",
           "base_quant": "IQ3_XXS",
-          "file": "MentX-MedAI_MentX-MedGround-9B-IQ3_XS.gguf",
-          "size_gib": 4.1024,
+          "file": "OPENZEKA_OpenZeka-Bilge-9B-V1.0-IQ3_XS.gguf",
+          "size_gib": 3.8252,
           "parts": 1
         },
         {
-          "quant": "Q3_K_M",
+          "quant": "Q3_K_S",
           "base_quant": "Q3_K_M",
-          "file": "MentX-MedAI_MentX-MedGround-9B-Q3_K_M.gguf",
-          "size_gib": 4.2804,
-          "parts": 1
-        },
-        {
-          "quant": "Q3_K_L",
-          "base_quant": "Q3_K_L",
-          "file": "MentX-MedAI_MentX-MedGround-9B-Q3_K_L.gguf",
-          "size_gib": 4.4803,
+          "file": "OPENZEKA_OpenZeka-Bilge-9B-V1.0-Q3_K_S.gguf",
+          "size_gib": 3.945,
           "parts": 1
         },
         {
           "quant": "IQ3_M",
           "base_quant": "IQ3_M",
-          "file": "MentX-MedAI_MentX-MedGround-9B-IQ3_M.gguf",
-          "size_gib": 4.6411,
+          "file": "OPENZEKA_OpenZeka-Bilge-9B-V1.0-IQ3_M.gguf",
+          "size_gib": 4.085,
+          "parts": 1
+        },
+        {
+          "quant": "Q3_K_M",
+          "base_quant": "Q3_K_M",
+          "file": "OPENZEKA_OpenZeka-Bilge-9B-V1.0-Q3_K_M.gguf",
+          "size_gib": 4.3223,
+          "parts": 1
+        },
+        {
+          "quant": "Q3_K_L",
+          "base_quant": "Q3_K_L",
+          "file": "OPENZEKA_OpenZeka-Bilge-9B-V1.0-Q3_K_L.gguf",
+          "size_gib": 4.5635,
           "parts": 1
         },
         {
           "quant": "IQ4_XS",
           "base_quant": "IQ4_XS",
-          "file": "MentX-MedAI_MentX-MedGround-9B-IQ4_XS.gguf",
-          "size_gib": 4.9962,
+          "file": "OPENZEKA_OpenZeka-Bilge-9B-V1.0-IQ4_XS.gguf",
+          "size_gib": 4.7555,
           "parts": 1
         },
         {
           "quant": "Q4_0",
           "base_quant": "Q4_0",
-          "file": "MentX-MedAI_MentX-MedGround-9B-Q4_0.gguf",
-          "size_gib": 5.2137,
+          "file": "OPENZEKA_OpenZeka-Bilge-9B-V1.0-Q4_0.gguf",
+          "size_gib": 4.9655,
           "parts": 1
         },
         {
           "quant": "Q4_K_S",
           "base_quant": "Q4_K_S",
-          "file": "MentX-MedAI_MentX-MedGround-9B-Q4_K_S.gguf",
-          "size_gib": 5.2342,
+          "file": "OPENZEKA_OpenZeka-Bilge-9B-V1.0-Q4_K_S.gguf",
+          "size_gib": 4.9879,
           "parts": 1
         },
         {
           "quant": "IQ4_NL",
           "base_quant": "IQ4_XS",
-          "file": "MentX-MedAI_MentX-MedGround-9B-IQ4_NL.gguf",
-          "size_gib": 5.5295,
+          "file": "OPENZEKA_OpenZeka-Bilge-9B-V1.0-IQ4_NL.gguf",
+          "size_gib": 4.988,
           "parts": 1
         },
         {
           "quant": "Q4_K_M",
           "base_quant": "Q4_K_M",
-          "file": "MentX-MedAI_MentX-MedGround-9B-Q4_K_M.gguf",
-          "size_gib": 5.5295,
+          "file": "OPENZEKA_OpenZeka-Bilge-9B-V1.0-Q4_K_M.gguf",
+          "size_gib": 5.3116,
           "parts": 1
         },
         {
           "quant": "Q4_1",
           "base_quant": "Q4_0",
-          "file": "MentX-MedAI_MentX-MedGround-9B-Q4_1.gguf",
-          "size_gib": 5.6443,
+          "file": "OPENZEKA_OpenZeka-Bilge-9B-V1.0-Q4_1.gguf",
+          "size_gib": 5.4256,
           "parts": 1
         },
         {
           "quant": "Q4_K_L",
           "base_quant": "Q4_K_M",
-          "file": "MentX-MedAI_MentX-MedGround-9B-Q4_K_L.gguf",
-          "size_gib": 5.9036,
+          "file": "OPENZEKA_OpenZeka-Bilge-9B-V1.0-Q4_K_L.gguf",
+          "size_gib": 5.7193,
           "parts": 1
         },
         {
           "quant": "Q5_K_S",
           "base_quant": "Q5_K_S",
-          "file": "MentX-MedAI_MentX-MedGround-9B-Q5_K_S.gguf",
-          "size_gib": 6.1774,
+          "file": "OPENZEKA_OpenZeka-Bilge-9B-V1.0-Q5_K_S.gguf",
+          "size_gib": 5.8994,
           "parts": 1
         },
         {
           "quant": "Q5_K_M",
           "base_quant": "Q5_K_M",
-          "file": "MentX-MedAI_MentX-MedGround-9B-Q5_K_M.gguf",
-          "size_gib": 6.5407,
-          "parts": 1
-        },
-        {
-          "quant": "Q6_K_S",
-          "base_quant": "Q4_K_M",
-          "file": "MentX-MedAI_MentX-MedGround-9B-Q6_K_S.gguf",
-          "size_gib": 7.1211,
+          "file": "OPENZEKA_OpenZeka-Bilge-9B-V1.0-Q5_K_M.gguf",
+          "size_gib": 6.1328,
           "parts": 1
         },
         {
           "quant": "Q6_K",
           "base_quant": "Q6_K",
-          "file": "MentX-MedAI_MentX-MedGround-9B-Q6_K.gguf",
-          "size_gib": 7.3822,
+          "file": "OPENZEKA_OpenZeka-Bilge-9B-V1.0-Q6_K.gguf",
+          "size_gib": 7.1616,
           "parts": 1
         },
         {
           "quant": "Q6_K_L",
           "base_quant": "Q6_K",
-          "file": "MentX-MedAI_MentX-MedGround-9B-Q6_K_L.gguf",
-          "size_gib": 7.6736,
+          "file": "OPENZEKA_OpenZeka-Bilge-9B-V1.0-Q6_K_L.gguf",
+          "size_gib": 7.4277,
           "parts": 1
         },
         {
           "quant": "Q8_0",
           "base_quant": "Q8_0",
-          "file": "MentX-MedAI_MentX-MedGround-9B-Q8_0.gguf",
-          "size_gib": 9.114,
+          "file": "OPENZEKA_OpenZeka-Bilge-9B-V1.0-Q8_0.gguf",
+          "size_gib": 8.9432,
           "parts": 1
         },
         {
           "quant": "BF16",
           "base_quant": "BF16",
-          "file": "MentX-MedAI_MentX-MedGround-9B-bf16.gguf",
-          "size_gib": 17.1432,
+          "file": "OPENZEKA_OpenZeka-Bilge-9B-V1.0-bf16.gguf",
+          "size_gib": 16.8287,
           "parts": 1
         }
       ],
-      "mmproj_file": "mmproj-MentX-MedAI_MentX-MedGround-9B-f16.gguf",
+      "mmproj_file": null,
       "local_path": null,
       "author_sampling": {
-        "temperature": 0.0
+        "temperature": 0.2,
+        "top_p": 0.9,
+        "repeat_penalty": 1.0
       },
       "supports_tools": true,
       "supports_thinking": true,
       "thinking_switch": true,
-      "has_mtp": true,
-      "license": "apache-2.0"
+      "has_mtp": false,
+      "license": "other"
     },
     {
       "id": "hf-intellect-4",
@@ -281,7 +807,7 @@
       "recommended_ctx": 16384,
       "release_date": "2026-12",
       "source": "hf_live",
-      "downloads": 2159,
+      "downloads": 2689,
       "notes": "Exact sizes and header read from Hugging Face (25 GGUF files, arch=deepseek4)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -482,6 +1008,216 @@
       "license": "mit"
     },
     {
+      "id": "hf-infly-infinity-parser3",
+      "name": "infly_Infinity Parser3 Preview",
+      "family": "qwen35",
+      "params_b": 1.882,
+      "n_layers": 24,
+      "n_kv_heads": 2,
+      "head_dim": 256,
+      "n_embd": 2048,
+      "max_ctx": 262144,
+      "use_cases": [
+        "vision",
+        "general"
+      ],
+      "active_params_b": null,
+      "is_moe": false,
+      "n_experts": null,
+      "n_active_experts": null,
+      "attention_type": "gqa",
+      "kv_lora_rank": null,
+      "qk_rope_head_dim": null,
+      "sliding_window": null,
+      "n_global_layers": null,
+      "n_kv_layers": 6,
+      "vocab_size": 248320,
+      "ollama_tag": "infly-infinity-parser3",
+      "hf_gguf_repo": "bartowski/infly_Infinity-Parser3-Preview-GGUF",
+      "lmstudio_search": "infly-infinity-parser3",
+      "quality_rank": 61.7,
+      "score_source": "estimated",
+      "mmproj_gib": 0.622,
+      "recommended_ctx": 8192,
+      "release_date": "2026-12",
+      "source": "hf_live",
+      "downloads": 3207,
+      "notes": "Exact sizes and header read from Hugging Face (22 GGUF files, arch=qwen35)",
+      "exact_file_size_gib": null,
+      "exact_quant": null,
+      "kv_elems_full": 6144.0,
+      "kv_elems_swa": 0.0,
+      "recurrent_state_bytes": 20201472.0,
+      "expert_params_b": null,
+      "n_dense_lead": 0,
+      "lookup_params_b": null,
+      "compute_multiplier": 1.0,
+      "files": [
+        {
+          "quant": "IQ2_M",
+          "base_quant": "IQ2_XS",
+          "file": "infly_Infinity-Parser3-Preview-IQ2_M.gguf",
+          "size_gib": 0.6813,
+          "parts": 1
+        },
+        {
+          "quant": "Q2_K",
+          "base_quant": "Q2_K",
+          "file": "infly_Infinity-Parser3-Preview-Q2_K.gguf",
+          "size_gib": 0.7627,
+          "parts": 1
+        },
+        {
+          "quant": "IQ3_XXS",
+          "base_quant": "IQ3_XXS",
+          "file": "infly_Infinity-Parser3-Preview-IQ3_XXS.gguf",
+          "size_gib": 0.8299,
+          "parts": 1
+        },
+        {
+          "quant": "Q3_K_S",
+          "base_quant": "Q3_K_M",
+          "file": "infly_Infinity-Parser3-Preview-Q3_K_S.gguf",
+          "size_gib": 0.848,
+          "parts": 1
+        },
+        {
+          "quant": "IQ3_XS",
+          "base_quant": "IQ3_XXS",
+          "file": "infly_Infinity-Parser3-Preview-IQ3_XS.gguf",
+          "size_gib": 0.8537,
+          "parts": 1
+        },
+        {
+          "quant": "Q3_K_M",
+          "base_quant": "Q3_K_M",
+          "file": "infly_Infinity-Parser3-Preview-Q3_K_M.gguf",
+          "size_gib": 0.8944,
+          "parts": 1
+        },
+        {
+          "quant": "Q3_K_L",
+          "base_quant": "Q3_K_L",
+          "file": "infly_Infinity-Parser3-Preview-Q3_K_L.gguf",
+          "size_gib": 0.9242,
+          "parts": 1
+        },
+        {
+          "quant": "IQ3_M",
+          "base_quant": "IQ3_M",
+          "file": "infly_Infinity-Parser3-Preview-IQ3_M.gguf",
+          "size_gib": 0.9611,
+          "parts": 1
+        },
+        {
+          "quant": "IQ4_XS",
+          "base_quant": "IQ4_XS",
+          "file": "infly_Infinity-Parser3-Preview-IQ4_XS.gguf",
+          "size_gib": 1.0478,
+          "parts": 1
+        },
+        {
+          "quant": "Q4_K_S",
+          "base_quant": "Q4_K_S",
+          "file": "infly_Infinity-Parser3-Preview-Q4_K_S.gguf",
+          "size_gib": 1.0867,
+          "parts": 1
+        },
+        {
+          "quant": "Q4_0",
+          "base_quant": "Q4_0",
+          "file": "infly_Infinity-Parser3-Preview-Q4_0.gguf",
+          "size_gib": 1.1437,
+          "parts": 1
+        },
+        {
+          "quant": "IQ4_NL",
+          "base_quant": "IQ4_XS",
+          "file": "infly_Infinity-Parser3-Preview-IQ4_NL.gguf",
+          "size_gib": 1.1514,
+          "parts": 1
+        },
+        {
+          "quant": "Q4_K_M",
+          "base_quant": "Q4_K_M",
+          "file": "infly_Infinity-Parser3-Preview-Q4_K_M.gguf",
+          "size_gib": 1.1547,
+          "parts": 1
+        },
+        {
+          "quant": "Q4_1",
+          "base_quant": "Q4_0",
+          "file": "infly_Infinity-Parser3-Preview-Q4_1.gguf",
+          "size_gib": 1.2182,
+          "parts": 1
+        },
+        {
+          "quant": "Q4_K_L",
+          "base_quant": "Q4_K_M",
+          "file": "infly_Infinity-Parser3-Preview-Q4_K_L.gguf",
+          "size_gib": 1.2203,
+          "parts": 1
+        },
+        {
+          "quant": "Q5_K_S",
+          "base_quant": "Q5_K_S",
+          "file": "infly_Infinity-Parser3-Preview-Q5_K_S.gguf",
+          "size_gib": 1.3146,
+          "parts": 1
+        },
+        {
+          "quant": "Q5_K_M",
+          "base_quant": "Q5_K_M",
+          "file": "infly_Infinity-Parser3-Preview-Q5_K_M.gguf",
+          "size_gib": 1.3855,
+          "parts": 1
+        },
+        {
+          "quant": "Q6_K_S",
+          "base_quant": "Q4_K_M",
+          "file": "infly_Infinity-Parser3-Preview-Q6_K_S.gguf",
+          "size_gib": 1.4766,
+          "parts": 1
+        },
+        {
+          "quant": "Q6_K",
+          "base_quant": "Q6_K",
+          "file": "infly_Infinity-Parser3-Preview-Q6_K.gguf",
+          "size_gib": 1.5296,
+          "parts": 1
+        },
+        {
+          "quant": "Q6_K_L",
+          "base_quant": "Q6_K",
+          "file": "infly_Infinity-Parser3-Preview-Q6_K_L.gguf",
+          "size_gib": 1.5873,
+          "parts": 1
+        },
+        {
+          "quant": "Q8_0",
+          "base_quant": "Q8_0",
+          "file": "infly_Infinity-Parser3-Preview-Q8_0.gguf",
+          "size_gib": 1.8738,
+          "parts": 1
+        },
+        {
+          "quant": "BF16",
+          "base_quant": "BF16",
+          "file": "infly_Infinity-Parser3-Preview-bf16.gguf",
+          "size_gib": 3.5164,
+          "parts": 1
+        }
+      ],
+      "mmproj_file": "mmproj-infly_Infinity-Parser3-Preview-f16.gguf",
+      "local_path": null,
+      "author_sampling": null,
+      "supports_tools": true,
+      "supports_thinking": true,
+      "thinking_switch": true,
+      "has_mtp": false,
+      "license": "apache-2.0"
+    },
+    {
       "id": "hf-hy4.1-flash",
       "name": "Hy4.1 flash",
       "family": "hy_v4_flash",
@@ -515,7 +1251,7 @@
       "recommended_ctx": 16384,
       "release_date": "2026-12",
       "source": "hf_live",
-      "downloads": 3638,
+      "downloads": 4685,
       "notes": "Exact sizes and header read from Hugging Face (23 GGUF files, arch=hy_v4_flash) | OpenRouter verified",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -703,224 +1439,13 @@
       "license": "other"
     },
     {
-      "id": "hf-finerich-4b",
-      "name": "finerich_4B",
-      "family": "qwen3vl",
-      "params_b": 4.022,
-      "n_layers": 36,
-      "n_kv_heads": 8,
-      "head_dim": 128,
-      "n_embd": 2560,
-      "max_ctx": 262144,
-      "use_cases": [
-        "vision",
-        "general",
-        "fast"
-      ],
-      "active_params_b": null,
-      "is_moe": false,
-      "n_experts": null,
-      "n_active_experts": null,
-      "attention_type": "gqa",
-      "kv_lora_rank": null,
-      "qk_rope_head_dim": null,
-      "sliding_window": null,
-      "n_global_layers": null,
-      "n_kv_layers": null,
-      "vocab_size": 151936,
-      "ollama_tag": "finerich-4b",
-      "hf_gguf_repo": "bartowski/finerich_4B-GGUF",
-      "lmstudio_search": "finerich-4b",
-      "quality_rank": 69.0,
-      "score_source": "estimated",
-      "mmproj_gib": 0.779,
-      "recommended_ctx": 8192,
-      "release_date": "2026-12",
-      "source": "hf_live",
-      "downloads": 3919,
-      "notes": "Exact sizes and header read from Hugging Face (22 GGUF files, arch=qwen3vl)",
-      "exact_file_size_gib": null,
-      "exact_quant": null,
-      "kv_elems_full": 73728.0,
-      "kv_elems_swa": 0.0,
-      "recurrent_state_bytes": 0.0,
-      "expert_params_b": null,
-      "n_dense_lead": 0,
-      "lookup_params_b": null,
-      "compute_multiplier": 1.0,
-      "files": [
-        {
-          "quant": "IQ2_M",
-          "base_quant": "IQ2_XS",
-          "file": "finerich_4B-IQ2_M.gguf",
-          "size_gib": 1.3908,
-          "parts": 1
-        },
-        {
-          "quant": "Q2_K",
-          "base_quant": "Q2_K",
-          "file": "finerich_4B-Q2_K.gguf",
-          "size_gib": 1.4785,
-          "parts": 1
-        },
-        {
-          "quant": "IQ3_XXS",
-          "base_quant": "IQ3_XXS",
-          "file": "finerich_4B-IQ3_XXS.gguf",
-          "size_gib": 1.6292,
-          "parts": 1
-        },
-        {
-          "quant": "Q3_K_S",
-          "base_quant": "Q3_K_M",
-          "file": "finerich_4B-Q3_K_S.gguf",
-          "size_gib": 1.707,
-          "parts": 1
-        },
-        {
-          "quant": "IQ3_XS",
-          "base_quant": "IQ3_XXS",
-          "file": "finerich_4B-IQ3_XS.gguf",
-          "size_gib": 1.7177,
-          "parts": 1
-        },
-        {
-          "quant": "Q3_K_M",
-          "base_quant": "Q3_K_M",
-          "file": "finerich_4B-Q3_K_M.gguf",
-          "size_gib": 1.8408,
-          "parts": 1
-        },
-        {
-          "quant": "Q3_K_L",
-          "base_quant": "Q3_K_L",
-          "file": "finerich_4B-Q3_K_L.gguf",
-          "size_gib": 1.9369,
-          "parts": 1
-        },
-        {
-          "quant": "IQ3_M",
-          "base_quant": "IQ3_M",
-          "file": "finerich_4B-IQ3_M.gguf",
-          "size_gib": 2.0111,
-          "parts": 1
-        },
-        {
-          "quant": "IQ4_XS",
-          "base_quant": "IQ4_XS",
-          "file": "finerich_4B-IQ4_XS.gguf",
-          "size_gib": 2.1732,
-          "parts": 1
-        },
-        {
-          "quant": "Q4_0",
-          "base_quant": "Q4_0",
-          "file": "finerich_4B-Q4_0.gguf",
-          "size_gib": 2.2579,
-          "parts": 1
-        },
-        {
-          "quant": "Q4_K_S",
-          "base_quant": "Q4_K_S",
-          "file": "finerich_4B-Q4_K_S.gguf",
-          "size_gib": 2.2771,
-          "parts": 1
-        },
-        {
-          "quant": "IQ4_NL",
-          "base_quant": "IQ4_XS",
-          "file": "finerich_4B-IQ4_NL.gguf",
-          "size_gib": 2.4123,
-          "parts": 1
-        },
-        {
-          "quant": "Q4_K_M",
-          "base_quant": "Q4_K_M",
-          "file": "finerich_4B-Q4_K_M.gguf",
-          "size_gib": 2.4163,
-          "parts": 1
-        },
-        {
-          "quant": "Q4_1",
-          "base_quant": "Q4_0",
-          "file": "finerich_4B-Q4_1.gguf",
-          "size_gib": 2.4526,
-          "parts": 1
-        },
-        {
-          "quant": "Q4_K_L",
-          "base_quant": "Q4_K_M",
-          "file": "finerich_4B-Q4_K_L.gguf",
-          "size_gib": 2.609,
-          "parts": 1
-        },
-        {
-          "quant": "Q5_K_S",
-          "base_quant": "Q5_K_S",
-          "file": "finerich_4B-Q5_K_S.gguf",
-          "size_gib": 2.7081,
-          "parts": 1
-        },
-        {
-          "quant": "Q5_K_M",
-          "base_quant": "Q5_K_M",
-          "file": "finerich_4B-Q5_K_M.gguf",
-          "size_gib": 2.8969,
-          "parts": 1
-        },
-        {
-          "quant": "Q6_K_S",
-          "base_quant": "Q4_K_M",
-          "file": "finerich_4B-Q6_K_S.gguf",
-          "size_gib": 3.1437,
-          "parts": 1
-        },
-        {
-          "quant": "Q6_K",
-          "base_quant": "Q6_K",
-          "file": "finerich_4B-Q6_K.gguf",
-          "size_gib": 3.2826,
-          "parts": 1
-        },
-        {
-          "quant": "Q6_K_L",
-          "base_quant": "Q6_K",
-          "file": "finerich_4B-Q6_K_L.gguf",
-          "size_gib": 3.436,
-          "parts": 1
-        },
-        {
-          "quant": "Q8_0",
-          "base_quant": "Q8_0",
-          "file": "finerich_4B-Q8_0.gguf",
-          "size_gib": 3.9864,
-          "parts": 1
-        },
-        {
-          "quant": "BF16",
-          "base_quant": "BF16",
-          "file": "finerich_4B-bf16.gguf",
-          "size_gib": 7.4983,
-          "parts": 1
-        }
-      ],
-      "mmproj_file": "mmproj-finerich_4B-f16.gguf",
-      "local_path": null,
-      "author_sampling": null,
-      "supports_tools": true,
-      "supports_thinking": false,
-      "thinking_switch": false,
-      "has_mtp": false,
-      "license": null
-    },
-    {
-      "id": "hf-finerich-8b",
-      "name": "finerich_8B",
-      "family": "qwen3vl",
-      "params_b": 8.191,
-      "n_layers": 36,
-      "n_kv_heads": 8,
-      "head_dim": 128,
+      "id": "hf-mentx-medai-mentx-medground-9b",
+      "name": "MentX MedAI_MentX MedGround 9B",
+      "family": "qwen35",
+      "params_b": 9.197,
+      "n_layers": 32,
+      "n_kv_heads": 4,
+      "head_dim": 256,
       "n_embd": 4096,
       "max_ctx": 262144,
       "use_cases": [
@@ -936,24 +1461,24 @@
       "qk_rope_head_dim": null,
       "sliding_window": null,
       "n_global_layers": null,
-      "n_kv_layers": null,
-      "vocab_size": 151936,
-      "ollama_tag": "finerich-8b",
-      "hf_gguf_repo": "bartowski/finerich_8B-GGUF",
-      "lmstudio_search": "finerich-8b",
-      "quality_rank": 76.8,
+      "n_kv_layers": 8,
+      "vocab_size": 248320,
+      "ollama_tag": "mentx-medai-mentx-medground-9b",
+      "hf_gguf_repo": "bartowski/MentX-MedAI_MentX-MedGround-9B-GGUF",
+      "lmstudio_search": "mentx-medai-mentx-medground-9b",
+      "quality_rank": 78.2,
       "score_source": "estimated",
-      "mmproj_gib": 1.079,
+      "mmproj_gib": 0.855,
       "recommended_ctx": 8192,
       "release_date": "2026-12",
       "source": "hf_live",
-      "downloads": 4628,
-      "notes": "Exact sizes and header read from Hugging Face (22 GGUF files, arch=qwen3vl)",
+      "downloads": 12173,
+      "notes": "Exact sizes and header read from Hugging Face (22 GGUF files, arch=qwen35)",
       "exact_file_size_gib": null,
       "exact_quant": null,
-      "kv_elems_full": 73728.0,
+      "kv_elems_full": 16384.0,
       "kv_elems_swa": 0.0,
-      "recurrent_state_bytes": 0.0,
+      "recurrent_state_bytes": 52690944.0,
       "expert_params_b": null,
       "n_dense_lead": 0,
       "lookup_params_b": null,
@@ -962,166 +1487,168 @@
         {
           "quant": "IQ2_M",
           "base_quant": "IQ2_XS",
-          "file": "finerich_8B-IQ2_M.gguf",
-          "size_gib": 2.9243,
+          "file": "MentX-MedAI_MentX-MedGround-9B-IQ2_M.gguf",
+          "size_gib": 3.4143,
           "parts": 1
         },
         {
           "quant": "Q2_K",
           "base_quant": "Q2_K",
-          "file": "finerich_8B-Q2_K.gguf",
-          "size_gib": 3.073,
+          "file": "MentX-MedAI_MentX-MedGround-9B-Q2_K.gguf",
+          "size_gib": 3.5143,
           "parts": 1
         },
         {
           "quant": "IQ3_XXS",
           "base_quant": "IQ3_XXS",
-          "file": "finerich_8B-IQ3_XXS.gguf",
-          "size_gib": 3.4314,
+          "file": "MentX-MedAI_MentX-MedGround-9B-IQ3_XXS.gguf",
+          "size_gib": 3.9908,
           "parts": 1
         },
         {
           "quant": "Q3_K_S",
           "base_quant": "Q3_K_M",
-          "file": "finerich_8B-Q3_K_S.gguf",
-          "size_gib": 3.6051,
+          "file": "MentX-MedAI_MentX-MedGround-9B-Q3_K_S.gguf",
+          "size_gib": 4.0952,
           "parts": 1
         },
         {
           "quant": "IQ3_XS",
           "base_quant": "IQ3_XXS",
-          "file": "finerich_8B-IQ3_XS.gguf",
-          "size_gib": 3.6195,
+          "file": "MentX-MedAI_MentX-MedGround-9B-IQ3_XS.gguf",
+          "size_gib": 4.1024,
           "parts": 1
         },
         {
           "quant": "Q3_K_M",
           "base_quant": "Q3_K_M",
-          "file": "finerich_8B-Q3_K_M.gguf",
-          "size_gib": 3.762,
+          "file": "MentX-MedAI_MentX-MedGround-9B-Q3_K_M.gguf",
+          "size_gib": 4.2804,
           "parts": 1
         },
         {
           "quant": "Q3_K_L",
           "base_quant": "Q3_K_L",
-          "file": "finerich_8B-Q3_K_L.gguf",
-          "size_gib": 3.9401,
+          "file": "MentX-MedAI_MentX-MedGround-9B-Q3_K_L.gguf",
+          "size_gib": 4.4803,
           "parts": 1
         },
         {
           "quant": "IQ3_M",
           "base_quant": "IQ3_M",
-          "file": "finerich_8B-IQ3_M.gguf",
-          "size_gib": 4.1684,
+          "file": "MentX-MedAI_MentX-MedGround-9B-IQ3_M.gguf",
+          "size_gib": 4.6411,
           "parts": 1
         },
         {
           "quant": "IQ4_XS",
           "base_quant": "IQ4_XS",
-          "file": "finerich_8B-IQ4_XS.gguf",
-          "size_gib": 4.3661,
+          "file": "MentX-MedAI_MentX-MedGround-9B-IQ4_XS.gguf",
+          "size_gib": 4.9962,
           "parts": 1
         },
         {
           "quant": "Q4_0",
           "base_quant": "Q4_0",
-          "file": "finerich_8B-Q4_0.gguf",
-          "size_gib": 4.5311,
+          "file": "MentX-MedAI_MentX-MedGround-9B-Q4_0.gguf",
+          "size_gib": 5.2137,
           "parts": 1
         },
         {
           "quant": "Q4_K_S",
           "base_quant": "Q4_K_S",
-          "file": "finerich_8B-Q4_K_S.gguf",
-          "size_gib": 4.5896,
+          "file": "MentX-MedAI_MentX-MedGround-9B-Q4_K_S.gguf",
+          "size_gib": 5.2342,
           "parts": 1
         },
         {
           "quant": "IQ4_NL",
           "base_quant": "IQ4_XS",
-          "file": "finerich_8B-IQ4_NL.gguf",
-          "size_gib": 4.8228,
+          "file": "MentX-MedAI_MentX-MedGround-9B-IQ4_NL.gguf",
+          "size_gib": 5.5295,
           "parts": 1
         },
         {
           "quant": "Q4_K_M",
           "base_quant": "Q4_K_M",
-          "file": "finerich_8B-Q4_K_M.gguf",
-          "size_gib": 4.8536,
+          "file": "MentX-MedAI_MentX-MedGround-9B-Q4_K_M.gguf",
+          "size_gib": 5.5295,
           "parts": 1
         },
         {
           "quant": "Q4_1",
           "base_quant": "Q4_0",
-          "file": "finerich_8B-Q4_1.gguf",
-          "size_gib": 4.9423,
+          "file": "MentX-MedAI_MentX-MedGround-9B-Q4_1.gguf",
+          "size_gib": 5.6443,
           "parts": 1
         },
         {
           "quant": "Q4_K_L",
           "base_quant": "Q4_K_M",
-          "file": "finerich_8B-Q4_K_L.gguf",
-          "size_gib": 5.2025,
+          "file": "MentX-MedAI_MentX-MedGround-9B-Q4_K_L.gguf",
+          "size_gib": 5.9036,
           "parts": 1
         },
         {
           "quant": "Q5_K_S",
           "base_quant": "Q5_K_S",
-          "file": "finerich_8B-Q5_K_S.gguf",
-          "size_gib": 5.4872,
+          "file": "MentX-MedAI_MentX-MedGround-9B-Q5_K_S.gguf",
+          "size_gib": 6.1774,
           "parts": 1
         },
         {
           "quant": "Q5_K_M",
           "base_quant": "Q5_K_M",
-          "file": "finerich_8B-Q5_K_M.gguf",
-          "size_gib": 5.8141,
+          "file": "MentX-MedAI_MentX-MedGround-9B-Q5_K_M.gguf",
+          "size_gib": 6.5407,
           "parts": 1
         },
         {
           "quant": "Q6_K_S",
           "base_quant": "Q4_K_M",
-          "file": "finerich_8B-Q6_K_S.gguf",
-          "size_gib": 6.387,
+          "file": "MentX-MedAI_MentX-MedGround-9B-Q6_K_S.gguf",
+          "size_gib": 7.1211,
           "parts": 1
         },
         {
           "quant": "Q6_K",
           "base_quant": "Q6_K",
-          "file": "finerich_8B-Q6_K.gguf",
-          "size_gib": 6.65,
+          "file": "MentX-MedAI_MentX-MedGround-9B-Q6_K.gguf",
+          "size_gib": 7.3822,
           "parts": 1
         },
         {
           "quant": "Q6_K_L",
           "base_quant": "Q6_K",
-          "file": "finerich_8B-Q6_K_L.gguf",
-          "size_gib": 6.9451,
+          "file": "MentX-MedAI_MentX-MedGround-9B-Q6_K_L.gguf",
+          "size_gib": 7.6736,
           "parts": 1
         },
         {
           "quant": "Q8_0",
           "base_quant": "Q8_0",
-          "file": "finerich_8B-Q8_0.gguf",
-          "size_gib": 8.1114,
+          "file": "MentX-MedAI_MentX-MedGround-9B-Q8_0.gguf",
+          "size_gib": 9.114,
           "parts": 1
         },
         {
           "quant": "BF16",
           "base_quant": "BF16",
-          "file": "finerich_8B-bf16.gguf",
-          "size_gib": 15.2626,
+          "file": "MentX-MedAI_MentX-MedGround-9B-bf16.gguf",
+          "size_gib": 17.1432,
           "parts": 1
         }
       ],
-      "mmproj_file": "mmproj-finerich_8B-f16.gguf",
+      "mmproj_file": "mmproj-MentX-MedAI_MentX-MedGround-9B-f16.gguf",
       "local_path": null,
-      "author_sampling": null,
+      "author_sampling": {
+        "temperature": 0.0
+      },
       "supports_tools": true,
-      "supports_thinking": false,
-      "thinking_switch": false,
-      "has_mtp": false,
-      "license": null
+      "supports_thinking": true,
+      "thinking_switch": true,
+      "has_mtp": true,
+      "license": "apache-2.0"
     },
     {
       "id": "hf-agent-venus-125ba6b",
@@ -1157,7 +1684,7 @@
       "recommended_ctx": 16384,
       "release_date": "2026-12",
       "source": "hf_live",
-      "downloads": 19071,
+      "downloads": 26985,
       "notes": "Exact sizes and header read from Hugging Face (25 GGUF files, arch=qwen4exp)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -1392,7 +1919,7 @@
       "recommended_ctx": 16384,
       "release_date": "2026-12",
       "source": "hf_live",
-      "downloads": 32754,
+      "downloads": 34307,
       "notes": "Exact sizes and header read from Hugging Face (25 GGUF files, arch=qwen35)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -1594,314 +2121,71 @@
       "license": "apache-2.0"
     },
     {
-      "id": "hf-clef-2",
-      "name": "Clef 2",
-      "family": "clef2",
-      "params_b": 55.627,
-      "n_layers": 40,
-      "n_kv_heads": 2,
-      "head_dim": 256,
-      "n_embd": 2048,
-      "max_ctx": 1048576,
+      "id": "hf-nvidia-nemotron-3.5-bolt-e2b-2gb",
+      "name": "NVIDIA Nemotron 3.5 Bolt E2B 2GB",
+      "family": "gemma4",
+      "params_b": 4.647,
+      "n_layers": 35,
+      "n_kv_heads": 1,
+      "head_dim": 512,
+      "n_embd": 1536,
+      "max_ctx": 65536,
       "use_cases": [
-        "vision",
-        "general"
+        "general",
+        "fast"
       ],
-      "active_params_b": 3.941,
-      "is_moe": true,
-      "n_experts": 256,
-      "n_active_experts": 8,
-      "attention_type": "gqa",
+      "active_params_b": 2.299,
+      "is_moe": false,
+      "n_experts": null,
+      "n_active_experts": null,
+      "attention_type": "mqa",
       "kv_lora_rank": null,
       "qk_rope_head_dim": null,
-      "sliding_window": null,
-      "n_global_layers": null,
-      "n_kv_layers": 10,
-      "vocab_size": 248320,
-      "ollama_tag": "clef-2",
-      "hf_gguf_repo": "ggml-org/Clef-2-GGUF",
-      "lmstudio_search": "clef-2",
-      "quality_rank": 84.0,
-      "score_source": "estimated",
-      "mmproj_gib": 0.572,
-      "recommended_ctx": 16384,
+      "sliding_window": 512,
+      "n_global_layers": 3,
+      "n_kv_layers": null,
+      "vocab_size": 262144,
+      "ollama_tag": "nvidia-nemotron-3.5-bolt-e2b-2gb",
+      "hf_gguf_repo": "nvidia/NVIDIA-Nemotron-3.5-Bolt-E2B-2GB",
+      "lmstudio_search": "nvidia-nemotron-3.5-bolt-e2b-2gb",
+      "quality_rank": 76.0,
+      "score_source": "curated",
+      "mmproj_gib": 0.0,
+      "recommended_ctx": 8192,
       "release_date": "2026-12",
       "source": "hf_live",
-      "downloads": 37343,
-      "notes": "Exact sizes and header read from Hugging Face (3 GGUF files, arch=clef2)",
+      "downloads": 95025,
+      "notes": "Exact sizes and header read from Hugging Face (1 GGUF files, arch=gemma4)",
       "exact_file_size_gib": null,
       "exact_quant": null,
-      "kv_elems_full": 10240.0,
-      "kv_elems_swa": 0.0,
-      "recurrent_state_bytes": 65863680.0,
-      "expert_params_b": 32.212,
+      "kv_elems_full": 3072.0,
+      "kv_elems_swa": 6144.0,
+      "recurrent_state_bytes": 0.0,
+      "expert_params_b": null,
       "n_dense_lead": 0,
-      "lookup_params_b": 20.48,
+      "lookup_params_b": 2.349,
       "compute_multiplier": 1.0,
       "files": [
         {
           "quant": "Q4_K_M",
           "base_quant": "Q4_K_M",
-          "file": "Clef-2-Q4_K_M.gguf",
-          "size_gib": 30.7469,
-          "parts": 1
-        },
-        {
-          "quant": "Q8_0",
-          "base_quant": "Q8_0",
-          "file": "Clef-2-Q8_0.gguf",
-          "size_gib": 45.7469,
-          "parts": 1
-        },
-        {
-          "quant": "BF16",
-          "base_quant": "BF16",
-          "file": "Clef-2-BF16.gguf",
-          "size_gib": 103.6667,
+          "file": "Nemotron-3.5-Bolt-E2B-Q4_K_M.gguf",
+          "size_gib": 3.8131,
           "parts": 1
         }
       ],
-      "mmproj_file": "mmproj-Clef-2-Q8_0.gguf",
+      "mmproj_file": null,
       "local_path": null,
       "author_sampling": {
         "temperature": 1.0,
-        "top_k": 20,
+        "top_k": 64,
         "top_p": 0.95
       },
       "supports_tools": true,
       "supports_thinking": true,
       "thinking_switch": true,
       "has_mtp": false,
-      "license": "apache-2.0"
-    },
-    {
-      "id": "hf-agent-venus-35ba3b",
-      "name": "Agent Venus 35BA3B",
-      "family": "qwen4exp",
-      "params_b": 56.377,
-      "n_layers": 40,
-      "n_kv_heads": 2,
-      "head_dim": 256,
-      "n_embd": 2048,
-      "max_ctx": 1048576,
-      "use_cases": [
-        "vision",
-        "general",
-        "fast"
-      ],
-      "active_params_b": 4.691,
-      "is_moe": true,
-      "n_experts": 256,
-      "n_active_experts": 8,
-      "attention_type": "gqa",
-      "kv_lora_rank": null,
-      "qk_rope_head_dim": null,
-      "sliding_window": null,
-      "n_global_layers": null,
-      "n_kv_layers": 10,
-      "vocab_size": 248320,
-      "ollama_tag": "agent-venus-35ba3b",
-      "hf_gguf_repo": "bartowski/Agent-Venus-35BA3B-GGUF",
-      "lmstudio_search": "agent-venus-35ba3b",
-      "quality_rank": 84.0,
-      "score_source": "estimated",
-      "mmproj_gib": 0.838,
-      "recommended_ctx": 16384,
-      "release_date": "2026-12",
-      "source": "hf_live",
-      "downloads": 82837,
-      "notes": "Exact sizes and header read from Hugging Face (24 GGUF files, arch=qwen4exp)",
-      "exact_file_size_gib": null,
-      "exact_quant": null,
-      "kv_elems_full": 10240.0,
-      "kv_elems_swa": 0.0,
-      "recurrent_state_bytes": 65863680.0,
-      "expert_params_b": 32.212,
-      "n_dense_lead": 0,
-      "lookup_params_b": 20.48,
-      "compute_multiplier": 1.0,
-      "files": [
-        {
-          "quant": "IQ1_M",
-          "base_quant": "IQ2_XS",
-          "file": "Agent-Venus-35BA3B-IQ1_M.gguf",
-          "size_gib": 20.2995,
-          "parts": 1
-        },
-        {
-          "quant": "IQ2_XS",
-          "base_quant": "IQ2_XS",
-          "file": "Agent-Venus-35BA3B-IQ2_XS.gguf",
-          "size_gib": 21.9662,
-          "parts": 1
-        },
-        {
-          "quant": "IQ2_S",
-          "base_quant": "IQ2_XS",
-          "file": "Agent-Venus-35BA3B-IQ2_S.gguf",
-          "size_gib": 22.8608,
-          "parts": 1
-        },
-        {
-          "quant": "IQ2_M",
-          "base_quant": "IQ2_XS",
-          "file": "Agent-Venus-35BA3B-IQ2_M.gguf",
-          "size_gib": 23.7608,
-          "parts": 1
-        },
-        {
-          "quant": "Q2_K",
-          "base_quant": "Q2_K",
-          "file": "Agent-Venus-35BA3B-Q2_K.gguf",
-          "size_gib": 24.5169,
-          "parts": 1
-        },
-        {
-          "quant": "IQ3_XXS",
-          "base_quant": "IQ3_XXS",
-          "file": "Agent-Venus-35BA3B-IQ3_XXS.gguf",
-          "size_gib": 26.0025,
-          "parts": 1
-        },
-        {
-          "quant": "IQ3_XS",
-          "base_quant": "IQ3_XXS",
-          "file": "Agent-Venus-35BA3B-IQ3_XS.gguf",
-          "size_gib": 26.6527,
-          "parts": 1
-        },
-        {
-          "quant": "Q3_K_S",
-          "base_quant": "Q3_K_M",
-          "file": "Agent-Venus-35BA3B-Q3_K_S.gguf",
-          "size_gib": 26.6527,
-          "parts": 1
-        },
-        {
-          "quant": "Q3_K_M",
-          "base_quant": "Q3_K_M",
-          "file": "Agent-Venus-35BA3B-Q3_K_M.gguf",
-          "size_gib": 27.266,
-          "parts": 1
-        },
-        {
-          "quant": "IQ3_M",
-          "base_quant": "IQ3_M",
-          "file": "Agent-Venus-35BA3B-IQ3_M.gguf",
-          "size_gib": 27.7289,
-          "parts": 1
-        },
-        {
-          "quant": "Q3_K_L",
-          "base_quant": "Q3_K_L",
-          "file": "Agent-Venus-35BA3B-Q3_K_L.gguf",
-          "size_gib": 27.9301,
-          "parts": 1
-        },
-        {
-          "quant": "Q4_0",
-          "base_quant": "Q4_0",
-          "file": "Agent-Venus-35BA3B-Q4_0.gguf",
-          "size_gib": 29.9619,
-          "parts": 1
-        },
-        {
-          "quant": "IQ4_XS",
-          "base_quant": "IQ4_XS",
-          "file": "Agent-Venus-35BA3B-IQ4_XS.gguf",
-          "size_gib": 30.0141,
-          "parts": 1
-        },
-        {
-          "quant": "IQ4_NL",
-          "base_quant": "IQ4_XS",
-          "file": "Agent-Venus-35BA3B-IQ4_NL.gguf",
-          "size_gib": 32.3617,
-          "parts": 1
-        },
-        {
-          "quant": "Q4_1",
-          "base_quant": "Q4_0",
-          "file": "Agent-Venus-35BA3B-Q4_1.gguf",
-          "size_gib": 33.0671,
-          "parts": 1
-        },
-        {
-          "quant": "Q4_K_M",
-          "base_quant": "Q4_K_M",
-          "file": "Agent-Venus-35BA3B-Q4_K_M.gguf",
-          "size_gib": 33.6483,
-          "parts": 1
-        },
-        {
-          "quant": "Q4_K_L",
-          "base_quant": "Q4_K_M",
-          "file": "Agent-Venus-35BA3B-Q4_K_L.gguf",
-          "size_gib": 34.3046,
-          "parts": 1
-        },
-        {
-          "quant": "Q5_K_S",
-          "base_quant": "Q5_K_S",
-          "file": "Agent-Venus-35BA3B-Q5_K_S.gguf",
-          "size_gib": 38.4049,
-          "parts": 1
-        },
-        {
-          "quant": "Q5_K_M",
-          "base_quant": "Q5_K_M",
-          "file": "Agent-Venus-35BA3B-Q5_K_M.gguf",
-          "size_gib": 38.9052,
-          "parts": 1
-        },
-        {
-          "quant": "Q6_K_S",
-          "base_quant": "Q4_K_M",
-          "file": "Agent-Venus-35BA3B-Q6_K_S.gguf",
-          "size_gib": 48.6998,
-          "parts": 1
-        },
-        {
-          "quant": "Q6_K",
-          "base_quant": "Q6_K",
-          "file": "Agent-Venus-35BA3B-Q6_K.gguf",
-          "size_gib": 49.9713,
-          "parts": 1
-        },
-        {
-          "quant": "Q6_K_L",
-          "base_quant": "Q6_K",
-          "file": "Agent-Venus-35BA3B-Q6_K_L/Agent-Venus-35BA3B-Q6_K_L-00001-of-00002.gguf",
-          "size_gib": 51.4244,
-          "parts": 2
-        },
-        {
-          "quant": "Q8_0",
-          "base_quant": "Q8_0",
-          "file": "Agent-Venus-35BA3B-Q8_0/Agent-Venus-35BA3B-Q8_0-00001-of-00002.gguf",
-          "size_gib": 56.172,
-          "parts": 2
-        },
-        {
-          "quant": "BF16",
-          "base_quant": "BF16",
-          "file": "Agent-Venus-35BA3B-bf16/Agent-Venus-35BA3B-bf16-00001-of-00003.gguf",
-          "size_gib": 105.0634,
-          "parts": 3
-        }
-      ],
-      "mmproj_file": "mmproj-Agent-Venus-35BA3B-f16.gguf",
-      "local_path": null,
-      "author_sampling": {
-        "temperature": 1.0,
-        "top_k": 20,
-        "top_p": 0.95
-      },
-      "supports_tools": true,
-      "supports_thinking": true,
-      "thinking_switch": true,
-      "has_mtp": true,
-      "license": "apache-2.0"
+      "license": "other"
     },
     {
       "id": "hf-thedrummer-amuse-glummer-30b-v1",
@@ -1931,13 +2215,13 @@
       "ollama_tag": "thedrummer-amuse-glummer-30b-v1",
       "hf_gguf_repo": "bartowski/TheDrummer_Amuse-Glummer-30B-v1-GGUF",
       "lmstudio_search": "thedrummer-amuse-glummer-30b-v1",
-      "quality_rank": 84.0,
+      "quality_rank": 87.0,
       "score_source": "estimated",
       "mmproj_gib": 3.585,
       "recommended_ctx": 16384,
       "release_date": "2026-12",
       "source": "hf_live",
-      "downloads": 89722,
+      "downloads": 104274,
       "notes": "Exact sizes and header read from Hugging Face (24 GGUF files, arch=muse-glimmer)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -2132,300 +2416,6 @@
       "license": null
     },
     {
-      "id": "hf-nvidia-nemotron-3.5-bolt-e2b-2gb",
-      "name": "NVIDIA Nemotron 3.5 Bolt E2B 2GB",
-      "family": "gemma4",
-      "params_b": 4.647,
-      "n_layers": 35,
-      "n_kv_heads": 1,
-      "head_dim": 512,
-      "n_embd": 1536,
-      "max_ctx": 65536,
-      "use_cases": [
-        "general",
-        "fast"
-      ],
-      "active_params_b": 2.299,
-      "is_moe": false,
-      "n_experts": null,
-      "n_active_experts": null,
-      "attention_type": "mqa",
-      "kv_lora_rank": null,
-      "qk_rope_head_dim": null,
-      "sliding_window": 512,
-      "n_global_layers": 3,
-      "n_kv_layers": null,
-      "vocab_size": 262144,
-      "ollama_tag": "nvidia-nemotron-3.5-bolt-e2b-2gb",
-      "hf_gguf_repo": "nvidia/NVIDIA-Nemotron-3.5-Bolt-E2B-2GB",
-      "lmstudio_search": "nvidia-nemotron-3.5-bolt-e2b-2gb",
-      "quality_rank": 76.0,
-      "score_source": "curated",
-      "mmproj_gib": 0.0,
-      "recommended_ctx": 8192,
-      "release_date": "2026-12",
-      "source": "hf_live",
-      "downloads": 92930,
-      "notes": "Exact sizes and header read from Hugging Face (1 GGUF files, arch=gemma4)",
-      "exact_file_size_gib": null,
-      "exact_quant": null,
-      "kv_elems_full": 3072.0,
-      "kv_elems_swa": 6144.0,
-      "recurrent_state_bytes": 0.0,
-      "expert_params_b": null,
-      "n_dense_lead": 0,
-      "lookup_params_b": 2.349,
-      "compute_multiplier": 1.0,
-      "files": [
-        {
-          "quant": "Q4_K_M",
-          "base_quant": "Q4_K_M",
-          "file": "Nemotron-3.5-Bolt-E2B-Q4_K_M.gguf",
-          "size_gib": 3.8131,
-          "parts": 1
-        }
-      ],
-      "mmproj_file": null,
-      "local_path": null,
-      "author_sampling": {
-        "temperature": 1.0,
-        "top_k": 64,
-        "top_p": 0.95
-      },
-      "supports_tools": true,
-      "supports_thinking": true,
-      "thinking_switch": true,
-      "has_mtp": false,
-      "license": "other"
-    },
-    {
-      "id": "nemotron-labs-cascade-3-30b-a3b",
-      "name": "Nemotron Labs Cascade 3 30B A3B",
-      "family": "nemotron_h_moe",
-      "params_b": 31.578,
-      "n_layers": 52,
-      "n_kv_heads": 2,
-      "head_dim": 128,
-      "n_embd": 2688,
-      "max_ctx": 1048576,
-      "use_cases": [
-        "general",
-        "fast"
-      ],
-      "active_params_b": 3.58,
-      "is_moe": true,
-      "n_experts": 128,
-      "n_active_experts": 6,
-      "attention_type": "gqa",
-      "kv_lora_rank": null,
-      "qk_rope_head_dim": null,
-      "sliding_window": null,
-      "n_global_layers": null,
-      "n_kv_layers": 6,
-      "vocab_size": 131072,
-      "ollama_tag": "nemotron:30b",
-      "hf_gguf_repo": "bartowski/Nemotron-Labs-Cascade-3-30B-A3B-GGUF",
-      "lmstudio_search": "nemotron-labs-cascade-3-30b-a3b",
-      "quality_rank": 80.2,
-      "score_source": "estimated",
-      "mmproj_gib": 0.0,
-      "recommended_ctx": 16384,
-      "release_date": "2026-12",
-      "source": "hf_live",
-      "downloads": 121296,
-      "notes": "Exact sizes and header read from Hugging Face (15 GGUF files, arch=nemotron_h_moe)",
-      "exact_file_size_gib": null,
-      "exact_quant": null,
-      "kv_elems_full": 3072.0,
-      "kv_elems_swa": 0.0,
-      "recurrent_state_bytes": 49930240.0,
-      "expert_params_b": 29.375,
-      "n_dense_lead": 0,
-      "lookup_params_b": null,
-      "compute_multiplier": 1.0,
-      "files": [
-        {
-          "quant": "IQ2_XXS",
-          "base_quant": "IQ2_XS",
-          "file": "Nemotron-Labs-Cascade-3-30B-A3B-IQ2_XXS.gguf",
-          "size_gib": 16.8442,
-          "parts": 1
-        },
-        {
-          "quant": "Q3_K_S",
-          "base_quant": "Q3_K_M",
-          "file": "Nemotron-Labs-Cascade-3-30B-A3B-Q3_K_S.gguf",
-          "size_gib": 16.9407,
-          "parts": 1
-        },
-        {
-          "quant": "Q4_0",
-          "base_quant": "Q4_0",
-          "file": "Nemotron-Labs-Cascade-3-30B-A3B-Q4_0.gguf",
-          "size_gib": 17.0174,
-          "parts": 1
-        },
-        {
-          "quant": "IQ3_XS",
-          "base_quant": "IQ3_XXS",
-          "file": "Nemotron-Labs-Cascade-3-30B-A3B-IQ3_XS.gguf",
-          "size_gib": 17.7445,
-          "parts": 1
-        },
-        {
-          "quant": "Q3_K_M",
-          "base_quant": "Q3_K_M",
-          "file": "Nemotron-Labs-Cascade-3-30B-A3B-Q3_K_M.gguf",
-          "size_gib": 17.7584,
-          "parts": 1
-        },
-        {
-          "quant": "IQ3_M",
-          "base_quant": "IQ3_M",
-          "file": "Nemotron-Labs-Cascade-3-30B-A3B-IQ3_M.gguf",
-          "size_gib": 18.1611,
-          "parts": 1
-        },
-        {
-          "quant": "Q3_K_L",
-          "base_quant": "Q3_K_L",
-          "file": "Nemotron-Labs-Cascade-3-30B-A3B-Q3_K_L.gguf",
-          "size_gib": 18.1673,
-          "parts": 1
-        },
-        {
-          "quant": "Q4_1",
-          "base_quant": "Q4_0",
-          "file": "Nemotron-Labs-Cascade-3-30B-A3B-Q4_1.gguf",
-          "size_gib": 18.7386,
-          "parts": 1
-        },
-        {
-          "quant": "Q4_K_S",
-          "base_quant": "Q4_K_S",
-          "file": "Nemotron-Labs-Cascade-3-30B-A3B-Q4_K_S.gguf",
-          "size_gib": 20.9059,
-          "parts": 1
-        },
-        {
-          "quant": "Q5_K_S",
-          "base_quant": "Q5_K_S",
-          "file": "Nemotron-Labs-Cascade-3-30B-A3B-Q5_K_S.gguf",
-          "size_gib": 22.3598,
-          "parts": 1
-        },
-        {
-          "quant": "Q4_K_M",
-          "base_quant": "Q4_K_M",
-          "file": "Nemotron-Labs-Cascade-3-30B-A3B-Q4_K_M.gguf",
-          "size_gib": 23.0276,
-          "parts": 1
-        },
-        {
-          "quant": "Q5_K_M",
-          "base_quant": "Q5_K_M",
-          "file": "Nemotron-Labs-Cascade-3-30B-A3B-Q5_K_M.gguf",
-          "size_gib": 24.4123,
-          "parts": 1
-        },
-        {
-          "quant": "Q6_K",
-          "base_quant": "Q6_K",
-          "file": "Nemotron-Labs-Cascade-3-30B-A3B-Q6_K.gguf",
-          "size_gib": 31.2491,
-          "parts": 1
-        },
-        {
-          "quant": "Q8_0",
-          "base_quant": "Q8_0",
-          "file": "Nemotron-Labs-Cascade-3-30B-A3B-Q8_0.gguf",
-          "size_gib": 31.2789,
-          "parts": 1
-        },
-        {
-          "quant": "BF16",
-          "base_quant": "BF16",
-          "file": "Nemotron-Labs-Cascade-3-30B-A3B-bf16/Nemotron-Labs-Cascade-3-30B-A3B-bf16-00001-of-00002.gguf",
-          "size_gib": 58.8424,
-          "parts": 2
-        }
-      ],
-      "mmproj_file": null,
-      "local_path": null,
-      "author_sampling": null,
-      "supports_tools": true,
-      "supports_thinking": true,
-      "thinking_switch": true,
-      "has_mtp": false,
-      "license": "other"
-    },
-    {
-      "id": "hf-nvidia-nemotron-labs-dory2.0-4b",
-      "name": "NVIDIA Nemotron Labs Dory2.0 4B",
-      "family": "dory2",
-      "params_b": 4.116,
-      "n_layers": 52,
-      "n_kv_heads": 8,
-      "head_dim": 128,
-      "n_embd": 3072,
-      "max_ctx": 262144,
-      "use_cases": [
-        "general",
-        "fast"
-      ],
-      "active_params_b": null,
-      "is_moe": false,
-      "n_experts": null,
-      "n_active_experts": null,
-      "attention_type": "gqa",
-      "kv_lora_rank": null,
-      "qk_rope_head_dim": null,
-      "sliding_window": null,
-      "n_global_layers": null,
-      "n_kv_layers": 6,
-      "vocab_size": 131072,
-      "ollama_tag": "nvidia-nemotron-labs-dory2.0-4b",
-      "hf_gguf_repo": "nvidia/NVIDIA-Nemotron-Labs-Dory2.0-4B-GGUF",
-      "lmstudio_search": "nvidia-nemotron-labs-dory2.0-4b",
-      "quality_rank": 80.0,
-      "score_source": "curated",
-      "mmproj_gib": 0.0,
-      "recommended_ctx": 8192,
-      "release_date": "2026-12",
-      "source": "hf_live",
-      "downloads": 122439,
-      "notes": "Exact sizes and header read from Hugging Face (1 GGUF files, arch=dory2)",
-      "exact_file_size_gib": null,
-      "exact_quant": null,
-      "kv_elems_full": 30720.0,
-      "kv_elems_swa": 0.0,
-      "recurrent_state_bytes": 46792704.0,
-      "expert_params_b": null,
-      "n_dense_lead": 0,
-      "lookup_params_b": null,
-      "compute_multiplier": 2.385,
-      "files": [
-        {
-          "quant": "BF16",
-          "base_quant": "BF16",
-          "file": "NVIDIA-Nemotron-Labs-Dory2.0-4B-BF16.gguf",
-          "size_gib": 7.6775,
-          "parts": 1
-        }
-      ],
-      "mmproj_file": null,
-      "local_path": null,
-      "author_sampling": {
-        "temperature": 1.0,
-        "top_p": 0.95
-      },
-      "supports_tools": true,
-      "supports_thinking": true,
-      "thinking_switch": true,
-      "has_mtp": false,
-      "license": "other"
-    },
-    {
       "id": "hf-flint-v1.1",
       "name": "flint v1.1",
       "family": "flint",
@@ -2458,7 +2448,7 @@
       "recommended_ctx": 16384,
       "release_date": "2026-12",
       "source": "hf_live",
-      "downloads": 141173,
+      "downloads": 148611,
       "notes": "Exact sizes and header read from Hugging Face (10 GGUF files, arch=flint)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -2555,6 +2545,301 @@
       "license": "other"
     },
     {
+      "id": "hf-nvidia-nemotron-labs-dory2.0-4b",
+      "name": "NVIDIA Nemotron Labs Dory2.0 4B",
+      "family": "dory2",
+      "params_b": 4.116,
+      "n_layers": 52,
+      "n_kv_heads": 8,
+      "head_dim": 128,
+      "n_embd": 3072,
+      "max_ctx": 262144,
+      "use_cases": [
+        "general",
+        "fast"
+      ],
+      "active_params_b": null,
+      "is_moe": false,
+      "n_experts": null,
+      "n_active_experts": null,
+      "attention_type": "gqa",
+      "kv_lora_rank": null,
+      "qk_rope_head_dim": null,
+      "sliding_window": null,
+      "n_global_layers": null,
+      "n_kv_layers": 6,
+      "vocab_size": 131072,
+      "ollama_tag": "nvidia-nemotron-labs-dory2.0-4b",
+      "hf_gguf_repo": "nvidia/NVIDIA-Nemotron-Labs-Dory2.0-4B-GGUF",
+      "lmstudio_search": "nvidia-nemotron-labs-dory2.0-4b",
+      "quality_rank": 80.0,
+      "score_source": "curated",
+      "mmproj_gib": 0.0,
+      "recommended_ctx": 8192,
+      "release_date": "2026-12",
+      "source": "hf_live",
+      "downloads": 148800,
+      "notes": "Exact sizes and header read from Hugging Face (1 GGUF files, arch=dory2)",
+      "exact_file_size_gib": null,
+      "exact_quant": null,
+      "kv_elems_full": 30720.0,
+      "kv_elems_swa": 0.0,
+      "recurrent_state_bytes": 46792704.0,
+      "expert_params_b": null,
+      "n_dense_lead": 0,
+      "lookup_params_b": null,
+      "compute_multiplier": 2.385,
+      "files": [
+        {
+          "quant": "BF16",
+          "base_quant": "BF16",
+          "file": "NVIDIA-Nemotron-Labs-Dory2.0-4B-BF16.gguf",
+          "size_gib": 7.6775,
+          "parts": 1
+        }
+      ],
+      "mmproj_file": null,
+      "local_path": null,
+      "author_sampling": {
+        "temperature": 1.0,
+        "top_p": 0.95
+      },
+      "supports_tools": true,
+      "supports_thinking": true,
+      "thinking_switch": true,
+      "has_mtp": false,
+      "license": "other"
+    },
+    {
+      "id": "hf-agent-venus-35ba3b",
+      "name": "Agent Venus 35BA3B",
+      "family": "qwen4exp",
+      "params_b": 56.377,
+      "n_layers": 40,
+      "n_kv_heads": 2,
+      "head_dim": 256,
+      "n_embd": 2048,
+      "max_ctx": 1048576,
+      "use_cases": [
+        "vision",
+        "general",
+        "fast"
+      ],
+      "active_params_b": 4.691,
+      "is_moe": true,
+      "n_experts": 256,
+      "n_active_experts": 8,
+      "attention_type": "gqa",
+      "kv_lora_rank": null,
+      "qk_rope_head_dim": null,
+      "sliding_window": null,
+      "n_global_layers": null,
+      "n_kv_layers": 10,
+      "vocab_size": 248320,
+      "ollama_tag": "agent-venus-35ba3b",
+      "hf_gguf_repo": "bartowski/Agent-Venus-35BA3B-GGUF",
+      "lmstudio_search": "agent-venus-35ba3b",
+      "quality_rank": 84.0,
+      "score_source": "estimated",
+      "mmproj_gib": 0.838,
+      "recommended_ctx": 16384,
+      "release_date": "2026-12",
+      "source": "hf_live",
+      "downloads": 150035,
+      "notes": "Exact sizes and header read from Hugging Face (24 GGUF files, arch=qwen4exp)",
+      "exact_file_size_gib": null,
+      "exact_quant": null,
+      "kv_elems_full": 10240.0,
+      "kv_elems_swa": 0.0,
+      "recurrent_state_bytes": 65863680.0,
+      "expert_params_b": 32.212,
+      "n_dense_lead": 0,
+      "lookup_params_b": 20.48,
+      "compute_multiplier": 1.0,
+      "files": [
+        {
+          "quant": "IQ1_M",
+          "base_quant": "IQ2_XS",
+          "file": "Agent-Venus-35BA3B-IQ1_M.gguf",
+          "size_gib": 20.2995,
+          "parts": 1
+        },
+        {
+          "quant": "IQ2_XS",
+          "base_quant": "IQ2_XS",
+          "file": "Agent-Venus-35BA3B-IQ2_XS.gguf",
+          "size_gib": 21.9662,
+          "parts": 1
+        },
+        {
+          "quant": "IQ2_S",
+          "base_quant": "IQ2_XS",
+          "file": "Agent-Venus-35BA3B-IQ2_S.gguf",
+          "size_gib": 22.8608,
+          "parts": 1
+        },
+        {
+          "quant": "IQ2_M",
+          "base_quant": "IQ2_XS",
+          "file": "Agent-Venus-35BA3B-IQ2_M.gguf",
+          "size_gib": 23.7608,
+          "parts": 1
+        },
+        {
+          "quant": "Q2_K",
+          "base_quant": "Q2_K",
+          "file": "Agent-Venus-35BA3B-Q2_K.gguf",
+          "size_gib": 24.5169,
+          "parts": 1
+        },
+        {
+          "quant": "IQ3_XXS",
+          "base_quant": "IQ3_XXS",
+          "file": "Agent-Venus-35BA3B-IQ3_XXS.gguf",
+          "size_gib": 26.0025,
+          "parts": 1
+        },
+        {
+          "quant": "IQ3_XS",
+          "base_quant": "IQ3_XXS",
+          "file": "Agent-Venus-35BA3B-IQ3_XS.gguf",
+          "size_gib": 26.6527,
+          "parts": 1
+        },
+        {
+          "quant": "Q3_K_S",
+          "base_quant": "Q3_K_M",
+          "file": "Agent-Venus-35BA3B-Q3_K_S.gguf",
+          "size_gib": 26.6527,
+          "parts": 1
+        },
+        {
+          "quant": "Q3_K_M",
+          "base_quant": "Q3_K_M",
+          "file": "Agent-Venus-35BA3B-Q3_K_M.gguf",
+          "size_gib": 27.266,
+          "parts": 1
+        },
+        {
+          "quant": "IQ3_M",
+          "base_quant": "IQ3_M",
+          "file": "Agent-Venus-35BA3B-IQ3_M.gguf",
+          "size_gib": 27.7289,
+          "parts": 1
+        },
+        {
+          "quant": "Q3_K_L",
+          "base_quant": "Q3_K_L",
+          "file": "Agent-Venus-35BA3B-Q3_K_L.gguf",
+          "size_gib": 27.9301,
+          "parts": 1
+        },
+        {
+          "quant": "Q4_0",
+          "base_quant": "Q4_0",
+          "file": "Agent-Venus-35BA3B-Q4_0.gguf",
+          "size_gib": 29.9619,
+          "parts": 1
+        },
+        {
+          "quant": "IQ4_XS",
+          "base_quant": "IQ4_XS",
+          "file": "Agent-Venus-35BA3B-IQ4_XS.gguf",
+          "size_gib": 30.0141,
+          "parts": 1
+        },
+        {
+          "quant": "IQ4_NL",
+          "base_quant": "IQ4_XS",
+          "file": "Agent-Venus-35BA3B-IQ4_NL.gguf",
+          "size_gib": 32.3617,
+          "parts": 1
+        },
+        {
+          "quant": "Q4_1",
+          "base_quant": "Q4_0",
+          "file": "Agent-Venus-35BA3B-Q4_1.gguf",
+          "size_gib": 33.0671,
+          "parts": 1
+        },
+        {
+          "quant": "Q4_K_M",
+          "base_quant": "Q4_K_M",
+          "file": "Agent-Venus-35BA3B-Q4_K_M.gguf",
+          "size_gib": 33.6483,
+          "parts": 1
+        },
+        {
+          "quant": "Q4_K_L",
+          "base_quant": "Q4_K_M",
+          "file": "Agent-Venus-35BA3B-Q4_K_L.gguf",
+          "size_gib": 34.3046,
+          "parts": 1
+        },
+        {
+          "quant": "Q5_K_S",
+          "base_quant": "Q5_K_S",
+          "file": "Agent-Venus-35BA3B-Q5_K_S.gguf",
+          "size_gib": 38.4049,
+          "parts": 1
+        },
+        {
+          "quant": "Q5_K_M",
+          "base_quant": "Q5_K_M",
+          "file": "Agent-Venus-35BA3B-Q5_K_M.gguf",
+          "size_gib": 38.9052,
+          "parts": 1
+        },
+        {
+          "quant": "Q6_K_S",
+          "base_quant": "Q4_K_M",
+          "file": "Agent-Venus-35BA3B-Q6_K_S.gguf",
+          "size_gib": 48.6998,
+          "parts": 1
+        },
+        {
+          "quant": "Q6_K",
+          "base_quant": "Q6_K",
+          "file": "Agent-Venus-35BA3B-Q6_K.gguf",
+          "size_gib": 49.9713,
+          "parts": 1
+        },
+        {
+          "quant": "Q6_K_L",
+          "base_quant": "Q6_K",
+          "file": "Agent-Venus-35BA3B-Q6_K_L/Agent-Venus-35BA3B-Q6_K_L-00001-of-00002.gguf",
+          "size_gib": 51.4244,
+          "parts": 2
+        },
+        {
+          "quant": "Q8_0",
+          "base_quant": "Q8_0",
+          "file": "Agent-Venus-35BA3B-Q8_0/Agent-Venus-35BA3B-Q8_0-00001-of-00002.gguf",
+          "size_gib": 56.172,
+          "parts": 2
+        },
+        {
+          "quant": "BF16",
+          "base_quant": "BF16",
+          "file": "Agent-Venus-35BA3B-bf16/Agent-Venus-35BA3B-bf16-00001-of-00003.gguf",
+          "size_gib": 105.0634,
+          "parts": 3
+        }
+      ],
+      "mmproj_file": "mmproj-Agent-Venus-35BA3B-f16.gguf",
+      "local_path": null,
+      "author_sampling": {
+        "temperature": 1.0,
+        "top_k": 20,
+        "top_p": 0.95
+      },
+      "supports_tools": true,
+      "supports_thinking": true,
+      "thinking_switch": true,
+      "has_mtp": true,
+      "license": "apache-2.0"
+    },
+    {
       "id": "hf-nvidia-nemotron-3.5-bolt-e4b-4gb",
       "name": "NVIDIA Nemotron 3.5 Bolt E4B 4GB",
       "family": "gemma4",
@@ -2588,7 +2873,7 @@
       "recommended_ctx": 8192,
       "release_date": "2026-12",
       "source": "hf_live",
-      "downloads": 214687,
+      "downloads": 214863,
       "notes": "Exact sizes and header read from Hugging Face (1 GGUF files, arch=gemma4)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -2656,7 +2941,7 @@
       "recommended_ctx": 16384,
       "release_date": "2026-12",
       "source": "hf_live",
-      "downloads": 1041963,
+      "downloads": 1066045,
       "notes": "Exact sizes and header read from Hugging Face (12 GGUF files, arch=gemma4)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -2801,7 +3086,7 @@
       "recommended_ctx": 16384,
       "release_date": "2026-12",
       "source": "hf_live",
-      "downloads": 2224478,
+      "downloads": 2288499,
       "notes": "Exact sizes and header read from Hugging Face (11 GGUF files, arch=deepseek41) | OpenRouter verified",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -2933,7 +3218,7 @@
       "recommended_ctx": 16384,
       "release_date": "2026-12",
       "source": "hf_live",
-      "downloads": 3483190,
+      "downloads": 3609903,
       "notes": "Exact sizes and header read from Hugging Face (6 GGUF files, arch=nemochonk)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -3035,7 +3320,7 @@
       "recommended_ctx": 16384,
       "release_date": "2026-12",
       "source": "hf_live",
-      "downloads": 3765139,
+      "downloads": 4040423,
       "notes": "Exact sizes and header read from Hugging Face (16 GGUF files, arch=muse-glimmer)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -3209,7 +3494,7 @@
       "recommended_ctx": 16384,
       "release_date": "2026-12",
       "source": "hf_live",
-      "downloads": 46486217,
+      "downloads": 47589146,
       "notes": "Exact sizes and header read from Hugging Face (23 GGUF files, arch=qwen4exp) | OpenRouter verified",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -3225,28 +3510,28 @@
           "quant": "UD-IQ1_S",
           "base_quant": "IQ2_XS",
           "file": "UD-IQ1_S/Qwen4-35B-A3B-UD-IQ1_S-00001-of-00002.gguf",
-          "size_gib": 19.8114,
+          "size_gib": 20.3905,
           "parts": 2
         },
         {
           "quant": "UD-IQ1_M",
           "base_quant": "IQ2_XS",
           "file": "UD-IQ1_M/Qwen4-35B-A3B-UD-IQ1_M-00001-of-00002.gguf",
-          "size_gib": 20.8114,
+          "size_gib": 21.4056,
           "parts": 2
         },
         {
           "quant": "UD-IQ2_XXS",
           "base_quant": "IQ2_XS",
           "file": "UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS-00001-of-00002.gguf",
-          "size_gib": 21.79,
+          "size_gib": 22.2743,
           "parts": 2
         },
         {
           "quant": "UD-IQ2_XS",
           "base_quant": "IQ2_XS",
           "file": "UD-IQ2_XS/Qwen4-35B-A3B-UD-IQ2_XS-00001-of-00002.gguf",
-          "size_gib": 22.7935,
+          "size_gib": 22.8361,
           "parts": 2
         },
         {
@@ -3274,14 +3559,14 @@
           "quant": "UD-IQ3_XXS",
           "base_quant": "IQ3_XXS",
           "file": "UD-IQ3_XXS/Qwen4-35B-A3B-UD-IQ3_XXS-00001-of-00002.gguf",
-          "size_gib": 26.7618,
+          "size_gib": 26.8427,
           "parts": 2
         },
         {
           "quant": "UD-IQ3_S",
           "base_quant": "IQ3_M",
           "file": "UD-IQ3_S/Qwen4-35B-A3B-UD-IQ3_S-00001-of-00002.gguf",
-          "size_gib": 27.762,
+          "size_gib": 27.8329,
           "parts": 2
         },
         {
@@ -3323,7 +3608,7 @@
           "quant": "UD-Q4_K_XL",
           "base_quant": "Q4_K_M",
           "file": "UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf",
-          "size_gib": 33.7505,
+          "size_gib": 34.1021,
           "parts": 2
         },
         {
@@ -3372,7 +3657,7 @@
           "quant": "UD-Q8_K_XL",
           "base_quant": "Q8_0",
           "file": "UD-Q8_K_XL/Qwen4-35B-A3B-UD-Q8_K_XL-00001-of-00002.gguf",
-          "size_gib": 58.0127,
+          "size_gib": 59.0566,
           "parts": 2
         },
         {
@@ -3394,125 +3679,6 @@
       "supports_thinking": true,
       "thinking_switch": true,
       "has_mtp": true,
-      "license": "apache-2.0"
-    },
-    {
-      "id": "hf-inkling-2-small",
-      "name": "Inkling 2 Small",
-      "family": "inkling2",
-      "params_b": 593.723,
-      "n_layers": 48,
-      "n_kv_heads": 8,
-      "head_dim": 128,
-      "n_embd": 4608,
-      "max_ctx": 1048576,
-      "use_cases": [
-        "vision",
-        "general"
-      ],
-      "active_params_b": 23.996,
-      "is_moe": true,
-      "n_experts": 384,
-      "n_active_experts": 8,
-      "attention_type": "gqa",
-      "kv_lora_rank": null,
-      "qk_rope_head_dim": null,
-      "sliding_window": 1024,
-      "n_global_layers": 8,
-      "n_kv_layers": null,
-      "vocab_size": 200058,
-      "ollama_tag": "inkling-2-small",
-      "hf_gguf_repo": "unsloth/Inkling-2-Small-GGUF",
-      "lmstudio_search": "inkling-2-small",
-      "quality_rank": 84.0,
-      "score_source": "estimated",
-      "mmproj_gib": 0.613,
-      "recommended_ctx": 16384,
-      "release_date": "2026-11",
-      "source": "hf_live",
-      "downloads": 24457,
-      "notes": "Exact sizes and header read from Hugging Face (9 GGUF files, arch=inkling2)",
-      "exact_file_size_gib": null,
-      "exact_quant": null,
-      "kv_elems_full": 16384.0,
-      "kv_elems_swa": 81920.0,
-      "recurrent_state_bytes": 0.0,
-      "expert_params_b": 581.849,
-      "n_dense_lead": 0,
-      "lookup_params_b": null,
-      "compute_multiplier": 1.0,
-      "files": [
-        {
-          "quant": "UD-IQ1_S",
-          "base_quant": "IQ2_XS",
-          "file": "UD-IQ1_S/Inkling-2-Small-UD-IQ1_S-00001-of-00005.gguf",
-          "size_gib": 159.9349,
-          "parts": 5
-        },
-        {
-          "quant": "UD-IQ1_M",
-          "base_quant": "IQ2_XS",
-          "file": "UD-IQ1_M/Inkling-2-Small-UD-IQ1_M-00001-of-00005.gguf",
-          "size_gib": 166.2828,
-          "parts": 5
-        },
-        {
-          "quant": "UD-IQ2_XXS",
-          "base_quant": "IQ2_XS",
-          "file": "UD-IQ2_XXS/Inkling-2-Small-UD-IQ2_XXS-00001-of-00005.gguf",
-          "size_gib": 177.4954,
-          "parts": 5
-        },
-        {
-          "quant": "UD-Q2_K_XL",
-          "base_quant": "Q2_K",
-          "file": "UD-Q2_K_XL/Inkling-2-Small-UD-Q2_K_XL-00001-of-00006.gguf",
-          "size_gib": 190.8923,
-          "parts": 6
-        },
-        {
-          "quant": "UD-IQ3_XXS",
-          "base_quant": "IQ3_XXS",
-          "file": "UD-IQ3_XXS/Inkling-2-Small-UD-IQ3_XXS-00001-of-00006.gguf",
-          "size_gib": 210.4659,
-          "parts": 6
-        },
-        {
-          "quant": "UD-Q3_K_XL",
-          "base_quant": "Q3_K_L",
-          "file": "UD-Q3_K_XL/Inkling-2-Small-UD-Q3_K_XL-00001-of-00007.gguf",
-          "size_gib": 265.5467,
-          "parts": 7
-        },
-        {
-          "quant": "UD-Q4_K_XL",
-          "base_quant": "Q4_K_M",
-          "file": "UD-Q4_K_XL/Inkling-2-Small-UD-Q4_K_XL-00001-of-00009.gguf",
-          "size_gib": 329.8279,
-          "parts": 9
-        },
-        {
-          "quant": "Q8_0",
-          "base_quant": "Q8_0",
-          "file": "Q8_0/Inkling-2-Small-Q8_0-00001-of-00009.gguf",
-          "size_gib": 359.9656,
-          "parts": 9
-        },
-        {
-          "quant": "UD-Q8_K_XL",
-          "base_quant": "Q8_0",
-          "file": "UD-Q8_K_XL/Inkling-2-Small-UD-Q8_K_XL-00001-of-00011.gguf",
-          "size_gib": 451.1162,
-          "parts": 11
-        }
-      ],
-      "mmproj_file": "mmproj-F16.gguf",
-      "local_path": null,
-      "author_sampling": null,
-      "supports_tools": true,
-      "supports_thinking": true,
-      "thinking_switch": false,
-      "has_mtp": false,
       "license": "apache-2.0"
     },
     {
@@ -3550,7 +3716,7 @@
       "recommended_ctx": 16384,
       "release_date": "2026-11",
       "source": "hf_live",
-      "downloads": 568965,
+      "downloads": 567059,
       "notes": "Exact sizes and header read from Hugging Face (9 GGUF files, arch=deepseek41) | OpenRouter verified",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -3668,7 +3834,7 @@
       "recommended_ctx": 16384,
       "release_date": "2026-11",
       "source": "hf_live",
-      "downloads": 8110344,
+      "downloads": 8092831,
       "notes": "Exact sizes and header read from Hugging Face (26 GGUF files, arch=qwen35) | OpenRouter verified",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -3910,7 +4076,7 @@
       "recommended_ctx": 16384,
       "release_date": "2026-11",
       "source": "hf_live",
-      "downloads": 9115070,
+      "downloads": 9048094,
       "notes": "Exact sizes and header read from Hugging Face (10 GGUF files, arch=inkling2_loop)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -4036,7 +4202,7 @@
       "recommended_ctx": 16384,
       "release_date": "2026-11",
       "source": "hf_live",
-      "downloads": 9656661,
+      "downloads": 9663165,
       "notes": "Exact sizes and header read from Hugging Face (13 GGUF files, arch=qwen4exp)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -4187,7 +4353,7 @@
       "recommended_ctx": 8192,
       "release_date": "2026-10",
       "source": "hf_live",
-      "downloads": 18913,
+      "downloads": 18505,
       "notes": "Exact sizes and header read from Hugging Face (1 GGUF files, arch=dory)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -4208,73 +4374,6 @@
         }
       ],
       "mmproj_file": null,
-      "local_path": null,
-      "author_sampling": {
-        "temperature": 1.0,
-        "top_p": 0.95
-      },
-      "supports_tools": true,
-      "supports_thinking": true,
-      "thinking_switch": true,
-      "has_mtp": false,
-      "license": "other"
-    },
-    {
-      "id": "hf-nvidia-nemotron-3.5-bolt-74b-a9b-24gb",
-      "name": "NVIDIA Nemotron 3.5 Bolt 74B A9B 24GB",
-      "family": "nemotron_h_moe",
-      "params_b": 74.043,
-      "n_layers": 88,
-      "n_kv_heads": 2,
-      "head_dim": 128,
-      "n_embd": 4096,
-      "max_ctx": 262144,
-      "use_cases": [
-        "vision",
-        "general",
-        "fast"
-      ],
-      "active_params_b": 9.593,
-      "is_moe": true,
-      "n_experts": 496,
-      "n_active_experts": 9,
-      "attention_type": "gqa",
-      "kv_lora_rank": null,
-      "qk_rope_head_dim": null,
-      "sliding_window": null,
-      "n_global_layers": null,
-      "n_kv_layers": 8,
-      "vocab_size": 131072,
-      "ollama_tag": "nvidia-nemotron-3.5-bolt-74b-a9b-24gb",
-      "hf_gguf_repo": "nvidia/NVIDIA-Nemotron-3.5-Bolt-74B-A9B-24GB-GGUF",
-      "lmstudio_search": "nvidia-nemotron-3.5-bolt-74b-a9b-24gb",
-      "quality_rank": 87.0,
-      "score_source": "estimated",
-      "mmproj_gib": 1.615,
-      "recommended_ctx": 16384,
-      "release_date": "2026-10",
-      "source": "hf_live",
-      "downloads": 176457,
-      "notes": "Exact sizes and header read from Hugging Face (1 GGUF files, arch=nemotron_h_moe)",
-      "exact_file_size_gib": null,
-      "exact_quant": null,
-      "kv_elems_full": 4096.0,
-      "kv_elems_swa": 0.0,
-      "recurrent_state_bytes": 172687360.0,
-      "expert_params_b": 66.144,
-      "n_dense_lead": 0,
-      "lookup_params_b": null,
-      "compute_multiplier": 1.0,
-      "files": [
-        {
-          "quant": "GGUF",
-          "base_quant": "Q4_K_M",
-          "file": "NVIDIA-Nemotron-3.5-Bolt-74B-A9B-24GB.gguf",
-          "size_gib": 20.5062,
-          "parts": 1
-        }
-      ],
-      "mmproj_file": "mmproj-NVIDIA-Nemotron-3.5-Bolt-74B-A9B-24GB.gguf",
       "local_path": null,
       "author_sampling": {
         "temperature": 1.0,
@@ -4321,7 +4420,7 @@
       "recommended_ctx": 16384,
       "release_date": "2026-07",
       "source": "hf_live",
-      "downloads": 219476,
+      "downloads": 227414,
       "notes": "Exact sizes and header read from Hugging Face (1 GGUF files, arch=gemma4)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -4389,7 +4488,7 @@
       "recommended_ctx": 16384,
       "release_date": "2026-07",
       "source": "hf_live",
-      "downloads": 480998,
+      "downloads": 493317,
       "notes": "Exact sizes and header read from Hugging Face (1 GGUF files, arch=gemma4)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -4456,7 +4555,7 @@
       "recommended_ctx": 16384,
       "release_date": "2026-02",
       "source": "hf_live",
-      "downloads": 75198,
+      "downloads": 77691,
       "notes": "Exact sizes and header read from Hugging Face (6 GGUF files, arch=qwen3next) | OpenRouter verified",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -4559,7 +4658,7 @@
       "recommended_ctx": 8192,
       "release_date": "2025-11",
       "source": "hf_live",
-      "downloads": 714565,
+      "downloads": 743481,
       "notes": "Exact sizes and header read from Hugging Face (3 GGUF files, arch=qwen3vl)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -4637,7 +4736,7 @@
       "recommended_ctx": 8192,
       "release_date": "2025-11",
       "source": "hf_live",
-      "downloads": 1091769,
+      "downloads": 1135842,
       "notes": "Exact sizes and header read from Hugging Face (3 GGUF files, arch=qwen3vl)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -4714,7 +4813,7 @@
       "recommended_ctx": 8192,
       "release_date": "2025-11",
       "source": "hf_live",
-      "downloads": 3165625,
+      "downloads": 3206027,
       "notes": "Exact sizes and header read from Hugging Face (3 GGUF files, arch=qwen3vl) | OpenRouter verified",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -4792,7 +4891,7 @@
       "recommended_ctx": 8192,
       "release_date": "2025-04",
       "source": "hf_live",
-      "downloads": 969,
+      "downloads": 958,
       "notes": "Synced live from Hugging Face (google/gemma-3-1b-it-qat-q4_0-gguf, arch=gemma3)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -4822,8 +4921,72 @@
       "license": null
     },
     {
+      "id": "gemma-3-4b-it-qat-q4-0",
+      "name": "gemma 3 4b it qat q4_0",
+      "family": "gemma3",
+      "params_b": 3.88,
+      "n_layers": 32,
+      "n_kv_heads": 4,
+      "head_dim": 128,
+      "n_embd": 4096,
+      "max_ctx": 131072,
+      "use_cases": [
+        "vision",
+        "general",
+        "fast"
+      ],
+      "active_params_b": null,
+      "is_moe": false,
+      "n_experts": null,
+      "n_active_experts": null,
+      "attention_type": "gqa",
+      "kv_lora_rank": null,
+      "qk_rope_head_dim": null,
+      "sliding_window": null,
+      "n_global_layers": null,
+      "n_kv_layers": null,
+      "vocab_size": 151936,
+      "ollama_tag": "gemma-3-4b-qat-q4-0",
+      "hf_gguf_repo": "google/gemma-3-4b-it-qat-q4_0-gguf",
+      "lmstudio_search": "gemma-3-4b-it-qat-q4-0",
+      "quality_rank": 70.0,
+      "score_source": "curated",
+      "mmproj_gib": 0.65,
+      "recommended_ctx": 8192,
+      "release_date": "2025-04",
+      "source": "hf_live",
+      "downloads": 1501,
+      "notes": "Synced live from Hugging Face (google/gemma-3-4b-it-qat-q4_0-gguf, arch=gemma3)",
+      "exact_file_size_gib": null,
+      "exact_quant": null,
+      "kv_elems_full": null,
+      "kv_elems_swa": null,
+      "recurrent_state_bytes": null,
+      "expert_params_b": null,
+      "n_dense_lead": 0,
+      "lookup_params_b": null,
+      "compute_multiplier": 1.0,
+      "files": [
+        {
+          "quant": "Q4_0",
+          "base_quant": "Q4_0",
+          "file": "gemma-3-4b-it-q4_0.gguf",
+          "size_gib": 2.9384,
+          "parts": 1
+        }
+      ],
+      "mmproj_file": null,
+      "local_path": null,
+      "author_sampling": null,
+      "supports_tools": null,
+      "supports_thinking": null,
+      "thinking_switch": false,
+      "has_mtp": false,
+      "license": null
+    },
+    {
       "id": "gemma-2b",
-      "name": "gemma 2b it",
+      "name": "gemma 2b",
       "family": "gemma",
       "params_b": 2.51,
       "n_layers": 28,
@@ -4847,7 +5010,7 @@
       "n_kv_layers": null,
       "vocab_size": 151936,
       "ollama_tag": "gemma:2b",
-      "hf_gguf_repo": "google/gemma-2b-it",
+      "hf_gguf_repo": "google/gemma-2b",
       "lmstudio_search": "gemma-2b",
       "quality_rank": 60.3,
       "score_source": "estimated",
@@ -4855,8 +5018,8 @@
       "recommended_ctx": 8192,
       "release_date": "2024-09",
       "source": "hf_live",
-      "downloads": 9341,
-      "notes": "Synced live from Hugging Face (google/gemma-2b-it, arch=gemma)",
+      "downloads": 38425,
+      "notes": "Synced live from Hugging Face (google/gemma-2b, arch=gemma)",
       "exact_file_size_gib": null,
       "exact_quant": null,
       "kv_elems_full": null,
@@ -4870,7 +5033,7 @@
         {
           "quant": "GGUF",
           "base_quant": "Q4_K_M",
-          "file": "gemma-2b-it.gguf",
+          "file": "gemma-2b.gguf",
           "size_gib": 9.3428,
           "parts": 1
         }
@@ -4922,7 +5085,7 @@
       "recommended_ctx": 16384,
       "release_date": "2026-03",
       "source": "builtin",
-      "downloads": 1592040,
+      "downloads": 1643380,
       "notes": "Exact sizes and header read from Hugging Face (22 GGUF files, arch=qwen35)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -5135,7 +5298,7 @@
       "recommended_ctx": 16384,
       "release_date": "2026-03",
       "source": "builtin",
-      "downloads": 2647503,
+      "downloads": 2758507,
       "notes": "Exact sizes and header read from Hugging Face (22 GGUF files, arch=qwen35)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -5347,7 +5510,7 @@
       "recommended_ctx": 16384,
       "release_date": "2026-07",
       "source": "builtin",
-      "downloads": 1525794,
+      "downloads": 1577049,
       "notes": "Exact sizes and header read from Hugging Face (21 GGUF files, arch=gemma4)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -5556,7 +5719,7 @@
       "recommended_ctx": 16384,
       "release_date": "2026-07",
       "source": "builtin",
-      "downloads": 1298600,
+      "downloads": 1346027,
       "notes": "Exact sizes and header read from Hugging Face (21 GGUF files, arch=gemma4)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -5765,7 +5928,7 @@
       "recommended_ctx": 16384,
       "release_date": "2026-12",
       "source": "builtin",
-      "downloads": 122439,
+      "downloads": 148800,
       "notes": "Exact sizes and header read from Hugging Face (1 GGUF files, arch=dory2)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -5833,7 +5996,7 @@
       "recommended_ctx": 16384,
       "release_date": "2026-03",
       "source": "builtin",
-      "downloads": 4213421,
+      "downloads": 4386851,
       "notes": "Exact sizes and header read from Hugging Face (22 GGUF files, arch=qwen35)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -6045,7 +6208,7 @@
       "recommended_ctx": 16384,
       "release_date": "2026-07",
       "source": "builtin",
-      "downloads": 2490925,
+      "downloads": 2514422,
       "notes": "Exact sizes and header read from Hugging Face (21 GGUF files, arch=gemma4)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -6254,7 +6417,7 @@
       "recommended_ctx": 16384,
       "release_date": "2025-12",
       "source": "builtin",
-      "downloads": 591600,
+      "downloads": 580195,
       "notes": "Exact sizes and header read from Hugging Face (16 GGUF files, arch=gpt-oss)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -6425,7 +6588,7 @@
       "recommended_ctx": 16384,
       "release_date": "2026-07",
       "source": "builtin",
-      "downloads": 4716994,
+      "downloads": 4527391,
       "notes": "Exact sizes and header read from Hugging Face (21 GGUF files, arch=gemma4)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -6634,7 +6797,7 @@
       "recommended_ctx": 32768,
       "release_date": "2026-03",
       "source": "builtin",
-      "downloads": 416818,
+      "downloads": 429685,
       "notes": "Exact sizes and header read from Hugging Face (22 GGUF files, arch=qwen35)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -6850,7 +7013,7 @@
       "recommended_ctx": 32768,
       "release_date": "2026-12",
       "source": "builtin",
-      "downloads": 3765139,
+      "downloads": 4040423,
       "notes": "Exact sizes and header read from Hugging Face (16 GGUF files, arch=muse-glimmer)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -7024,7 +7187,7 @@
       "recommended_ctx": 16384,
       "release_date": "2026-07",
       "source": "builtin",
-      "downloads": 1225275,
+      "downloads": 1257496,
       "notes": "Exact sizes and header read from Hugging Face (22 GGUF files, arch=gemma4)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -7241,7 +7404,7 @@
       "recommended_ctx": 32768,
       "release_date": "2026-03",
       "source": "builtin",
-      "downloads": 620119,
+      "downloads": 632554,
       "notes": "Exact sizes and header read from Hugging Face (24 GGUF files, arch=qwen35moe)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -7472,7 +7635,7 @@
       "recommended_ctx": 32768,
       "release_date": "2026-12",
       "source": "builtin",
-      "downloads": 46486217,
+      "downloads": 47589146,
       "notes": "Exact sizes and header read from Hugging Face (23 GGUF files, arch=qwen4exp)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -7488,28 +7651,28 @@
           "quant": "UD-IQ1_S",
           "base_quant": "IQ2_XS",
           "file": "UD-IQ1_S/Qwen4-35B-A3B-UD-IQ1_S-00001-of-00002.gguf",
-          "size_gib": 19.8114,
+          "size_gib": 20.3905,
           "parts": 2
         },
         {
           "quant": "UD-IQ1_M",
           "base_quant": "IQ2_XS",
           "file": "UD-IQ1_M/Qwen4-35B-A3B-UD-IQ1_M-00001-of-00002.gguf",
-          "size_gib": 20.8114,
+          "size_gib": 21.4056,
           "parts": 2
         },
         {
           "quant": "UD-IQ2_XXS",
           "base_quant": "IQ2_XS",
           "file": "UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS-00001-of-00002.gguf",
-          "size_gib": 21.79,
+          "size_gib": 22.2743,
           "parts": 2
         },
         {
           "quant": "UD-IQ2_XS",
           "base_quant": "IQ2_XS",
           "file": "UD-IQ2_XS/Qwen4-35B-A3B-UD-IQ2_XS-00001-of-00002.gguf",
-          "size_gib": 22.7935,
+          "size_gib": 22.8361,
           "parts": 2
         },
         {
@@ -7537,14 +7700,14 @@
           "quant": "UD-IQ3_XXS",
           "base_quant": "IQ3_XXS",
           "file": "UD-IQ3_XXS/Qwen4-35B-A3B-UD-IQ3_XXS-00001-of-00002.gguf",
-          "size_gib": 26.7618,
+          "size_gib": 26.8427,
           "parts": 2
         },
         {
           "quant": "UD-IQ3_S",
           "base_quant": "IQ3_M",
           "file": "UD-IQ3_S/Qwen4-35B-A3B-UD-IQ3_S-00001-of-00002.gguf",
-          "size_gib": 27.762,
+          "size_gib": 27.8329,
           "parts": 2
         },
         {
@@ -7586,7 +7749,7 @@
           "quant": "UD-Q4_K_XL",
           "base_quant": "Q4_K_M",
           "file": "UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf",
-          "size_gib": 33.7505,
+          "size_gib": 34.1021,
           "parts": 2
         },
         {
@@ -7635,7 +7798,7 @@
           "quant": "UD-Q8_K_XL",
           "base_quant": "Q8_0",
           "file": "UD-Q8_K_XL/Qwen4-35B-A3B-UD-Q8_K_XL-00001-of-00002.gguf",
-          "size_gib": 58.0127,
+          "size_gib": 59.0566,
           "parts": 2
         },
         {
@@ -7694,7 +7857,7 @@
       "recommended_ctx": 32768,
       "release_date": "2025-08",
       "source": "builtin",
-      "downloads": 228156,
+      "downloads": 236019,
       "notes": "Exact sizes and header read from Hugging Face (16 GGUF files, arch=gpt-oss)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -7862,7 +8025,7 @@
       "recommended_ctx": 8192,
       "release_date": "2025-05",
       "source": "builtin",
-      "downloads": 376947,
+      "downloads": 392253,
       "notes": "Exact sizes and header read from Hugging Face (1 GGUF files, arch=qwen3)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -7925,7 +8088,7 @@
       "recommended_ctx": 8192,
       "release_date": "2025-05",
       "source": "builtin",
-      "downloads": 367415,
+      "downloads": 385962,
       "notes": "Exact sizes and header read from Hugging Face (1 GGUF files, arch=qwen3)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -7988,7 +8151,7 @@
       "recommended_ctx": 8192,
       "release_date": "2025-03",
       "source": "builtin",
-      "downloads": 26096,
+      "downloads": 27015,
       "notes": "Exact sizes and header read from Hugging Face (24 GGUF files, arch=gemma3)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -8212,7 +8375,7 @@
       "recommended_ctx": 8192,
       "release_date": "2024-09",
       "source": "builtin",
-      "downloads": 196077,
+      "downloads": 199043,
       "notes": "Exact sizes and header read from Hugging Face (18 GGUF files, arch=llama)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -8394,7 +8557,7 @@
       "recommended_ctx": 8192,
       "release_date": "2024-11",
       "source": "builtin",
-      "downloads": 155232,
+      "downloads": 159622,
       "notes": "Exact sizes and header read from Hugging Face (9 GGUF files, arch=qwen2)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -8515,7 +8678,7 @@
       "recommended_ctx": 8192,
       "release_date": "2025-05",
       "source": "builtin",
-      "downloads": 1637085,
+      "downloads": 1712038,
       "notes": "Exact sizes and header read from Hugging Face (5 GGUF files, arch=qwen3)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -8607,7 +8770,7 @@
       "recommended_ctx": 8192,
       "release_date": "2025-03",
       "source": "builtin",
-      "downloads": 60661,
+      "downloads": 61918,
       "notes": "Exact sizes and header read from Hugging Face (24 GGUF files, arch=gemma3)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -8830,7 +8993,7 @@
       "recommended_ctx": 8192,
       "release_date": "2024-09",
       "source": "builtin",
-      "downloads": 587466,
+      "downloads": 585857,
       "notes": "Exact sizes and header read from Hugging Face (9 GGUF files, arch=qwen2)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -8949,7 +9112,7 @@
       "recommended_ctx": 8192,
       "release_date": "2025-01",
       "source": "builtin",
-      "downloads": 152585,
+      "downloads": 153699,
       "notes": "Exact sizes and header read from Hugging Face (24 GGUF files, arch=qwen2)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -9172,7 +9335,7 @@
       "recommended_ctx": 8192,
       "release_date": "2024-07",
       "source": "builtin",
-      "downloads": 321130,
+      "downloads": 328961,
       "notes": "Exact sizes and header read from Hugging Face (24 GGUF files, arch=llama)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -9397,7 +9560,7 @@
       "recommended_ctx": 8192,
       "release_date": "2025-05",
       "source": "builtin",
-      "downloads": 1319906,
+      "downloads": 1386302,
       "notes": "Exact sizes and header read from Hugging Face (5 GGUF files, arch=qwen3)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -9488,7 +9651,7 @@
       "recommended_ctx": 8192,
       "release_date": "2025-03",
       "source": "builtin",
-      "downloads": 48366,
+      "downloads": 49659,
       "notes": "Exact sizes and header read from Hugging Face (25 GGUF files, arch=gemma3)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -9720,7 +9883,7 @@
       "recommended_ctx": 8192,
       "release_date": "2025-01",
       "source": "builtin",
-      "downloads": 28108,
+      "downloads": 29845,
       "notes": "Exact sizes and header read from Hugging Face (26 GGUF files, arch=phi3)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -9957,7 +10120,7 @@
       "recommended_ctx": 16384,
       "release_date": "2024-11",
       "source": "builtin",
-      "downloads": 184294,
+      "downloads": 187107,
       "notes": "Exact sizes and header read from Hugging Face (9 GGUF files, arch=qwen2)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -10077,7 +10240,7 @@
       "recommended_ctx": 16384,
       "release_date": "2025-05",
       "source": "builtin",
-      "downloads": 561757,
+      "downloads": 592785,
       "notes": "Exact sizes and header read from Hugging Face (5 GGUF files, arch=qwen3)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -10168,7 +10331,7 @@
       "recommended_ctx": 8192,
       "release_date": "2025-01",
       "source": "builtin",
-      "downloads": 110717,
+      "downloads": 108940,
       "notes": "Exact sizes and header read from Hugging Face (26 GGUF files, arch=qwen2)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -10405,7 +10568,7 @@
       "recommended_ctx": 16384,
       "release_date": "2025-05",
       "source": "builtin",
-      "downloads": 13108,
+      "downloads": 13557,
       "notes": "Exact sizes and header read from Hugging Face (26 GGUF files, arch=llama)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -10644,7 +10807,7 @@
       "recommended_ctx": 16384,
       "release_date": "2025-03",
       "source": "builtin",
-      "downloads": 20823,
+      "downloads": 21086,
       "notes": "Exact sizes and header read from Hugging Face (26 GGUF files, arch=gemma3)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -10884,7 +11047,7 @@
       "recommended_ctx": 16384,
       "release_date": "2025-05",
       "source": "builtin",
-      "downloads": 182451,
+      "downloads": 188124,
       "notes": "Exact sizes and header read from Hugging Face (5 GGUF files, arch=qwen3moe)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -10974,7 +11137,7 @@
       "recommended_ctx": 16384,
       "release_date": "2024-11",
       "source": "builtin",
-      "downloads": 80350,
+      "downloads": 86394,
       "notes": "Exact sizes and header read from Hugging Face (9 GGUF files, arch=qwen2)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -11094,7 +11257,7 @@
       "recommended_ctx": 16384,
       "release_date": "2025-05",
       "source": "builtin",
-      "downloads": 152240,
+      "downloads": 162293,
       "notes": "Exact sizes and header read from Hugging Face (5 GGUF files, arch=qwen3)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -11186,7 +11349,7 @@
       "recommended_ctx": 16384,
       "release_date": "2024-12",
       "source": "builtin",
-      "downloads": 184006,
+      "downloads": 188828,
       "notes": "Exact sizes and header read from Hugging Face (30 GGUF files, arch=llama)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -11452,7 +11615,7 @@
       "recommended_ctx": 16384,
       "release_date": "2025-04",
       "source": "builtin",
-      "downloads": 10211,
+      "downloads": 10226,
       "notes": "Exact sizes and header read from Hugging Face (24 GGUF files, arch=llama4)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -11677,7 +11840,7 @@
       "recommended_ctx": 16384,
       "release_date": "2025-05",
       "source": "builtin",
-      "downloads": 15986,
+      "downloads": 15938,
       "notes": "Exact sizes and header read from Hugging Face (5 GGUF files, arch=qwen3moe)",
       "exact_file_size_gib": null,
       "exact_quant": null,
@@ -11769,7 +11932,7 @@
       "recommended_ctx": 16384,
       "release_date": "2025-01",
       "source": "builtin",
-      "downloads": 111071,
+      "downloads": 111903,
       "notes": "Exact sizes and header read from Hugging Face (13 GGUF files, arch=deepseek2)",
       "exact_file_size_gib": null,
       "exact_quant": null,
