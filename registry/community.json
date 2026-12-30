@@ -1,5 +1,5 @@
 {
-  "updated_at_iso": "2026-12-27T14:17:02Z",
+  "updated_at_iso": "2026-12-30T11:53:29Z",
   "models": [
     {
       "asked": "sensenova/SenseNova-Decision-4B-GGUF-Q4",
@@ -238,6 +238,36 @@
       "author": "tonydetonyprime",
       "issue": 8,
       "created_at": "2026-12-27T12:07:21Z",
+      "up": 0,
+      "down": 0
+    },
+    {
+      "asked": "amx-community/TinyASR-GGUF",
+      "repo": "amx-community/TinyASR-GGUF",
+      "name": "TinyASR-GGUF",
+      "params_b": 0,
+      "max_ctx": 0,
+      "min_gib": 0.04,
+      "files": 15,
+      "vision": false,
+      "kind": "audio",
+      "size": "smallest",
+      "license": "gpl-3.0",
+      "gated": false,
+      "provenance": {
+        "publisher": "unknown",
+        "owner": "amx-community",
+        "license": "gpl-3.0",
+        "commercial": "unknown",
+        "gated": false
+      },
+      "good_at": "Small and fast",
+      "why": "63M-param speech packs (~40MB GGUF); an independent Dec 29 test found ~3x fewer errors than same-size Whisper tiny in German/Spanish, and HF Open ASR Leaderboard ranks it 24/83 multilingual.",
+      "hardware": "",
+      "speed": "",
+      "author": "tonydetonyprime",
+      "issue": 9,
+      "created_at": "2026-12-30T11:53:12Z",
       "up": 0,
       "down": 0
     }
