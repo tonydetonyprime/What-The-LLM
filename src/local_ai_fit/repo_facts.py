@@ -8,11 +8,13 @@ from __future__ import annotations
 
 from typing import Any
 
-REPO_FACTS: dict[str, dict[str, Any]] = {'bartowski/agent-venus-125ba6b-gguf': {'license': 'qwen-community-1.0', 'gated': False},
+REPO_FACTS: dict[str, dict[str, Any]] = {'amx-community/tinyasr-gguf': {'license': 'gpl-3.0', 'gated': False},
+ 'bartowski/agent-venus-125ba6b-gguf': {'license': 'qwen-community-1.0', 'gated': False},
  'bartowski/agent-venus-35ba3b-gguf': {'license': 'apache-2.0', 'gated': False},
  'bartowski/cyclone-labs_spiced-musings-30b-gguf': {'license': 'apache-2.0', 'gated': False},
  'bartowski/deepseek-r1-distill-qwen-14b-gguf': {'license': 'mit', 'gated': False},
  'bartowski/deepseek-r1-distill-qwen-7b-gguf': {'license': 'mit', 'gated': False},
+ 'bartowski/dt-ocr-1.0-gguf': {'license': 'apache-2.0', 'gated': False},
  'bartowski/finerich_4b-gguf': {'license': '', 'gated': False},
  'bartowski/finerich_8b-gguf': {'license': '', 'gated': False},
  'bartowski/google_gemma-3-12b-it-gguf': {'license': 'gemma', 'gated': False},
@@ -68,9 +70,13 @@ REPO_FACTS: dict[str, dict[str, Any]] = {'bartowski/agent-venus-125ba6b-gguf': {
  'qwen/qwen3-4b-gguf': {'license': 'apache-2.0', 'gated': False},
  'qwen/qwen3-8b-gguf': {'license': 'apache-2.0', 'gated': False},
  'qwen/qwen3-coder-next-gguf': {'license': 'apache-2.0', 'gated': False},
+ 'qwen/qwen3-next-80b-a3b-instruct-gguf': {'license': 'apache-2.0', 'gated': False},
  'qwen/qwen3-vl-2b-instruct-gguf': {'license': 'apache-2.0', 'gated': False},
+ 'qwen/qwen3-vl-30b-a3b-instruct-gguf': {'license': 'apache-2.0', 'gated': False},
+ 'qwen/qwen3-vl-32b-instruct-gguf': {'license': 'apache-2.0', 'gated': False},
  'qwen/qwen3-vl-4b-instruct-gguf': {'license': 'apache-2.0', 'gated': False},
  'qwen/qwen3-vl-8b-instruct-gguf': {'license': 'apache-2.0', 'gated': False},
+ 'qwen/qwen3-vl-8b-thinking-gguf': {'license': 'apache-2.0', 'gated': False},
  'sensenova/sensenova-decision-4b-gguf-q4': {'license': 'apache-2.0', 'gated': False},
  'third-intelligence/edama-petit-0.1-31b-a3b-gguf': {'license': 'apache-2.0', 'gated': False},
  'unsloth/deepseek-r1-gguf': {'license': 'mit', 'gated': False},
